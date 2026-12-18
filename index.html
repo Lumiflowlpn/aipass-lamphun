@@ -4,19 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AiPass Lamphun | ระบบรายงานผลการเรียนรู้ดิจิทัล จังหวัดลำพูน</title>
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Icons (Lucide) -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Supabase JS v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- SweetAlert2 -->
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <!-- SheetJS (Export Excel) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <!-- Custom CSS -->
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
@@ -24,32 +17,30 @@
   <!-- Mobile Header -->
   <header class="md:hidden bg-white border-b border-[#EAE4DC] px-4 py-3 flex items-center justify-between sticky top-0 z-30 no-print">
     <div class="flex items-center gap-2.5">
-      <div class="w-9 h-9 rounded-xl bg-[#3D7A68] text-white flex items-center justify-center font-bold shadow-sm">
-        AI
-      </div>
+      <div class="w-9 h-9 rounded-xl bg-[#3D7A68] text-white flex items-center justify-center font-bold shadow-sm">AI</div>
       <div>
         <h1 class="text-sm font-semibold text-[#2C5C4E] leading-tight">AiPass ลำพูน</h1>
-        <p class="text-[11px] text-[#6E7B75]">สกร.ประจำจังหวัดลำพูน</p>
+        <p class="text-[11px] text-[#6E7B75]" id="mobileTermBadge">ภาคเรียน 2/2569</p>
       </div>
     </div>
-    <button id="mobileMenuBtn" class="p-2 rounded-xl bg-[#FAF8F5] text-[#2C5C4E] border border-[#EAE4DC]">
-      <i data-lucide="menu" class="w-5 h-5"></i>
-    </button>
+    <div class="flex items-center gap-2">
+      <button onclick="openLoginModal()" id="mobileAuthBtn" class="px-3 py-1.5 rounded-xl bg-[#EBF4F0] text-[#2C5C4E] text-xs font-medium">เข้าสู่ระบบ</button>
+      <button id="mobileMenuBtn" class="p-2 rounded-xl bg-[#FAF8F5] text-[#2C5C4E] border border-[#EAE4DC]">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+    </div>
   </header>
 
-  <!-- Sidebar Overlay (Mobile) -->
   <div id="sidebarOverlay" class="fixed inset-0 bg-black/30 z-40 hidden md:hidden backdrop-blur-xs"></div>
 
   <!-- Sidebar -->
-  <aside id="sidebar" class="fixed md:sticky top-0 left-0 z-50 h-screen w-68 bg-white border-r border-[#EAE4DC] flex flex-col transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-in-out no-print">
+  <aside id="sidebar" class="fixed md:sticky top-0 left-0 z-50 h-screen w-72 bg-white border-r border-[#EAE4DC] flex flex-col transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-in-out no-print">
     <div class="p-5 border-b border-[#F2EFE9] flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#3D7A68] to-[#5B9A87] text-white flex items-center justify-center font-bold shadow-sm">
-          AI
-        </div>
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#3D7A68] to-[#5B9A87] text-white flex items-center justify-center font-bold shadow-sm">AI</div>
         <div>
           <h1 class="text-base font-bold text-[#2C5C4E] leading-tight">AiPass Lamphun</h1>
-          <p class="text-xs text-[#6E7B75]">ระบบรายงานจังหวัดลำพูน</p>
+          <p class="text-xs text-[#6E7B75]">สกร.ประจำจังหวัดลำพูน</p>
         </div>
       </div>
       <button id="closeSidebarBtn" class="md:hidden p-1.5 text-[#6E7B75] hover:text-[#2C5C4E]">
@@ -57,8 +48,14 @@
       </button>
     </div>
 
-    <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1 text-sm">
-      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mb-2">ภาพรวมและสถิติ</p>
+    <!-- Term Switcher -->
+    <div class="px-4 py-3 bg-[#FAF8F5] border-b border-[#F2EFE9]">
+      <label class="block text-[11px] font-medium text-[#6E7B75] mb-1">ภาคเรียนที่แสดงข้อมูล</label>
+      <select id="globalTermSelect" onchange="onGlobalTermChange()" class="w-full px-3 py-1.5 rounded-xl border border-[#EAE4DC] bg-white text-xs font-medium text-[#2C5C4E] focus:outline-none focus:border-[#3D7A68]"></select>
+    </div>
+
+    <nav class="flex-1 overflow-y-auto py-3 px-3 space-y-1 text-sm">
+      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mb-1.5">ภาพรวมและสถิติ</p>
       <button onclick="switchPage('dashboard')" id="nav-dashboard" class="nav-item active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="layout-dashboard" class="w-4 h-4"></i> แดชบอร์ดเรียลไทม์
       </button>
@@ -66,7 +63,7 @@
         <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> จำนวนผู้จบหลักสูตร / Export
       </button>
 
-      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mt-5 mb-2">ช่องทางส่งรายงาน</p>
+      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mt-4 mb-1.5">ช่องทางส่งรายงาน</p>
       <button onclick="switchPage('form-staff')" id="nav-form-staff" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="user-check" class="w-4 h-4"></i> รายงานสำหรับบุคลากร
       </button>
@@ -76,14 +73,38 @@
       <button onclick="switchPage('form-public')" id="nav-form-public" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="users" class="w-4 h-4"></i> รายงานสำหรับประชาชน
       </button>
+
+      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mt-4 mb-1.5">บริหารจัดการ & คู่มือ</p>
+      <button onclick="switchPage('quotas')" id="nav-quotas" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="sliders" class="w-4 h-4"></i> จัดสรรยอดนักศึกษา / ภาคเรียน
+      </button>
+      <button onclick="switchPage('courses')" id="nav-courses" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="book-marked" class="w-4 h-4"></i> จัดการรายชื่อหลักสูตร
+      </button>
+      <button onclick="switchPage('guide')" id="nav-guide" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="help-circle" class="w-4 h-4"></i> คู่มือรับสิทธิ์ DOLE LD / AI
+      </button>
     </nav>
 
-    <div class="p-4 border-t border-[#F2EFE9] bg-[#FAF8F5]/60">
-      <div class="flex items-center justify-between text-xs text-[#6E7B75]">
-        <span>รอบรายงานปัจจุบัน</span>
-        <span class="px-2 py-0.5 rounded-full bg-[#EBF4F0] text-[#2C5C4E] font-medium">รอบที่ 2</span>
+    <!-- User / Auth Status Footer -->
+    <div class="p-4 border-t border-[#F2EFE9] bg-[#FAF8F5]/80 space-y-2">
+      <div id="authUserBox" class="hidden">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-[#3D7A68] text-white flex items-center justify-center text-xs font-bold" id="authAvatar">A</div>
+          <div class="min-w-0 flex-1">
+            <p id="authName" class="text-xs font-semibold text-[#2C5C4E] truncate">-</p>
+            <p id="authRoleBadge" class="text-[10px] text-[#6E7B75] truncate">-</p>
+          </div>
+        </div>
+        <button onclick="logoutUser()" class="mt-2 w-full py-1.5 rounded-lg border border-[#F5DCD3] bg-[#FDF0EC] text-[#B55941] text-xs font-medium hover:bg-[#FADFD7] transition flex items-center justify-center gap-1.5">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i> ออกจากระบบ
+        </button>
       </div>
-      <p class="text-[11px] text-[#8C9893] mt-1">ภาคเรียนที่ 2/2569 • 9 หน่วยงาน</p>
+      <div id="authGuestBox">
+        <button onclick="openLoginModal()" class="w-full py-2 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition shadow-xs flex items-center justify-center gap-2">
+          <i data-lucide="log-in" class="w-3.5 h-3.5"></i> เข้าสู่ระบบ (จังหวัด / อำเภอ / บุคลากร)
+        </button>
+      </div>
     </div>
   </aside>
 
@@ -95,9 +116,9 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 class="text-2xl font-bold text-[#2C5C4E]">แดชบอร์ดภาพรวมจังหวัดลำพูน</h2>
-          <p class="text-sm text-[#6E7B75]">ข้อมูลการเรียนรู้ AiPass แบบเรียลไทม์ แยกตามกลุ่มเป้าหมายและ 9 หน่วยงาน</p>
+          <p class="text-sm text-[#6E7B75]">ข้อมูลการเรียนรู้ AiPass, DOLE LD และ Gemini Enterprise แบบเรียลไทม์ (<span id="dashTermText">2/2569</span>)</p>
         </div>
-        <button onclick="loadDashboardData()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#EAE4DC] text-sm font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition shadow-xs">
+        <button onclick="loadDashboardData()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#EAE4DC] text-sm font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i> อัปเดตข้อมูลล่าสุด
         </button>
       </div>
@@ -106,21 +127,17 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="soft-card p-5">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-[#6E7B75]">รายการจบหลักสูตรสะสม</span>
-            <div class="w-9 h-9 rounded-xl bg-[#EBF4F0] text-[#3D7A68] flex items-center justify-center">
-              <i data-lucide="book-open-check" class="w-4 h-4"></i>
-            </div>
+            <span class="text-xs font-medium text-[#6E7B75]">คอร์สเรียนจบสะสม</span>
+            <div class="w-9 h-9 rounded-xl bg-[#EBF4F0] text-[#3D7A68] flex items-center justify-center"><i data-lucide="book-open-check" class="w-4 h-4"></i></div>
           </div>
           <p id="kpi-total-records" class="text-3xl font-bold text-[#2F3633] mt-3">0</p>
-          <p class="text-xs text-[#6E7B75] mt-1">จากหลักสูตรที่เปิดรายงาน</p>
+          <p class="text-xs text-[#6E7B75] mt-1">จาก <span id="kpi-total-courses">146</span> หลักสูตรในระบบ</p>
         </div>
 
         <div class="soft-card p-5">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-[#6E7B75]">จำนวนใบรับรอง (แนบแล้ว)</span>
-            <div class="w-9 h-9 rounded-xl bg-[#FDF0EC] text-[#E07A5F] flex items-center justify-center">
-              <i data-lucide="award" class="w-4 h-4"></i>
-            </div>
+            <span class="text-xs font-medium text-[#6E7B75]">ใบรับรอง (แนบลิงก์ Drive)</span>
+            <div class="w-9 h-9 rounded-xl bg-[#FDF0EC] text-[#E07A5F] flex items-center justify-center"><i data-lucide="award" class="w-4 h-4"></i></div>
           </div>
           <p id="kpi-total-certs" class="text-3xl font-bold text-[#2F3633] mt-3">0</p>
           <p class="text-xs text-[#6E7B75] mt-1">จัดเก็บบน Google Drive หน่วยงาน</p>
@@ -129,9 +146,7 @@
         <div class="soft-card p-5">
           <div class="flex items-center justify-between">
             <span class="text-xs font-medium text-[#6E7B75]">ชั่วโมงเรียนรู้รวม (ชม.)</span>
-            <div class="w-9 h-9 rounded-xl bg-[#F4F0FA] text-[#7A5EA8] flex items-center justify-center">
-              <i data-lucide="clock" class="w-4 h-4"></i>
-            </div>
+            <div class="w-9 h-9 rounded-xl bg-[#F4F0FA] text-[#7A5EA8] flex items-center justify-center"><i data-lucide="clock" class="w-4 h-4"></i></div>
           </div>
           <p id="kpi-total-hours" class="text-3xl font-bold text-[#2F3633] mt-3">0.00</p>
           <p class="text-xs text-[#6E7B75] mt-1">คำนวณอัตโนมัติตามแคตาล็อก</p>
@@ -139,44 +154,102 @@
 
         <div class="soft-card p-5">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-[#6E7B75]">หลักสูตรในระบบ</span>
-            <div class="w-9 h-9 rounded-xl bg-[#FEF7E6] text-[#C98A2B] flex items-center justify-center">
-              <i data-lucide="layers" class="w-4 h-4"></i>
-            </div>
+            <span class="text-xs font-medium text-[#6E7B75]">ได้รับสิทธิ์ Gemini Enterprise</span>
+            <div class="w-9 h-9 rounded-xl bg-[#FEF7E6] text-[#C98A2B] flex items-center justify-center"><i data-lucide="sparkles" class="w-4 h-4"></i></div>
           </div>
-          <p id="kpi-total-courses" class="text-3xl font-bold text-[#2F3633] mt-3">146</p>
-          <p class="text-xs text-[#6E7B75] mt-1">รองรับการเพิ่มหลักสูตรใหม่</p>
+          <p id="kpi-gemini-active" class="text-3xl font-bold text-[#2F3633] mt-3">0</p>
+          <p class="text-xs text-[#6E7B75] mt-1">ยืนยันรับสิทธิ์ / ใช้งานแล้ว (คน)</p>
         </div>
       </div>
 
-      <!-- Group Breakdown -->
-      <div class="soft-card p-6">
-        <h3 class="text-base font-semibold text-[#2C5C4E] mb-4">สรุปผลการรายงานแยกตามกลุ่มผู้เรียน</h3>
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div class="p-4 rounded-2xl bg-[#EBF4F0]/60 border border-[#D4E6DF]">
-            <p class="text-xs text-[#2C5C4E] font-medium">บุคลากร (154 คน)</p>
-            <p id="grp-staff" class="text-2xl font-bold text-[#2C5C4E] mt-1">0</p>
-            <p class="text-[11px] text-[#6E7B75]">คอร์สที่รายงาน</p>
+      <!-- Student Target & Net Target (Dynamic from Quotas) -->
+      <div class="soft-card p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-semibold text-[#2C5C4E]">เป้าหมายนักศึกษาตามภาคเรียน (แยกยอดเรือนจำ & ปวช.)</h3>
+            <p class="text-xs text-[#6E7B75]">คำนวณอัตโนมัติจากยอดที่จังหวัดกำหนดและอำเภอจัดสรรลงรายตำบล</p>
           </div>
-          <div class="p-4 rounded-2xl bg-[#FDF0EC]/60 border border-[#F5DCD3]">
-            <p class="text-xs text-[#B55941] font-medium">นศ. ประถม (580)</p>
-            <p id="grp-primary" class="text-2xl font-bold text-[#B55941] mt-1">0</p>
-            <p class="text-[11px] text-[#6E7B75]">คอร์สที่รายงาน</p>
+          <button onclick="switchPage('quotas')" class="text-xs font-medium text-[#3D7A68] hover:underline flex items-center gap-1">
+            <i data-lucide="sliders" class="w-3.5 h-3.5"></i> ไปหน้าจัดสรรยอด
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-[#EAE4DC]">
+            <p class="text-xs text-[#6E7B75]">ยอดลงทะเบียนรวมทั้งจังหวัด</p>
+            <p id="dash-quota-grand" class="text-2xl font-bold text-[#2F3633] mt-1">0</p>
+            <p class="text-[11px] text-[#8C9893]">คน (รวมทุกกลุ่ม)</p>
+          </div>
+          <div class="p-4 rounded-2xl bg-[#FDF0EC]/70 border border-[#F5DCD3]">
+            <p class="text-xs text-[#B55941]">หักกลุ่มเรือนจำ (อ.เมือง)</p>
+            <p id="dash-quota-prison" class="text-2xl font-bold text-[#B55941] mt-1">0</p>
+            <p class="text-[11px] text-[#B55941]/80">งดเก็บข้อมูล AiPass</p>
+          </div>
+          <div class="p-4 rounded-2xl bg-[#EBF4F0]/80 border border-[#C6DFD5]">
+            <p class="text-xs text-[#2C5C4E] font-medium">เป้าหมายเก็บข้อมูลได้จริง</p>
+            <p id="dash-quota-net" class="text-2xl font-bold text-[#2C5C4E] mt-1">0</p>
+            <p class="text-[11px] text-[#3D7A68]">คน (Net Target)</p>
+          </div>
+          <div class="p-4 rounded-2xl bg-[#F4F0FA]/80 border border-[#E2D8F2]">
+            <p class="text-xs text-[#644891] font-medium">นักศึกษา ปวช. (อ.ลี้)</p>
+            <p id="dash-quota-voc" class="text-2xl font-bold text-[#644891] mt-1">0</p>
+            <p class="text-[11px] text-[#7A5EA8]">คน (อำเภอลี้ดูแล)</p>
+          </div>
+        </div>
+
+        <!-- 6 Groups Breakdown -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
+          <div class="p-3.5 rounded-2xl bg-[#EBF4F0]/50 border border-[#D4E6DF]">
+            <p class="text-xs text-[#2C5C4E] font-medium">บุคลากร</p>
+            <p id="grp-staff" class="text-xl font-bold text-[#2C5C4E] mt-1">0</p>
+            <p class="text-[11px] text-[#6E7B75]">คอร์สจบ</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-[#FDF0EC]/50 border border-[#F5DCD3]">
+            <p class="text-xs text-[#B55941] font-medium">นศ. ประถม</p>
+            <p id="grp-primary" class="text-xl font-bold text-[#B55941] mt-1">0</p>
+            <p class="text-[11px] text-[#6E7B75]">เป้า <span id="tgt-primary">0</span> คน</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-[#FEF7E6]/70 border border-[#F3E2BA]">
+            <p class="text-xs text-[#9E6B1E] font-medium">นศ. ม.ต้น</p>
+            <p id="grp-junior" class="text-xl font-bold text-[#9E6B1E] mt-1">0</p>
+            <p class="text-[11px] text-[#6E7B75]">เป้า <span id="tgt-junior">0</span> คน</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-[#EEF3FA]/70 border border-[#D4E1F2]">
+            <p class="text-xs text-[#385A8C] font-medium">นศ. ม.ปลาย</p>
+            <p id="grp-senior" class="text-xl font-bold text-[#385A8C] mt-1">0</p>
+            <p class="text-[11px] text-[#6E7B75]">เป้า <span id="tgt-senior">0</span> คน</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-[#F4F0FA]/70 border border-[#E2D8F2]">
+            <p class="text-xs text-[#644891] font-medium">นศ. ปวช.</p>
+            <p id="grp-vocational" class="text-xl font-bold text-[#644891] mt-1">0</p>
+            <p class="text-[11px] text-[#6E7B75]">เป้า <span id="tgt-vocational">0</span> คน</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-[#F2EFE9] border border-[#E3DDD5]">
+            <p class="text-xs text-[#4A5550] font-medium">ประชาชนทั่วไป</p>
+            <p id="grp-public" class="text-xl font-bold text-[#2F3633] mt-1">0</p>
+            <p class="text-[11px] text-[#6E7B75]">คอร์สจบ</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- DOLE LD & Gemini Enterprise Summary -->
+      <div class="soft-card p-6">
+        <h3 class="text-base font-semibold text-[#2C5C4E] mb-3">สรุปสถานะการรับสิทธิ์ DOLE LD และ Google Gemini Enterprise</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+          <div class="p-4 rounded-2xl bg-[#EBF4F0]/60 border border-[#D4E6DF]">
+            <p class="text-xs font-medium text-[#2C5C4E]">สมัคร DOLE LD (ThaID) และกดยินยอมครบ</p>
+            <p id="stat-dole-ld" class="text-2xl font-bold text-[#2C5C4E] mt-1">0 คน</p>
+            <p class="text-[11px] text-[#6E7B75] mt-0.5">บุคลากรและนักศึกษา (learnerdata.dole.go.th)</p>
           </div>
           <div class="p-4 rounded-2xl bg-[#FEF7E6]/70 border border-[#F3E2BA]">
-            <p class="text-xs text-[#9E6B1E] font-medium">นศ. ม.ต้น (1,463)</p>
-            <p id="grp-junior" class="text-2xl font-bold text-[#9E6B1E] mt-1">0</p>
-            <p class="text-[11px] text-[#6E7B75]">คอร์สที่รายงาน</p>
+            <p class="text-xs font-medium text-[#9E6B1E]">ยืนยันรับสิทธิ์ / ใช้งาน Gemini Enterprise แล้ว</p>
+            <p id="stat-gemini-yes" class="text-2xl font-bold text-[#9E6B1E] mt-1">0 คน</p>
+            <p class="text-[11px] text-[#6E7B75] mt-0.5">รวมทั้งช่องทาง DOLE LD และสะสมครบ 1,000 คะแนน</p>
           </div>
-          <div class="p-4 rounded-2xl bg-[#EEF3FA]/70 border border-[#D4E1F2]">
-            <p class="text-xs text-[#385A8C] font-medium">นศ. ม.ปลาย (2,094)</p>
-            <p id="grp-senior" class="text-2xl font-bold text-[#385A8C] mt-1">0</p>
-            <p class="text-[11px] text-[#6E7B75]">คอร์สที่รายงาน</p>
-          </div>
-          <div class="p-4 rounded-2xl bg-[#F4F0FA]/70 border border-[#E2D8F2] col-span-2 sm:col-span-1">
-            <p class="text-xs text-[#644891] font-medium">ประชาชนทั่วไป</p>
-            <p id="grp-public" class="text-2xl font-bold text-[#644891] mt-1">0</p>
-            <p class="text-[11px] text-[#6E7B75]">คอร์สที่รายงาน</p>
+          <div class="p-4 rounded-2xl bg-[#FDF0EC]/60 border border-[#F5DCD3]">
+            <p class="text-xs font-medium text-[#B55941]">กำลังเก็บคะแนน / ยังไม่ได้รับสิทธิ์</p>
+            <p id="stat-gemini-pending" class="text-2xl font-bold text-[#B55941] mt-1">0 คน</p>
+            <p class="text-[11px] text-[#6E7B75] mt-0.5">กลุ่มเป้าหมายที่ควรช่วยแนะนำการสมัครต่อ</p>
           </div>
         </div>
       </div>
@@ -186,12 +259,17 @@
     <section id="page-graduates" class="page-section hidden space-y-5">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="text-2xl font-bold text-[#2C5C4E]">จำนวนผู้จบหลักสูตร (145 หลักสูตร)</h2>
-          <p class="text-sm text-[#6E7B75]">โครงสร้างคอลัมน์ตรงตามแบบฟอร์มนำเข้าระบบส่วนกลาง 100%</p>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">จำนวนผู้จบหลักสูตร & ส่งออก Excel</h2>
+          <p class="text-sm text-[#6E7B75]">รองรับการส่งออกตรงตามแบบฟอร์มนำเข้าระบบส่วนกลาง 100% และฉบับจังหวัดลำพูน (รวม ปวช.)</p>
         </div>
-        <button onclick="exportExcelCentralForm()" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
-          <i data-lucide="download" class="w-4 h-4"></i> ส่งออก Excel (แบบฟอร์มส่วนกลาง)
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="exportExcelCentralForm(false)" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+            <i data-lucide="download" class="w-4 h-4"></i> Excel แบบฟอร์มส่วนกลาง
+          </button>
+          <button onclick="exportExcelCentralForm(true)" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#3D7A68] text-[#2C5C4E] text-sm font-medium hover:bg-[#EBF4F0] transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Excel ฉบับลำพูน (+ปวช.)
+          </button>
+        </div>
       </div>
 
       <div class="soft-card p-4 overflow-hidden">
@@ -208,146 +286,452 @@
                 <th class="px-3 py-3 text-center">ประถม</th>
                 <th class="px-3 py-3 text-center">ม.ต้น</th>
                 <th class="px-3 py-3 text-center">ม.ปลาย</th>
+                <th class="px-3 py-3 text-center text-[#644891]">ปวช.</th>
                 <th class="px-3 py-3 text-center">ประชาชน</th>
                 <th class="px-3 py-3 text-center font-bold text-[#2C5C4E]">รวม</th>
               </tr>
             </thead>
             <tbody id="graduatesTableBody" class="divide-y divide-[#F2EFE9]">
-              <tr><td colspan="8" class="text-center py-8 text-[#6E7B75]">กำลังโหลดข้อมูล...</td></tr>
+              <tr><td colspan="9" class="text-center py-8 text-[#6E7B75]">กำลังโหลดข้อมูล...</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- ==================== PAGE 3: FORM STAFF ==================== -->
-    <section id="page-form-staff" class="page-section hidden max-w-3xl mx-auto space-y-5">
+    <!-- ==================== PAGE 3: QUOTA ALLOCATION & TERMS (TOP-DOWN) ==================== -->
+    <section id="page-quotas" class="page-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">จัดการภาคเรียน & จัดสรรยอดนักศึกษา (Top-Down)</h2>
+          <p class="text-sm text-[#6E7B75]">จังหวัดกำหนดยอดให้อำเภอ → อำเภอจัดสรรให้ตำบล/เรือนจำ/ปวช.ลี้ พร้อมตรวจความลงตัวอัตโนมัติ</p>
+        </div>
+        <button id="btnAddTerm" onclick="openAddTermModal()" class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+          <i data-lucide="calendar-plus" class="w-4 h-4"></i> เพิ่ม / สลับภาคเรียน
+        </button>
+      </div>
+
+      <!-- Auth Notice if Guest -->
+      <div id="quotaAuthNotice" class="p-4 rounded-2xl bg-[#FEF7E6] border border-[#F3E2BA] text-sm text-[#855A18] flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="lock" class="w-4 h-4 shrink-0"></i>
+          <span>ขณะนี้คุณอยู่ในโหมด <strong>ดูข้อมูลอย่างเดียว</strong> กรุณาเข้าสู่ระบบด้วยบัญชี <strong>แอดมินจังหวัด</strong> หรือ <strong>แอดมินอำเภอ</strong> เพื่อแก้ไขและบันทึกยอดจัดสรร</span>
+        </div>
+        <button onclick="openLoginModal()" class="px-3 py-1.5 rounded-xl bg-[#C98A2B] text-white text-xs font-medium shrink-0">เข้าสู่ระบบ</button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="flex flex-wrap gap-2">
+        <button onclick="switchQuotaTab('province')" id="qtab-province" class="tab-btn active px-4 py-2 rounded-xl border border-[#EAE4DC] bg-white text-sm font-medium text-[#4A5550] transition">
+          1. จังหวัดกำหนดยอดให้อำเภอ (8 อำเภอ)
+        </button>
+        <button onclick="switchQuotaTab('district')" id="qtab-district" class="tab-btn px-4 py-2 rounded-xl border border-[#EAE4DC] bg-white text-sm font-medium text-[#4A5550] transition">
+          2. อำเภอจัดสรรยอดให้ตำบล / เรือนจำ / ปวช.ลี้
+        </button>
+      </div>
+
+      <!-- Tab 1: Province -> District -->
+      <div id="quota-panel-province" class="soft-card p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-semibold text-[#2C5C4E]">ยอดนักศึกษาตั้งต้นระดับอำเภอ (ภาคเรียน <span class="term-label-inline">2/2569</span>)</h3>
+            <p class="text-xs text-[#6E7B75]">ทางจังหวัดสามารถปรับเพิ่ม-ลดยอดรายหัวได้ตลอด และระบบจะแจ้งเตือนหากอำเภอใดจัดสรรรายตำบลยังไม่ลงตัว</p>
+          </div>
+          <button id="btnSaveProvinceQuotas" onclick="saveProvinceQuotas()" class="hidden px-5 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+            บันทึกยอดระดับจังหวัด
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-[#FAF8F5] text-[#6E7B75] text-xs border-y border-[#EAE4DC]">
+              <tr>
+                <th class="px-3 py-3">รหัส</th>
+                <th class="px-3 py-3">สกร.ระดับอำเภอ</th>
+                <th class="px-3 py-3 text-center w-28">ประถม</th>
+                <th class="px-3 py-3 text-center w-28">ม.ต้น</th>
+                <th class="px-3 py-3 text-center w-28">ม.ปลาย</th>
+                <th class="px-3 py-3 text-center w-28">ปวช.</th>
+                <th class="px-3 py-3 text-center font-bold">รวม (คน)</th>
+                <th class="px-3 py-3 text-center">สถานะจัดสรรตำบล</th>
+              </tr>
+            </thead>
+            <tbody id="provinceQuotaBody" class="divide-y divide-[#F2EFE9]"></tbody>
+            <tfoot class="bg-[#EBF4F0]/60 font-bold text-[#2C5C4E] border-t-2 border-[#C6DFD5]">
+              <tr>
+                <td colspan="2" class="px-3 py-3 text-right">รวมทั้งจังหวัดลำพูน</td>
+                <td id="prov-sum-primary" class="px-3 py-3 text-center">0</td>
+                <td id="prov-sum-junior" class="px-3 py-3 text-center">0</td>
+                <td id="prov-sum-senior" class="px-3 py-3 text-center">0</td>
+                <td id="prov-sum-vocational" class="px-3 py-3 text-center">0</td>
+                <td id="prov-sum-total" class="px-3 py-3 text-center text-base">0</td>
+                <td class="px-3 py-3 text-center text-xs font-normal text-[#6E7B75]">คำนวณอัตโนมัติ</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 2: District -> Subdistrict / Prison / Vocational -->
+      <div id="quota-panel-district" class="hidden space-y-4">
+        <div class="soft-card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <label class="text-sm font-medium text-[#2C5C4E] shrink-0">เลือกอำเภอ:</label>
+              <select id="quotaDistrictSelect" onchange="loadSubdistrictQuotaEditor()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm font-medium text-[#2F3633] focus:outline-none focus:border-[#3D7A68]"></select>
+            </div>
+            <button id="btnSaveSubdistrictQuotas" onclick="saveSubdistrictQuotas()" class="hidden px-5 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm flex items-center gap-2">
+              <i data-lucide="check-circle" class="w-4 h-4"></i> บันทึกการจัดสรรรายตำบล
+            </button>
+          </div>
+
+          <!-- Strict Reconciliation Banner -->
+          <div id="reconciliationBanner" class="p-4 rounded-2xl border bg-[#FAF8F5] border-[#EAE4DC]">
+            <div class="flex items-center justify-between mb-3">
+              <h4 class="text-sm font-semibold text-[#2C5C4E] flex items-center gap-2">
+                <i data-lucide="scale" class="w-4 h-4"></i> ตารางตรวจสอบความลงตัว (ยอดจังหวัดกำหนด vs ยอดจัดสรรลงตำบล)
+              </h4>
+              <span id="reconStatusBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#EBF4F0] text-[#2C5C4E]">ตรวจสอบ...</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div class="p-3 rounded-xl bg-white border border-[#EAE4DC]">
+                <p class="text-[#6E7B75] font-medium">ประถม</p>
+                <p class="mt-1">เป้า: <strong id="rc-tgt-primary">0</strong> | จัดสรร: <strong id="rc-alc-primary">0</strong></p>
+                <p id="rc-diff-primary" class="mt-1 font-bold text-[#3D7A68]">ลงตัวพอดี (0)</p>
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-[#EAE4DC]">
+                <p class="text-[#6E7B75] font-medium">ม.ต้น</p>
+                <p class="mt-1">เป้า: <strong id="rc-tgt-junior">0</strong> | จัดสรร: <strong id="rc-alc-junior">0</strong></p>
+                <p id="rc-diff-junior" class="mt-1 font-bold text-[#3D7A68]">ลงตัวพอดี (0)</p>
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-[#EAE4DC]">
+                <p class="text-[#6E7B75] font-medium">ม.ปลาย</p>
+                <p class="mt-1">เป้า: <strong id="rc-tgt-senior">0</strong> | จัดสรร: <strong id="rc-alc-senior">0</strong></p>
+                <p id="rc-diff-senior" class="mt-1 font-bold text-[#3D7A68]">ลงตัวพอดี (0)</p>
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-[#EAE4DC]">
+                <p class="text-[#6E7B75] font-medium">ปวช.</p>
+                <p class="mt-1">เป้า: <strong id="rc-tgt-vocational">0</strong> | จัดสรร: <strong id="rc-alc-vocational">0</strong></p>
+                <p id="rc-diff-vocational" class="mt-1 font-bold text-[#3D7A68]">ลงตัวพอดี (0)</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-[#FAF8F5] text-[#6E7B75] text-xs border-y border-[#EAE4DC]">
+                <tr>
+                  <th class="px-3 py-3 w-12 text-center">#</th>
+                  <th class="px-3 py-3">ตำบล / หน่วยพิเศษ</th>
+                  <th class="px-3 py-3 text-center w-28">ประถม</th>
+                  <th class="px-3 py-3 text-center w-28">ม.ต้น</th>
+                  <th class="px-3 py-3 text-center w-28">ม.ปลาย</th>
+                  <th class="px-3 py-3 text-center w-28">ปวช.</th>
+                  <th class="px-3 py-3 text-center font-bold">รวม (คน)</th>
+                </tr>
+              </thead>
+              <tbody id="subdistrictQuotaBody" class="divide-y divide-[#F2EFE9]"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 4: COURSE CATALOG MANAGEMENT ==================== -->
+    <section id="page-courses" class="page-section hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">จัดการรายชื่อหลักสูตรและรายละเอียด</h2>
+          <p class="text-sm text-[#6E7B75]">ดูรายละเอียดหลักสูตรทั้งหมด และเพิ่มหลักสูตรใหม่เพิ่มเติมจาก 146 หลักสูตรได้ทันที</p>
+        </div>
+        <button id="btnAddCourse" onclick="openCourseModal()" class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i> เพิ่มหลักสูตรใหม่
+        </button>
+      </div>
+
+      <div class="soft-card p-4 space-y-4">
+        <div class="flex flex-wrap gap-3">
+          <input type="text" id="catalogSearchInput" oninput="renderCourseCatalogTable()" placeholder="ค้นหาชื่อหลักสูตรหรือรายละเอียด..." class="w-full sm:w-80 px-4 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:outline-none focus:border-[#3D7A68]" />
+          <select id="catalogTypeFilter" onchange="renderCourseCatalogTable()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm">
+            <option value="">ทุกประเภท</option>
+            <option value="หลักสูตรการอบรม">หลักสูตรการอบรม</option>
+            <option value="คลิปสั้น">คลิปสั้น</option>
+            <option value="เนื้อหาเรียนรู้">เนื้อหาเรียนรู้</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-[#FAF8F5] text-[#6E7B75] text-xs border-y border-[#EAE4DC]">
+              <tr>
+                <th class="px-3 py-3 text-center w-16">รหัส</th>
+                <th class="px-3 py-3">ชื่อหลักสูตร & รายละเอียด</th>
+                <th class="px-3 py-3 text-center">ประเภท</th>
+                <th class="px-3 py-3 text-center">ใบรับรอง</th>
+                <th class="px-3 py-3 text-center">บทเรียน</th>
+                <th class="px-3 py-3 text-center">ชั่วโมง</th>
+                <th class="px-3 py-3 text-center">สถานะ</th>
+                <th class="px-3 py-3 text-center">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="courseCatalogBody" class="divide-y divide-[#F2EFE9]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 5: FORM STAFF ==================== -->
+    <section id="page-form-staff" class="page-section hidden max-w-4xl mx-auto space-y-5">
       <div class="soft-card p-6 md:p-8">
         <div class="flex items-center gap-3 mb-6">
-          <div class="w-11 h-11 rounded-2xl bg-[#EBF4F0] text-[#3D7A68] flex items-center justify-center">
-            <i data-lucide="user-check" class="w-5 h-5"></i>
-          </div>
+          <div class="w-11 h-11 rounded-2xl bg-[#EBF4F0] text-[#3D7A68] flex items-center justify-center"><i data-lucide="user-check" class="w-5 h-5"></i></div>
           <div>
-            <h2 class="text-xl font-bold text-[#2C5C4E]">รายงานผลการเรียนสำหรับบุคลากร</h2>
-            <p class="text-xs text-[#6E7B75]">บันทึกข้อมูลส่วนบุคคล หลักสูตรที่จบ และอัปโหลดใบรับรองเข้า Google Drive อัตโนมัติ</p>
+            <h2 class="text-xl font-bold text-[#2C5C4E]">รายงานผลการเรียนรู้สำหรับบุคลากร</h2>
+            <p class="text-xs text-[#6E7B75]">รองรับการติ๊กเลือกจบหลายหลักสูตรในครั้งเดียว และบันทึกสิทธิ์ DOLE LD / Gemini Enterprise</p>
           </div>
         </div>
 
-        <form id="staffReportForm" onsubmit="submitReport(event, 'staff')" class="space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form id="staffReportForm" onsubmit="submitMultiReport(event, 'staff')" class="space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ชื่อ-สกุล *</label>
-              <input type="text" name="full_name" required placeholder="เช่น นางสาวสมหญิง ใจดี" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+              <input type="text" name="full_name" id="staff_full_name" required placeholder="เช่น นางสาวสมหญิง ใจดี" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ตำแหน่ง *</label>
-              <input type="text" name="position" required placeholder="เช่น ครู กศน.ตำบล" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+              <input type="text" name="position" id="staff_position" required placeholder="เช่น ครู ศกร.ตำบล" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">ประเภทบุคลากร (ตามระบบภาค) *</label>
+              <select name="staff_category" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]">
+                <option value="ผู้บริหาร">ผู้บริหาร (ขรก.)</option>
+                <option value="ข้าราชการครู">ข้าราชการครู (ขรก.)</option>
+                <option value="บุคลากรทางการศึกษาอื่น">บุคลากรทางการศึกษาอื่น (ขรก.)</option>
+                <option value="พนักงานราชการ" selected>พนักงานราชการ (พรก.)</option>
+                <option value="ลูกจ้างประจำ">ลูกจ้างประจำ</option>
+                <option value="ลูกจ้างชั่วคราว/จ้างเหมาบริการ">ลูกจ้างชั่วคราว/จ้างเหมาบริการ</option>
+              </select>
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">หน่วยงาน / อำเภอ *</label>
-              <select name="unit_id" required class="unit-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
+              <select name="unit_id" id="staff_unit_id" onchange="populateSubdistricts('staff_unit_id', 'staff_subdistrict_id', false)" required class="unit-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">ตำบล (ระบุถ้ามี)</label>
-              <input type="text" name="subdistrict_text" placeholder="เช่น ต้นธง" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">ตำบล (สำหรับประจำ ศกร.ตำบล)</label>
+              <select name="subdistrict_id" id="staff_subdistrict_id" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
           </div>
 
-          <hr class="border-[#F2EFE9] my-2" />
-
-          <!-- ช่องค้นหาและเลือกหลักสูตร -->
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">ค้นหาและเลือกหลักสูตรที่เรียนจบ *</label>
-            <input type="text" oninput="filterCourseSelect(this, 'staff-course-select')" placeholder="พิมพ์คำค้นหา เช่น Canva, Prompt, AI..." class="w-full px-3.5 py-2 mb-2 rounded-xl border border-[#EAE4DC] bg-white text-sm focus:outline-none focus:border-[#3D7A68]" />
-            <select id="staff-course-select" name="course_id" required size="4" class="course-select w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
+          <!-- DOLE LD & Gemini Enterprise Status -->
+          <div class="p-4 rounded-2xl bg-[#EBF4F0]/50 border border-[#D4E6DF] space-y-3">
+            <h3 class="text-xs font-semibold text-[#2C5C4E] flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-4 h-4"></i> สถานะการรับสิทธิ์ DOLE LD (ThaID) และ Google Gemini Enterprise for Education
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-[#4A5550] mb-1">1. การสมัคร DOLE LD (learnerdata.dole.go.th) *</label>
+                <select name="dole_ld_status" onchange="toggleOnboardingGuide(this.value, 'staff-dole-guide')" required class="w-full px-3 py-2 rounded-xl border border-[#D4E6DF] bg-white text-xs">
+                  <option value="registered_consented">สมัครผ่าน ThaID และกดยินยอมครบ 4 ข้อแล้ว</option>
+                  <option value="registered_skipped">สมัครแล้ว แต่เผลอกด "ข้ามขั้นตอนนี้"</option>
+                  <option value="not_registered">ยังไม่ได้สมัคร DOLE LD</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#4A5550] mb-1">2. สถานะสิทธิ์ Google Gemini Enterprise *</label>
+                <select name="gemini_ent_status" required class="w-full px-3 py-2 rounded-xl border border-[#D4E6DF] bg-white text-xs">
+                  <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
+                  <option value="pending_activation">กดยืนยันรับสิทธิ์แล้ว (รอเปิดใช้งาน)</option>
+                  <option value="collecting_points">สมัคร AiPASS แล้ว กำลังเก็บคะแนนครบ 1,000</option>
+                  <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
+                </select>
+              </div>
+            </div>
+            <!-- Auto-show DOLE LD Guide -->
+            <div id="staff-dole-guide" class="hidden p-3.5 rounded-xl bg-white border border-[#C6DFD5] text-xs space-y-2">
+              <p class="font-semibold text-[#2C5C4E]">วิธีรับสิทธิ์ AiPASS + Gemini Enterprise for Education ฟรีผ่าน DOLE LD (ทำครั้งเดียวจบ):</p>
+              <ol class="list-decimal list-inside space-y-1 text-[#4A5550]">
+                <li>เข้า <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-medium">https://learnerdata.dole.go.th</a> แล้วกดเข้าสู่ระบบด้วย <strong>ThaID</strong></li>
+                <li>กรอกอีเมลที่ใช้งานจริง เลือกสิทธิ์ <strong>เจ้าหน้าที่</strong> จังหวัดลำพูน และสถานศึกษา/หน่วยงาน</li>
+                <li>ติ๊กยินยอม<strong>ครบทั้ง 4 ช่อง</strong> แล้วกดปุ่ม <strong>"บันทึกและดำเนินการต่อ"</strong> (ห้ามกดข้ามขั้นตอนนี้)</li>
+              </ol>
+            </div>
           </div>
 
-          <!-- อัปโหลดใบรับรองเข้า Google Drive อัตโนมัติ -->
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">แนบไฟล์ใบรับรอง (รูปภาพ หรือ PDF)</label>
-            <input type="file" name="cert_file" accept="image/*,.pdf" class="w-full text-sm text-[#6E7B75] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-medium file:bg-[#EBF4F0] file:text-[#2C5C4E] hover:file:bg-[#D4E6DF] cursor-pointer border border-[#EAE4DC] rounded-xl p-1.5 bg-[#FAF8F5]" />
-            <p class="text-[11px] text-[#8C9893] mt-1">ระบบจะอัปโหลดเข้า Google Drive ของหน่วยงานและบันทึกลิงก์ให้อัตโนมัติ</p>
+          <!-- Score & Lessons -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ถ้ามี)</label>
+              <input type="number" name="aipass_score" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนบทเรียนสะสม (ถ้ามี)</label>
+              <input type="number" name="aipass_lessons" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
+            </div>
           </div>
 
-          <!-- การนำไปใช้ประโยชน์ -->
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ *</label>
-            <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
-            <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุการนำไปใช้ประโยชน์เพิ่มเติม..." class="w-full mt-2 px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+          <!-- Multi-Select Course Picker -->
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-semibold text-[#2C5C4E]">เลือกหลักสูตรที่เรียนจบ (ติ๊กเลือกได้หลายหลักสูตรพร้อมกัน)</label>
+              <label class="inline-flex items-center gap-2 text-xs text-[#6E7B75] cursor-pointer">
+                <input type="checkbox" name="reg_only" onchange="toggleCoursePicker('staff', this.checked)" class="rounded accent-[#3D7A68]" />
+                <span>ลงทะเบียน AiPASS แล้ว (ยังไม่ได้เรียนจบหลักสูตร)</span>
+              </label>
+            </div>
+            <div id="staff-course-picker-wrap" class="space-y-2">
+              <div class="flex flex-wrap gap-2">
+                <input type="text" oninput="renderMultiCourseList('staff')" id="staff-course-search" placeholder="ค้นหาหลักสูตร เช่น Canva, Prompt, AI..." class="flex-1 min-w-48 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs focus:outline-none focus:border-[#3D7A68]" />
+                <select id="staff-course-filter" onchange="renderMultiCourseList('staff')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs">
+                  <option value="all">ทั้งหมด</option>
+                  <option value="cert">เฉพาะที่มีใบรับรอง</option>
+                  <option value="short">คลิปสั้น</option>
+                </select>
+              </div>
+              <div id="staff-course-list" class="max-h-56 overflow-y-auto p-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs"></div>
+              <p class="text-[11px] text-[#3D7A68]">เลือกแล้ว: <strong id="staff-selected-count">0</strong> หลักสูตร</p>
+            </div>
           </div>
 
-          <!-- อยากเรียนเพิ่มเติม -->
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
-            <textarea name="future_interest" rows="2" placeholder="ระบุหัวข้อหรือเครื่องมือ AI ที่สนใจ..." class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></textarea>
+          <!-- Smart Certificate Upload -->
+          <div id="staff-cert-upload-box" class="hidden">
+            <label class="block text-xs font-medium text-[#4A5550] mb-1">แนบไฟล์ใบรับรอง (รูปภาพ หรือ PDF — อัปโหลดเข้า Google Drive หน่วยงานอัตโนมัติ)</label>
+            <input type="file" name="cert_file" accept="image/*,.pdf" class="w-full text-xs text-[#6E7B75] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:font-medium file:bg-[#EBF4F0] file:text-[#2C5C4E] border border-[#EAE4DC] rounded-xl p-1.5 bg-[#FAF8F5]" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ (ตอบครั้งเดียวต่อรอบ) *</label>
+              <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+              <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
+              <textarea name="future_interest" rows="3" placeholder="ระบุหัวข้อหรือเครื่องมือ AI ที่สนใจ..." class="w-full px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></textarea>
+            </div>
           </div>
 
           <button type="submit" class="w-full py-3 rounded-xl bg-[#3D7A68] text-white font-medium text-sm hover:bg-[#2C5C4E] transition shadow-sm flex items-center justify-center gap-2">
-            <i data-lucide="send" class="w-4 h-4"></i> บันทึกข้อมูลรายงาน
+            <i data-lucide="send" class="w-4 h-4"></i> บันทึกข้อมูลรายงานบุคลากร
           </button>
         </form>
       </div>
     </section>
 
-    <!-- ==================== PAGE 4: FORM STUDENT ==================== -->
-    <section id="page-form-student" class="page-section hidden max-w-3xl mx-auto space-y-5">
+    <!-- ==================== PAGE 6: FORM STUDENT ==================== -->
+    <section id="page-form-student" class="page-section hidden max-w-4xl mx-auto space-y-5">
       <div class="soft-card p-6 md:p-8">
         <div class="flex items-center gap-3 mb-6">
-          <div class="w-11 h-11 rounded-2xl bg-[#FDF0EC] text-[#E07A5F] flex items-center justify-center">
-            <i data-lucide="graduation-cap" class="w-5 h-5"></i>
-          </div>
+          <div class="w-11 h-11 rounded-2xl bg-[#FDF0EC] text-[#E07A5F] flex items-center justify-center"><i data-lucide="graduation-cap" class="w-5 h-5"></i></div>
           <div>
-            <h2 class="text-xl font-bold text-[#2C5C4E]">รายงานผลการเรียนสำหรับนักศึกษา (ภาคเรียน 2/2569)</h2>
-            <p class="text-xs text-[#6E7B75]">ระดับประถมศึกษา ม.ต้น และ ม.ปลาย จังหวัดลำพูน</p>
+            <h2 class="text-xl font-bold text-[#2C5C4E]">รายงานผลการเรียนรู้สำหรับนักศึกษา (<span class="term-label-inline">2/2569</span>)</h2>
+            <p class="text-xs text-[#6E7B75]">ระดับประถม, ม.ต้น, ม.ปลาย และ ปวช. • ไม่เก็บเลขบัตรประชาชนหรือเบอร์โทรศัพท์ตามหลัก PDPA</p>
           </div>
         </div>
 
-        <form id="studentReportForm" onsubmit="submitReport(event, 'student')" class="space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">ชื่อ-สกุล นักศึกษา *</label>
-              <input type="text" name="full_name" required placeholder="เช่น นายสมชาย รักเรียน" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+        <form id="studentReportForm" onsubmit="submitMultiReport(event, 'student')" class="space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">ชื่อ-สกุล นักศึกษา (หรือรหัสนักศึกษา) *</label>
+              <input type="text" name="full_name" required placeholder="เช่น นายสมชาย รักเรียน" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ระดับชั้น *</label>
-              <select name="education_level" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]">
+              <select name="education_level" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm">
                 <option value="ประถม">ประถมศึกษา</option>
                 <option value="ม.ต้น">มัธยมศึกษาตอนต้น (ม.ต้น)</option>
                 <option value="ม.ปลาย">มัธยมศึกษาตอนปลาย (ม.ปลาย)</option>
+                <option value="ปวช.">ประกาศนียบัตรวิชาชีพ (ปวช.)</option>
               </select>
             </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">สังกัด สกร.อำเภอ *</label>
-            <select name="unit_id" required class="unit-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">สังกัด สกร.อำเภอ *</label>
+              <select name="unit_id" id="student_unit_id" onchange="populateSubdistricts('student_unit_id', 'student_subdistrict_id', true)" required class="district-only-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">ศกร.ตำบล / หน่วยจัดการเรียน *</label>
+              <select name="subdistrict_id" id="student_subdistrict_id" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+            </div>
           </div>
 
-          <hr class="border-[#F2EFE9] my-2" />
-
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">ค้นหาและเลือกหลักสูตรที่เรียนจบ *</label>
-            <input type="text" oninput="filterCourseSelect(this, 'student-course-select')" placeholder="พิมพ์คำค้นหาหลักสูตร..." class="w-full px-3.5 py-2 mb-2 rounded-xl border border-[#EAE4DC] bg-white text-sm focus:outline-none focus:border-[#3D7A68]" />
-            <select id="student-course-select" name="course_id" required size="4" class="course-select w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
+          <!-- DOLE LD & Gemini Enterprise Status (Student) -->
+          <div class="p-4 rounded-2xl bg-[#FDF0EC]/50 border border-[#F5DCD3] space-y-3">
+            <h3 class="text-xs font-semibold text-[#B55941] flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-4 h-4"></i> สถานะการสมัคร DOLE LD (ThaID) และสิทธิ์ Gemini Enterprise for Education
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-[#4A5550] mb-1">1. การสมัคร DOLE LD (learnerdata.dole.go.th) *</label>
+                <select name="dole_ld_status" onchange="toggleOnboardingGuide(this.value, 'student-dole-guide')" required class="w-full px-3 py-2 rounded-xl border border-[#F5DCD3] bg-white text-xs">
+                  <option value="registered_consented">สมัครผ่าน ThaID และกดยินยอมครบ 4 ข้อแล้ว</option>
+                  <option value="registered_skipped">สมัครแล้ว แต่เผลอกด "ข้ามขั้นตอนนี้"</option>
+                  <option value="not_registered">ยังไม่ได้สมัคร DOLE LD</option>
+                  <option value="under_15">อายุต่ำกว่า 15 ปี (ยังไม่เข้าเกณฑ์สมัคร)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#4A5550] mb-1">2. สถานะสิทธิ์ Google Gemini Enterprise *</label>
+                <select name="gemini_ent_status" onchange="toggleOnboardingGuide(this.value, 'student-dole-guide')" required class="w-full px-3 py-2 rounded-xl border border-[#F5DCD3] bg-white text-xs">
+                  <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
+                  <option value="pending_activation">กดยืนยันรับสิทธิ์แล้ว (รอเปิดใช้งาน)</option>
+                  <option value="collecting_points">สมัคร AiPASS แล้ว กำลังเก็บคะแนนครบ 1,000</option>
+                  <option value="not_registered">ยังไม่ได้รับสิทธิ์ / ยังไม่เคยสมัคร</option>
+                  <option value="under_15_ineligible">อายุต่ำกว่า 15 ปี (ยังไม่เข้าเกณฑ์)</option>
+                </select>
+              </div>
+            </div>
+            <div id="student-dole-guide" class="hidden p-3.5 rounded-xl bg-white border border-[#F5DCD3] text-xs space-y-2">
+              <p class="font-semibold text-[#2C5C4E]">แนะนำสำหรับนักศึกษา (อายุ 15 ปีขึ้นไป) — รับสิทธิ์ฟรี 2 ช่องทาง:</p>
+              <p>• <strong>ช่องทางที่ 1 (แนะนำที่สุดสำหรับ นศ. สกร.):</strong> สมัครที่ <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> ติ๊กยินยอมครบ 4 ข้อ แล้วกด "บันทึกและดำเนินการต่อ"</p>
+              <p>• <strong>ช่องทางที่ 2 (ผ่าน AiPASS):</strong> สมัครที่ <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> ยืนยันตัวตน ทางรัฐ/ThaID → เรียนครบ 1,000 คะแนน → กดรับสิทธิ์ในหน้าโปรไฟล์</p>
+              <div class="pt-1">
+                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4E6DF]">ดูคลิปวิดีโอสอนสมัครทีละขั้นตอน →</button>
+              </div>
+            </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">แนบไฟล์ใบรับรอง (รูปภาพ หรือ PDF)</label>
-            <input type="file" name="cert_file" accept="image/*,.pdf" class="w-full text-sm text-[#6E7B75] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-medium file:bg-[#FDF0EC] file:text-[#B55941] hover:file:bg-[#F5DCD3] cursor-pointer border border-[#EAE4DC] rounded-xl p-1.5 bg-[#FAF8F5]" />
+          <!-- Multi-Select Course Picker (Student) -->
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-semibold text-[#2C5C4E]">เลือกหลักสูตรที่เรียนจบ (ติ๊กได้หลายหลักสูตร)</label>
+              <label class="inline-flex items-center gap-2 text-xs text-[#6E7B75] cursor-pointer">
+                <input type="checkbox" name="reg_only" onchange="toggleCoursePicker('student', this.checked)" class="rounded accent-[#E07A5F]" />
+                <span>ลงทะเบียน AiPASS แล้ว (ยังไม่ได้เรียนจบหลักสูตร)</span>
+              </label>
+            </div>
+            <div id="student-course-picker-wrap" class="space-y-2">
+              <div class="flex flex-wrap gap-2">
+                <input type="text" oninput="renderMultiCourseList('student')" id="student-course-search" placeholder="ค้นหาหลักสูตร..." class="flex-1 min-w-48 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs" />
+                <select id="student-course-filter" onchange="renderMultiCourseList('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs">
+                  <option value="all">ทั้งหมด</option>
+                  <option value="cert">เฉพาะที่มีใบรับรอง</option>
+                  <option value="short">คลิปสั้น</option>
+                </select>
+              </div>
+              <div id="student-course-list" class="max-h-56 overflow-y-auto p-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs"></div>
+              <p class="text-[11px] text-[#B55941]">เลือกแล้ว: <strong id="student-selected-count">0</strong> หลักสูตร</p>
+            </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ *</label>
-            <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
-            <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+          <div id="student-cert-upload-box" class="hidden">
+            <label class="block text-xs font-medium text-[#4A5550] mb-1">แนบไฟล์ใบรับรอง (ทางเลือก ไม่บังคับ)</label>
+            <input type="file" name="cert_file" accept="image/*,.pdf" class="w-full text-xs text-[#6E7B75] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:font-medium file:bg-[#FDF0EC] file:text-[#B55941] border border-[#EAE4DC] rounded-xl p-1.5 bg-[#FAF8F5]" />
           </div>
 
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
-            <textarea name="future_interest" rows="2" placeholder="ระบุหัวข้อที่สนใจ..." class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></textarea>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ *</label>
+              <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+              <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
+              <textarea name="future_interest" rows="3" placeholder="ระบุหัวข้อที่สนใจ..." class="w-full px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></textarea>
+            </div>
           </div>
 
           <button type="submit" class="w-full py-3 rounded-xl bg-[#E07A5F] text-white font-medium text-sm hover:bg-[#C9644A] transition shadow-sm flex items-center justify-center gap-2">
@@ -357,79 +741,201 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 5: FORM PUBLIC ==================== -->
-    <section id="page-form-public" class="page-section hidden max-w-3xl mx-auto space-y-5">
+    <!-- ==================== PAGE 7: FORM PUBLIC ==================== -->
+    <section id="page-form-public" class="page-section hidden max-w-4xl mx-auto space-y-5">
       <div class="soft-card p-6 md:p-8">
-        <div class="flex items-center gap-3 mb-6">
-          <div class="w-11 h-11 rounded-2xl bg-[#F4F0FA] text-[#7A5EA8] flex items-center justify-center">
-            <i data-lucide="users" class="w-5 h-5"></i>
-          </div>
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-11 h-11 rounded-2xl bg-[#F4F0FA] text-[#7A5EA8] flex items-center justify-center"><i data-lucide="users" class="w-5 h-5"></i></div>
           <div>
-            <h2 class="text-xl font-bold text-[#2C5C4E]">รายงานผลการเรียนสำหรับประชาชนทั่วไป</h2>
-            <p class="text-xs text-[#6E7B75]">กรอกข้อมูลพื้นฐานและส่งหลักฐานการเรียนรู้ จังหวัดลำพูน</p>
+            <h2 class="text-xl font-bold text-[#2C5C4E]">รายงานผลการเรียนรู้สำหรับประชาชนทั่วไป</h2>
+            <p class="text-xs text-[#6E7B75]">สั้น กระชับ ไม่ต้องสมัครสมาชิก และเคารพความเป็นส่วนตัว (PDPA)</p>
           </div>
         </div>
+        <div class="mb-5 p-3 rounded-xl bg-[#F4F0FA]/60 border border-[#E2D8F2] text-xs text-[#594180]">
+          <strong>ประกาศ PDPA:</strong> ข้อมูลที่กรอกใช้เพื่อสรุปสถิติการส่งเสริมการเรียนรู้ดิจิทัลและพัฒนาหลักสูตรในจังหวัดลำพูนเท่านั้น ไม่เก็บเลขบัตรประชาชนหรือเบอร์โทรศัพท์
+        </div>
 
-        <form id="publicReportForm" onsubmit="submitReport(event, 'public')" class="space-y-4">
+        <form id="publicReportForm" onsubmit="submitMultiReport(event, 'public')" class="space-y-5">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div class="sm:col-span-2">
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">ชื่อ-สกุล *</label>
-              <input type="text" name="full_name" required placeholder="ระบุชื่อ-นามสกุล" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">ชื่ออ้างอิง / ชื่อ-สกุล (ไม่บังคับระบุนามสกุล)</label>
+              <input type="text" name="full_name" placeholder="ระบุชื่อเล่น หรือ ชื่อ-สกุล" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">เพศ *</label>
-              <select name="gender" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]">
+              <select name="gender" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm">
                 <option value="หญิง">หญิง</option>
                 <option value="ชาย">ชาย</option>
               </select>
             </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">อายุ (ปี) *</label>
+              <input type="number" name="age" min="15" max="110" required placeholder="เช่น 35" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
+            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">อายุ (ปี) *</label>
-              <input type="number" name="age" min="5" max="110" required placeholder="เช่น 35" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
-            </div>
-            <div class="sm:col-span-2">
               <label class="block text-xs font-medium text-[#4A5550] mb-1">อาชีพ *</label>
-              <select name="occupation_type" required class="occupation-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
-              <input type="text" name="occupation_other" placeholder="กรณีเลือก อื่นๆ โปรดระบุอาชีพ..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+              <select name="occupation_type" required class="occupation-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+              <input type="text" name="occupation_other" placeholder="กรณีเลือก อื่นๆ โปรดระบุ..." class="w-full mt-2 px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">อำเภอพื้นที่ส่งเสริม *</label>
+              <select name="unit_id" id="public_unit_id" onchange="populateSubdistricts('public_unit_id', 'public_subdistrict_id', false)" required class="district-only-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">ตำบล</label>
+              <select name="subdistrict_id" id="public_subdistrict_id" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">อำเภอพื้นที่ส่งเสริม *</label>
-            <select name="unit_id" required class="unit-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
+          <!-- Gemini Enterprise Status (Public) -->
+          <div class="p-4 rounded-2xl bg-[#F4F0FA]/60 border border-[#E2D8F2] space-y-3">
+            <label class="block text-xs font-semibold text-[#644891]">สถานะการรับสิทธิ์ Google Gemini Enterprise ผ่าน AiPASS *</label>
+            <select name="gemini_ent_status" onchange="toggleOnboardingGuide(this.value, 'public-ai-guide')" required class="w-full px-3 py-2.5 rounded-xl border border-[#E2D8F2] bg-white text-xs">
+              <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
+              <option value="pending_activation">กดยืนยันรับสิทธิ์แล้ว (รอวันเปิดใช้งาน)</option>
+              <option value="collecting_points">สมัคร AiPASS แล้ว กำลังเรียนสะสมคะแนนให้ครบ 1,000 คะแนน</option>
+              <option value="not_registered">ยังไม่ได้รับสิทธิ์ / ยังไม่เคยสมัคร AiPASS</option>
+            </select>
+            <div id="public-ai-guide" class="hidden p-3.5 rounded-xl bg-white border border-[#E2D8F2] text-xs space-y-2">
+              <p class="font-semibold text-[#644891]">วิธีรับสิทธิ์ใช้ AI ฟรีสำหรับประชาชน (สัญชาติไทย อายุ 15 ปีขึ้นไป):</p>
+              <ol class="list-decimal list-inside space-y-1 text-[#4A5550]">
+                <li>เข้า <a href="https://aipass.go.th" target="_blank" class="text-[#7A5EA8] underline font-semibold">https://aipass.go.th</a> สมัครด้วยอีเมลและยืนยันตัวตนผ่านแอป <strong>ทางรัฐ</strong> หรือ <strong>ThaID</strong></li>
+                <li>เรียนคอร์สออนไลน์ฟรีในระบบสะสมให้ครบ <strong>1,000 คะแนน</strong></li>
+                <li>ไปที่หน้าโปรไฟล์แล้วกดปุ่ม <strong>รับสิทธิ์ใช้งาน Gemini Enterprise</strong> (ฟรี 100% ไม่มีค่าใช้จ่าย)</li>
+              </ol>
+              <button type="button" onclick="switchPage('guide')" class="mt-1 px-3 py-1.5 rounded-lg bg-[#F4F0FA] text-[#644891] font-medium hover:bg-[#E2D8F2]">เปิดดูคลิปวิดีโอสอนสมัครทีละขั้นตอน →</button>
+            </div>
           </div>
 
-          <hr class="border-[#F2EFE9] my-2" />
-
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">ค้นหาและเลือกหลักสูตรที่เรียนจบ *</label>
-            <input type="text" oninput="filterCourseSelect(this, 'public-course-select')" placeholder="พิมพ์คำค้นหาหลักสูตร..." class="w-full px-3.5 py-2 mb-2 rounded-xl border border-[#EAE4DC] bg-white text-sm focus:outline-none focus:border-[#3D7A68]" />
-            <select id="public-course-select" name="course_id" required size="4" class="course-select w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
+          <!-- Multi-Select Course Picker (Public) -->
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-semibold text-[#2C5C4E]">เลือกหลักสูตรที่เรียนจบ (ติ๊กได้หลายหลักสูตร)</label>
+              <label class="inline-flex items-center gap-2 text-xs text-[#6E7B75] cursor-pointer">
+                <input type="checkbox" name="reg_only" onchange="toggleCoursePicker('public', this.checked)" class="rounded accent-[#7A5EA8]" />
+                <span>ลงทะเบียน AiPASS แล้ว (ยังไม่ได้เรียนจบหลักสูตร)</span>
+              </label>
+            </div>
+            <div id="public-course-picker-wrap" class="space-y-2">
+              <div class="flex flex-wrap gap-2">
+                <input type="text" oninput="renderMultiCourseList('public')" id="public-course-search" placeholder="ค้นหาหลักสูตร..." class="flex-1 min-w-48 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs" />
+                <select id="public-course-filter" onchange="renderMultiCourseList('public')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs">
+                  <option value="all">ทั้งหมด</option>
+                  <option value="cert">เฉพาะที่มีใบรับรอง</option>
+                  <option value="short">คลิปสั้น</option>
+                </select>
+              </div>
+              <div id="public-course-list" class="max-h-56 overflow-y-auto p-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs"></div>
+              <p class="text-[11px] text-[#644891]">เลือกแล้ว: <strong id="public-selected-count">0</strong> หลักสูตร</p>
+            </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">แนบไฟล์ใบรับรอง (รูปภาพ หรือ PDF)</label>
-            <input type="file" name="cert_file" accept="image/*,.pdf" class="w-full text-sm text-[#6E7B75] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-medium file:bg-[#F4F0FA] file:text-[#644891] hover:file:bg-[#E2D8F2] cursor-pointer border border-[#EAE4DC] rounded-xl p-1.5 bg-[#FAF8F5]" />
+          <div id="public-cert-upload-box" class="hidden">
+            <label class="block text-xs font-medium text-[#4A5550] mb-1">แนบไฟล์ใบรับรอง (ทางเลือก ไม่บังคับ)</label>
+            <input type="file" name="cert_file" accept="image/*,.pdf" class="w-full text-xs text-[#6E7B75] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:font-medium file:bg-[#F4F0FA] file:text-[#644891] border border-[#EAE4DC] rounded-xl p-1.5 bg-[#FAF8F5]" />
           </div>
 
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ *</label>
-            <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></select>
-            <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
-            <textarea name="future_interest" rows="2" placeholder="ระบุหัวข้อที่สนใจ..." class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]"></textarea>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ *</label>
+              <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+              <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
+              <textarea name="future_interest" rows="3" placeholder="ระบุหัวข้อที่สนใจ..." class="w-full px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></textarea>
+            </div>
           </div>
 
           <button type="submit" class="w-full py-3 rounded-xl bg-[#7A5EA8] text-white font-medium text-sm hover:bg-[#644891] transition shadow-sm flex items-center justify-center gap-2">
             <i data-lucide="send" class="w-4 h-4"></i> บันทึกข้อมูลประชาชน
           </button>
         </form>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 8: ONBOARDING GUIDE & VIDEOS ==================== -->
+    <section id="page-guide" class="page-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold text-[#2C5C4E]">คู่มือสมัครและรับสิทธิ์ AiPASS + Google Gemini Enterprise ฟรี</h2>
+        <p class="text-sm text-[#6E7B75]">แยกขั้นตอนชัดเจนสำหรับบุคลากร/นักศึกษา สกร. และประชาชนทั่วไป พร้อมคลิปวิดีโอสอนทำตามทีละขั้น</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Card 1: DOLE LD (Staff & Students) -->
+        <div class="soft-card p-6 space-y-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-[#EBF4F0] text-[#3D7A68] flex items-center justify-center"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
+            <div>
+              <h3 class="text-base font-bold text-[#2C5C4E]">สำหรับบุคลากร และนักศึกษา สกร. (อายุ 15 ปีขึ้นไป)</h3>
+              <p class="text-xs text-[#6E7B75]">สมัครผ่าน DOLE LD ด้วย ThaID รับสิทธิ์ครบทั้ง 2 ระบบ</p>
+            </div>
+          </div>
+          <ol class="list-decimal list-inside space-y-2 text-sm text-[#4A5550]">
+            <li>ติดตั้งและยืนยันตัวตนในแอป <strong>ThaID</strong> และเตรียมอีเมลที่ใช้งานจริง (Gmail / Outlook / .go.th)</li>
+            <li>เข้าเว็บไซต์ <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">https://learnerdata.dole.go.th</a> แล้วกด <strong>เข้าสู่ระบบด้วย ThaID</strong></li>
+            <li>กรอกอีเมล เลือกสิทธิ์ (เจ้าหน้าที่ / ผู้เรียน) จังหวัดลำพูน และสถานศึกษา/หน่วยงานในสังกัด</li>
+            <li>ติ๊กยินยอม<strong>ครบทั้ง 4 ช่อง</strong> (PDPA + สมัคร TH AI Passport + จัดสรรสิทธิ์ Google Gemini Enterprise Education + รับรองอีเมล)</li>
+            <li>กดปุ่ม <strong>"บันทึกและดำเนินการต่อ"</strong> <span class="text-[#B55941] font-medium">(ห้ามกดข้ามขั้นตอนนี้)</span></li>
+          </ol>
+          <a href="https://learnerdata.dole.go.th" target="_blank" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition">
+            ไปที่ระบบ DOLE LD (learnerdata.dole.go.th) <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+          </a>
+        </div>
+
+        <!-- Card 2: AiPASS (Public & Students) -->
+        <div class="soft-card p-6 space-y-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-[#F4F0FA] text-[#7A5EA8] flex items-center justify-center"><i data-lucide="sparkles" class="w-5 h-5"></i></div>
+            <div>
+              <h3 class="text-base font-bold text-[#644891]">สำหรับประชาชนทั่วไป และผู้เรียน (อายุ 15 ปีขึ้นไป)</h3>
+              <p class="text-xs text-[#6E7B75]">สมัครผ่าน AiPASS ด้วยทางรัฐ / ThaID ฟรี 100%</p>
+            </div>
+          </div>
+          <ol class="list-decimal list-inside space-y-2 text-sm text-[#4A5550]">
+            <li>เตรียมแอป <strong>ทางรัฐ</strong> หรือ <strong>ThaID</strong> และบัญชีอีเมล (Google / Microsoft / Apple)</li>
+            <li>เข้า <a href="https://aipass.go.th" target="_blank" class="text-[#7A5EA8] underline font-semibold">https://aipass.go.th</a> หรือแอป <strong>AiPASS</strong> กดสมัครสมาชิกและยืนยันตัวตน</li>
+            <li>เลือกเรียนคอร์สความรู้ด้าน AI ฟรีในระบบ เพื่อสะสมให้ครบ <strong>1,000 คะแนน</strong></li>
+            <li>เข้าหน้า <strong>โปรไฟล์ (Profile)</strong> กดปุ่ม <strong>รับสิทธิ์ใช้งาน Gemini Enterprise</strong> และยืนยันเงื่อนไข</li>
+            <li>เมื่อถึงวันเปิดสิทธิ์ กดเริ่มใช้งานจากหน้าโปรไฟล์ (หากเข้าครั้งแรกไม่ติด ให้ลองกดซ้ำ 2–3 รอบ)</li>
+          </ol>
+          <div class="flex flex-wrap gap-2">
+            <a href="https://aipass.go.th/gemini-enterprise" target="_blank" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7A5EA8] text-white text-xs font-medium hover:bg-[#644891] transition">
+              เปิดหน้าสมัคร AiPASS <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
+            <span class="inline-flex items-center px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] text-xs text-[#6E7B75]">สอบถาม Call Center: 02-021-0300</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Embedded YouTube Tutorial Videos -->
+      <div class="soft-card p-6 space-y-4">
+        <h3 class="text-base font-bold text-[#2C5C4E] flex items-center gap-2">
+          <i data-lucide="play-circle" class="w-5 h-5 text-[#E07A5F]"></i> คลิปวิดีโอสอนสมัครและวิธีใช้งานจริง
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div class="space-y-2">
+            <div class="aspect-video rounded-2xl overflow-hidden border border-[#EAE4DC] bg-black">
+              <iframe class="w-full h-full" src="https://www.youtube.com/embed/QUHiVh0H22Y" title="สอนสมัคร TH-AI Passport ผ่านมือถือ" frameborder="0" allowfullscreen></iframe>
+            </div>
+            <p class="text-xs font-semibold text-[#2F3633]">1. วิธีสมัคร TH-AI Passport ผ่านมือถือ (2:49 นาที)</p>
+          </div>
+          <div class="space-y-2">
+            <div class="aspect-video rounded-2xl overflow-hidden border border-[#EAE4DC] bg-black">
+              <iframe class="w-full h-full" src="https://www.youtube.com/embed/sppAXqyS5PQ" title="สอนสมัคร AiPASS ใช้งาน Gemini Enterprise" frameborder="0" allowfullscreen></iframe>
+            </div>
+            <p class="text-xs font-semibold text-[#2F3633]">2. สอนสมัคร AiPASS & ยืนยันตัวตน ThaID (1:02 นาที)</p>
+          </div>
+          <div class="space-y-2">
+            <div class="aspect-video rounded-2xl overflow-hidden border border-[#EAE4DC] bg-black">
+              <iframe class="w-full h-full" src="https://www.youtube.com/embed/4SQZIMI93uA" title="สอนรับสิทธิ์และใช้งาน Gemini Enterprise" frameborder="0" allowfullscreen></iframe>
+            </div>
+            <p class="text-xs font-semibold text-[#2F3633]">3. วิธีกดรับสิทธิ์ในโปรไฟล์ & สอนใช้งานจริง (14:09 นาที)</p>
+          </div>
+        </div>
       </div>
     </section>
 
