@@ -411,13 +411,68 @@ function populateSubdistricts(unitSelectId, subSelectId, allowSpecialForDistrict
 }
 
 // ======================== PAGE 1: DASHBOARD ========================
+let dashSummaryCache = { groups: [], units: [] };
+
+function formatScoreShort(num) {
+  const n = Number(num || 0);
+  if (n >= 1000000) return (n / 1000000).toFixed(2) + ' ล้าน';
+  return n.toLocaleString();
+}
+
+function switchDashScope(scope) {
+  document.getElementById('dash-panel-overview').classList.toggle('hidden', scope !== 'overview');
+  document.getElementById('dash-panel-units').classList.toggle('hidden', scope !== 'units');
+  document.getElementById('dscope-overview').classList.toggle('active', scope === 'overview');
+  document.getElementById('dscope-units').classList.toggle('active', scope === 'units');
+}
+
+async function saveDashboardAsImage() {
+  const area = document.getElementById('dashboardCaptureArea');
+  if (!area || typeof html2canvas === 'undefined') {
+    Swal.fire('ไม่สามารถบันทึกภาพได้', 'กรุณารีเฟรชหน้าเว็บแล้วลองใหม่อีกครั้ง', 'warning');
+    return;
+  }
+  Swal.fire({ title: 'กำลังสร้างไฟล์รูปภาพ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#FAF8F5', useCORS: true });
+    const link = document.createElement('a');
+    link.download = `สรุปยอด_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    Swal.close();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'บันทึกรูปภาพไม่สำเร็จ', text: err.message });
+  }
+}
+
+function exportDashboardSummaryExcel() {
+  const wb = XLSX.utils.book_new();
+  if (dashSummaryCache.groups.length) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.groups), 'สรุปแยก3กลุ่ม');
+  }
+  if (dashSummaryCache.units.length) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.units), 'เปรียบเทียบ9หน่วยงาน');
+  }
+  XLSX.writeFile(wb, `สรุปยอดผลการรายงาน_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+}
+
 async function loadDashboardData() {
   try {
-    const { data: viewData } = await db.from('v_export_course_graduates').select('*');
+    const [viewRes, recRes, stfRes, stuRes, pubRes, reconRes, submRes, areaRes] = await Promise.all([
+      db.from('v_export_course_graduates').select('*'),
+      db.from('learning_records').select('learner_type, cert_drive_url, record_mode').eq('term_id', activeTermId),
+      db.from('users_staff').select('staff_id, aipass_registered, aipass_score, aipass_lessons, dole_ld_status, gemini_ent_status').eq('role', 'staff').eq('is_active', true),
+      db.from('learners_students').select('student_id, education_level, aipass_registered, aipass_score, aipass_lessons, dole_ld_status, gemini_ent_status').eq('academic_term', activeTermCode),
+      db.from('learners_public').select('public_id, aipass_registered, aipass_score, aipass_lessons, gemini_ent_status'),
+      db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
+      db.from('unit_report_submissions').select('unit_id, status').eq('term_id', activeTermId).eq('round_id', activeRoundId).eq('scope_level', 'district'),
+      db.from('v_area_rankings').select('*').eq('term_id', activeTermId)
+    ]);
+
+    // 1. คอร์สเรียนจบและชั่วโมงเรียนรู้
     let totalRec = 0, totalHours = 0;
     let sumStaff = 0, sumPri = 0, sumJun = 0, sumSen = 0, sumVoc = 0, sumPub = 0;
-
-    (viewData || []).forEach(r => {
+    (viewRes.data || []).forEach(r => {
       sumStaff += Number(r['บุคลากร'] || 0);
       sumPri += Number(r['ประถม'] || 0);
       sumJun += Number(r['ม.ต้น'] || 0);
@@ -428,16 +483,141 @@ async function loadDashboardData() {
       totalHours += Number(r['ชั่วโมงเรียนรู้'] || 0);
     });
 
-    const { count: certCount } = await db
-      .from('learning_records')
-      .select('*', { count: 'exact', head: true })
-      .not('cert_drive_url', 'is', null)
-      .neq('cert_drive_url', '');
+    // 2. นับใบรับรองแยกตามกลุ่มจาก learning_records
+    let certStf = 0, certPri = 0, certJun = 0, certSen = 0, certVoc = 0, certPub = 0;
+    (recRes.data || []).forEach(r => {
+      const hasCert = r.cert_drive_url && r.cert_drive_url.trim() !== '';
+      if (!hasCert) return;
+      if (r.learner_type === 'staff') certStf++;
+      else if (r.learner_type === 'student_primary') certPri++;
+      else if (r.learner_type === 'student_junior') certJun++;
+      else if (r.learner_type === 'student_senior') certSen++;
+      else if (r.learner_type === 'student_vocational') certVoc++;
+      else if (r.learner_type === 'public') certPub++;
+    });
+    const certStu = certPri + certJun + certSen + certVoc;
+    const totalCerts = certStf + certStu + certPub;
 
+    // 3. นับผู้เข้าอบรม คะแนน และบทเรียนแยก 3 กลุ่ม
+    const stfList = (stfRes.data || []).filter(x => x.aipass_registered);
+    const stuList = (stuRes.data || []).filter(x => x.aipass_registered);
+    const pubList = (pubRes.data || []).filter(x => x.aipass_registered);
+
+    const stfPeople = stfList.length;
+    const stfScore = stfList.reduce((s, x) => s + Number(x.aipass_score || 0), 0);
+    const stfLessons = stfList.reduce((s, x) => s + Number(x.aipass_lessons || 0), 0);
+
+    const stuPriCnt = stuList.filter(x => x.education_level === 'ประถม').length;
+    const stuJunCnt = stuList.filter(x => x.education_level === 'ม.ต้น').length;
+    const stuSenCnt = stuList.filter(x => x.education_level === 'ม.ปลาย').length;
+    const stuVocCnt = stuList.filter(x => x.education_level === 'ปวช.').length;
+    const stuPeople = stuList.length;
+    const stuScore = stuList.reduce((s, x) => s + Number(x.aipass_score || 0), 0);
+    const stuLessons = stuList.reduce((s, x) => s + Number(x.aipass_lessons || 0), 0);
+    const stuCourses = sumPri + sumJun + sumSen + sumVoc;
+
+    const pubPeople = pubList.length;
+    const pubScore = pubList.reduce((s, x) => s + Number(x.aipass_score || 0), 0);
+    const pubLessons = pubList.reduce((s, x) => s + Number(x.aipass_lessons || 0), 0);
+
+    const totalPeople = stfPeople + stuPeople + pubPeople;
+    const totalScore = stfScore + stuScore + pubScore;
+    const totalLessons = stfLessons + stuLessons + pubLessons;
+    const avgScoreAll = totalPeople > 0 ? (totalScore / totalPeople).toFixed(2) : '0.00';
+
+    // หน่วยที่ส่งรายงาน (จาก 9 หน่วย)
+    const submList = submRes.data || [];
+    const sentUnits = submList.filter(x => ['submitted', 'verified'].includes(x.status)).length;
+    const verifiedUnits = submList.filter(x => x.status === 'verified').length;
+    const sentPct = Math.round((sentUnits / 9) * 100);
+
+    // เติม 6 Top KPI Cards
+    document.getElementById('kpi6-units-sent').textContent = sentUnits;
+    document.getElementById('kpi6-units-sub').textContent = `${sentPct}% ตรวจแล้ว ${verifiedUnits} หน่วย`;
+    document.getElementById('kpi6-participants').textContent = totalPeople.toLocaleString();
+    document.getElementById('kpi6-avg-score').textContent = Number(avgScoreAll).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('kpi6-total-score').textContent = formatScoreShort(totalScore);
+    document.getElementById('kpi-total-certs').textContent = totalCerts.toLocaleString();
     document.getElementById('kpi-total-records').textContent = totalRec.toLocaleString();
-    document.getElementById('kpi-total-certs').textContent = (certCount || 0).toLocaleString();
+    document.getElementById('kpi6-lessons').textContent = totalLessons.toLocaleString();
     document.getElementById('kpi-total-hours').textContent = totalHours.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    // เติมการ์ด 1: บุคลากร
+    document.getElementById('card-stf-people').textContent = stfPeople.toLocaleString();
+    document.getElementById('card-stf-avgscore').textContent = (stfPeople > 0 ? stfScore / stfPeople : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('card-stf-certs').textContent = certStf.toLocaleString();
+    document.getElementById('card-stf-courses').textContent = sumStaff.toLocaleString();
+    document.getElementById('card-stf-lessons').textContent = stfLessons.toLocaleString();
+    document.getElementById('card-stf-score').textContent = formatScoreShort(stfScore);
+    document.getElementById('card-stf-avgcert').textContent = (stfPeople > 0 ? certStf / stfPeople : 0).toFixed(2);
+    document.getElementById('card-stf-avgcourse').textContent = (stfPeople > 0 ? sumStaff / stfPeople : 0).toFixed(2);
+    document.getElementById('card-stf-avglesson').textContent = (stfPeople > 0 ? stfLessons / stfPeople : 0).toFixed(1);
+
+    // เติมการ์ด 2: นักศึกษา
+    document.getElementById('card-stu-people').textContent = stuPeople.toLocaleString();
+    document.getElementById('card-stu-avgscore').textContent = (stuPeople > 0 ? stuScore / stuPeople : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('card-stu-certs').textContent = certStu.toLocaleString();
+    document.getElementById('card-stu-courses').textContent = stuCourses.toLocaleString();
+    document.getElementById('card-stu-lessons').textContent = stuLessons.toLocaleString();
+    document.getElementById('card-stu-score').textContent = formatScoreShort(stuScore);
+    document.getElementById('card-stu-pri-cnt').textContent = stuPriCnt.toLocaleString();
+    document.getElementById('card-stu-pri-cert').textContent = certPri.toLocaleString();
+    document.getElementById('card-stu-jun-cnt').textContent = stuJunCnt.toLocaleString();
+    document.getElementById('card-stu-jun-cert').textContent = certJun.toLocaleString();
+    document.getElementById('card-stu-sen-cnt').textContent = stuSenCnt.toLocaleString();
+    document.getElementById('card-stu-sen-cert').textContent = certSen.toLocaleString();
+    document.getElementById('card-stu-voc-cnt').textContent = stuVocCnt.toLocaleString();
+    document.getElementById('card-stu-voc-cert').textContent = certVoc.toLocaleString();
+    document.getElementById('card-stu-avgcert').textContent = (stuPeople > 0 ? certStu / stuPeople : 0).toFixed(2);
+    document.getElementById('card-stu-avgcourse').textContent = (stuPeople > 0 ? stuCourses / stuPeople : 0).toFixed(2);
+    document.getElementById('card-stu-avglesson').textContent = (stuPeople > 0 ? stuLessons / stuPeople : 0).toFixed(1);
+
+    if (stuPeople > 0) {
+      document.getElementById('bar-stu-pri').style.width = `${(stuPriCnt / stuPeople) * 100}%`;
+      document.getElementById('bar-stu-jun').style.width = `${(stuJunCnt / stuPeople) * 100}%`;
+      document.getElementById('bar-stu-sen').style.width = `${(stuSenCnt / stuPeople) * 100}%`;
+      document.getElementById('bar-stu-voc').style.width = `${(stuVocCnt / stuPeople) * 100}%`;
+    }
+
+    // เติมการ์ด 3: ประชาชนทั่วไป
+    document.getElementById('card-pub-people').textContent = pubPeople.toLocaleString();
+    document.getElementById('card-pub-avgscore').textContent = (pubPeople > 0 ? pubScore / pubPeople : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    document.getElementById('card-pub-certs').textContent = certPub.toLocaleString();
+    document.getElementById('card-pub-courses').textContent = sumPub.toLocaleString();
+    document.getElementById('card-pub-lessons').textContent = pubLessons.toLocaleString();
+    document.getElementById('card-pub-score').textContent = formatScoreShort(pubScore);
+    document.getElementById('card-pub-avgcert').textContent = (pubPeople > 0 ? certPub / pubPeople : 0).toFixed(2);
+    document.getElementById('card-pub-avgcourse').textContent = (pubPeople > 0 ? sumPub / pubPeople : 0).toFixed(2);
+    document.getElementById('card-pub-avglesson').textContent = (pubPeople > 0 ? pubLessons / pubPeople : 0).toFixed(1);
+
+    // ตารางเปรียบเทียบ 9 หน่วยงานในหน้าแดชบอร์ด
+    const areaRows = areaRes.data || [];
+    document.getElementById('dashUnitsCompareBody').innerHTML = areaRows.map(r => `
+      <tr class="hover:bg-[#FAF8F5]">
+        <td class="px-3 py-2 text-[#6E7B75]">${r.unit_code}</td>
+        <td class="px-3 py-2 font-medium text-[#2F3633]">${r.unit_name}</td>
+        <td class="px-3 py-2 text-center font-semibold text-[#2C5C4E]">${Number(r.staff_registered).toLocaleString()}</td>
+        <td class="px-3 py-2 text-center font-semibold text-[#B55941]">${Number(r.student_registered).toLocaleString()}</td>
+        <td class="px-3 py-2 text-center text-[#644891]">${Number(r.public_registered).toLocaleString()}</td>
+        <td class="px-3 py-2 text-center font-bold">${Number(r.courses_completed).toLocaleString()}</td>
+        <td class="px-3 py-2 text-center">${Number(r.certs_attached).toLocaleString()}</td>
+        <td class="px-3 py-2 text-right text-[#6E7B75]">${Number(r.staff_score).toLocaleString()}</td>
+      </tr>
+    `).join('');
+
+    // เก็บ Cache สำหรับปุ่ม Export Excel หน้าแดชบอร์ด
+    dashSummaryCache.groups = [
+      { 'กลุ่มเป้าหมาย': 'บุคลากร', 'ผู้เข้าอบรม(คน)': stfPeople, 'คะแนนรวม': stfScore, 'ใบรับรอง': certStf, 'คอร์ส': sumStaff, 'บทเรียน': stfLessons },
+      { 'กลุ่มเป้าหมาย': 'นักศึกษา (รวม 4 ระดับ)', 'ผู้เข้าอบรม(คน)': stuPeople, 'คะแนนรวม': stuScore, 'ใบรับรอง': certStu, 'คอร์ส': stuCourses, 'บทเรียน': stuLessons },
+      { 'กลุ่มเป้าหมาย': 'ประชาชนทั่วไป', 'ผู้เข้าอบรม(คน)': pubPeople, 'คะแนนรวม': pubScore, 'ใบรับรอง': certPub, 'คอร์ส': sumPub, 'บทเรียน': pubLessons }
+    ];
+    dashSummaryCache.units = areaRows.map(r => ({
+      'รหัส': r.unit_code, 'หน่วยงาน': r.unit_name, 'บุคลากร(คน)': r.staff_registered,
+      'นักศึกษา(คน)': r.student_registered, 'ประชาชน(คน)': r.public_registered,
+      'คอร์สจบ': r.courses_completed, 'ใบรับรอง': r.certs_attached, 'คะแนนรวมบุคลากร': r.staff_score
+    }));
+
+    // 4. ส่วนสรุปคอร์สและเป้าหมายนักศึกษา (Top-Down)
     document.getElementById('grp-staff').textContent = sumStaff.toLocaleString();
     document.getElementById('grp-primary').textContent = sumPri.toLocaleString();
     document.getElementById('grp-junior').textContent = sumJun.toLocaleString();
@@ -445,9 +625,8 @@ async function loadDashboardData() {
     document.getElementById('grp-vocational').textContent = sumVoc.toLocaleString();
     document.getElementById('grp-public').textContent = sumPub.toLocaleString();
 
-    const { data: recon } = await db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId);
     let qGrand = 0, qPrison = 0, qNet = 0, qPri = 0, qJun = 0, qSen = 0, qVoc = 0;
-    (recon || []).forEach(r => {
+    (reconRes.data || []).forEach(r => {
       qGrand += Number(r.target_total || 0);
       qPrison += Number(r.prison_total || 0);
       qPri += Number(r.target_primary || 0);
@@ -466,15 +645,11 @@ async function loadDashboardData() {
     document.getElementById('tgt-senior').textContent = qSen.toLocaleString();
     document.getElementById('tgt-vocational').textContent = qVoc.toLocaleString();
 
-    const [stfRes, stuRes, pubRes] = await Promise.all([
-      db.from('users_staff').select('dole_ld_status, gemini_ent_status').eq('role', 'staff'),
-      db.from('learners_students').select('dole_ld_status, gemini_ent_status'),
-      db.from('learners_public').select('gemini_ent_status')
-    ]);
-
-    let doleCount = 0, gemActive = 0, gemPending = 0;
+    // 5. สรุปสถานะการสมัครบนแพลตฟอร์ม DOLE LD การรับสิทธิ์ Google Gemini Enterprise
+    let dolePrev = 0, doleConsented = 0, gemActive = 0, gemPending = 0;
     [...(stfRes.data || []), ...(stuRes.data || [])].forEach(x => {
-      if (x.dole_ld_status === 'registered_consented') doleCount++;
+      if (x.dole_ld_status === 'registered_previously') dolePrev++;
+      if (x.dole_ld_status === 'registered_consented') doleConsented++;
       if (x.gemini_ent_status === 'active' || x.gemini_ent_status === 'pending_activation') gemActive++;
       else if (x.gemini_ent_status === 'collecting_points' || x.gemini_ent_status === 'not_registered') gemPending++;
     });
@@ -484,7 +659,8 @@ async function loadDashboardData() {
     });
 
     document.getElementById('kpi-gemini-active').textContent = gemActive.toLocaleString();
-    document.getElementById('stat-dole-ld').textContent = `${doleCount.toLocaleString()} คน`;
+    document.getElementById('stat-dole-prev').textContent = `${dolePrev.toLocaleString()} คน`;
+    document.getElementById('stat-dole-ld').textContent = `${doleConsented.toLocaleString()} คน`;
     document.getElementById('stat-gemini-yes').textContent = `${gemActive.toLocaleString()} คน`;
     document.getElementById('stat-gemini-pending').textContent = `${gemPending.toLocaleString()} คน`;
   } catch (err) {
@@ -1154,6 +1330,7 @@ async function renderStaffPortfolio() {
   const sub = allSubdistricts.find(x => x.subdistrict_id === staff.subdistrict_id);
 
   const doleLabel = {
+    registered_previously: 'สมัคร DOLE LD ไปก่อนหน้านี้เรียบร้อยแล้ว',
     registered_consented: 'สมัครผ่าน ThaID และยินยอมครบ 4 ข้อแล้ว',
     registered_skipped: 'สมัครแล้ว (รออัปเดตยินยอม)',
     not_registered: 'ยังไม่ได้สมัคร'
@@ -1801,6 +1978,47 @@ function toggleOnboardingGuide(val, guideId) {
   el.classList.toggle('hidden', !needHelp);
 }
 
+function handleDoleSelectChange(val, guideId, prevTipId) {
+  toggleOnboardingGuide(val, guideId);
+  const tipEl = document.getElementById(prevTipId);
+  if (tipEl) {
+    tipEl.classList.toggle('hidden', val !== 'registered_previously');
+  }
+}
+
+function openDoleConsentInfoModal() {
+  Swal.fire({
+    title: 'รายละเอียดการยินยอมครบ 4 ข้อบน DOLE LD',
+    width: 620,
+    html: `
+      <div class="text-left text-xs space-y-3 leading-relaxed text-[#2F3633]">
+        <p class="p-3 rounded-xl bg-[#EBF4F0] text-[#2C5C4E] font-medium">
+          เมื่อเข้าสู่ระบบ <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-bold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> และกรอกอีเมล/สังกัดเรียบร้อยแล้ว ระบบจะมีช่องให้ติ๊กยินยอม <strong>4 ข้อ</strong> ก่อนกดปุ่ม <strong>"บันทึกและดำเนินการต่อ"</strong> ดังนี้:
+        </p>
+        <ol class="space-y-2 list-none pl-0">
+          <li class="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
+            <strong class="text-[#2C5C4E]">☑ ข้อที่ 1:</strong> ข้าพเจ้าได้อ่านและรับทราบประกาศความเป็นส่วนตัว (PDPA) ของกรมส่งเสริมการเรียนรู้แล้ว
+          </li>
+          <li class="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
+            <strong class="text-[#2C5C4E]">☑ ข้อที่ 2:</strong> ข้าพเจ้ายินยอมให้ สกร. เปิดเผยชื่อ-นามสกุล อีเมล และสถานศึกษาหรือหน่วยงานของข้าพเจ้า แก่ สดช. เพื่อสมัคร <strong>TH AI Passport (AiPASS)</strong>
+          </li>
+          <li class="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
+            <strong class="text-[#2C5C4E]">☑ ข้อที่ 3:</strong> ข้าพเจ้ายินยอมให้ สกร. และ สดช. เปิดเผยข้อมูลดังกล่าวแก่ Google เพื่อสร้างบัญชีและจัดสรรสิทธิ์ใช้งาน <strong>Google Gemini Enterprise Education</strong> ทั้งนี้ ข้าพเจ้ารับทราบว่าข้อมูลอาจถูกส่งหรือโอนไปจัดเก็บหรือประมวลผลในต่างประเทศ
+          </li>
+          <li class="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
+            <strong class="text-[#2C5C4E]">☑ ข้อที่ 4:</strong> ข้าพเจ้ารับรองว่าอีเมลที่กรอกเป็นอีเมลของข้าพเจ้าเอง และข้อมูลที่กรอกถูกต้องและเป็นความจริง
+          </li>
+        </ol>
+        <p class="text-[11px] text-[#B55941] bg-[#FDF0EC] p-2.5 rounded-xl border border-[#F5DCD3]">
+          <strong>หมายเหตุสำคัญ:</strong> ห้ามกดปุ่ม "ข้ามขั้นตอนนี้" เพราะจะทำให้ระบบไม่ส่งรายชื่อไปจัดสรรสิทธิ์ AiPASS และ Google Gemini Enterprise Education หากท่านสมัคร DOLE LD ไปก่อนหน้านี้แล้ว สามารถล็อกอินด้วย ThaID เพื่อตรวจสอบอีกครั้งได้ครับ
+        </p>
+      </div>
+    `,
+    confirmButtonText: 'เข้าใจแล้ว',
+    confirmButtonColor: '#3D7A68'
+  });
+}
+
 function toggleCoursePicker(prefix, isRegOnly) {
   document.getElementById(`${prefix}-course-picker-wrap`).classList.toggle('hidden', isRegOnly);
   if (isRegOnly) document.getElementById(`${prefix}-cert-upload-box`).classList.add('hidden');
@@ -1923,7 +2141,7 @@ async function submitMultiReport(event, groupType) {
         aipass_lessons: parseInt(fd.get('aipass_lessons')) || 0,
         dole_ld_status: doleStatus,
         gemini_ent_status: gemStatus,
-        gemini_ent_source: doleStatus === 'registered_consented' ? 'dole_ld' : 'aipass_1000',
+        gemini_ent_source: ['registered_consented', 'registered_previously'].includes(doleStatus) ? 'dole_ld' : 'aipass_1000',
         gemini_ent_updated_at: new Date().toISOString()
       };
 
@@ -1955,9 +2173,11 @@ async function submitMultiReport(event, groupType) {
         unit_id: unitId,
         subdistrict_id: subdistrictId,
         aipass_registered: true,
+        aipass_score: parseInt(fd.get('aipass_score')) || 0,
+        aipass_lessons: parseInt(fd.get('aipass_lessons')) || 0,
         dole_ld_status: doleStatus,
         gemini_ent_status: fd.get('gemini_ent_status'),
-        gemini_ent_source: doleStatus === 'registered_consented' ? 'dole_ld' : 'aipass_1000'
+        gemini_ent_source: ['registered_consented', 'registered_previously'].includes(doleStatus) ? 'dole_ld' : 'aipass_1000'
       }]).select('student_id').single();
       if (stuErr) throw stuErr;
       learnerRefId = stuData.student_id;
@@ -1973,6 +2193,8 @@ async function submitMultiReport(event, groupType) {
         unit_id: unitId,
         subdistrict_id: subdistrictId,
         aipass_registered: true,
+        aipass_score: parseInt(fd.get('aipass_score')) || 0,
+        aipass_lessons: parseInt(fd.get('aipass_lessons')) || 0,
         gemini_ent_status: fd.get('gemini_ent_status'),
         gemini_ent_source: 'aipass_1000'
       }]).select('public_id').single();
