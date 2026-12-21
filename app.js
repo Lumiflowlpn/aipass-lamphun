@@ -1,13 +1,17 @@
 // =====================================================================
-// AiPass Lamphun — Phase 3 Application Logic
-// รองรับ: Login/RBAC, ภาคเรียนยืดหยุ่น, จัดสรรยอด Top-Down พร้อมเตือนไม่ลงตัว,
-//        เพิ่ม/แก้ไขหลักสูตร, Multi-Select, DOLE LD & Gemini Enterprise, Drive Upload
+// AiPass Lamphun — Phase 4 Complete Application Logic
+// ครอบคลุม:
+//   - เปลี่ยนรหัสผ่านด้วยตนเอง (Self-Service) + บังคับเปลี่ยนครั้งแรก + จัดการผู้ใช้/รีเซ็ต
+//   - ระบบตรวจรับรอง 2 ชั้น (ตำบล -> อำเภอ -> จังหวัด) พร้อมล็อกปุ่มส่งจังหวัดหากตรวจตำบลไม่ครบ 100%
+//   - หน้าสรุปข้อสั่งการ & Top 10 (บุคลากร 6 ประเภท/3 กลุ่ม, การศึกษาขั้นพื้นฐาน, Leaderboard, Top 10)
+//   - แฟ้มผลงานรายบุคคล (A4 E-Portfolio) สั่งพิมพ์/PDF
+//   - จัดสรรยอด Top-Down + ระบบเตือนไม่ลงตัว + จัดการหลักสูตร + Multi-Select + DOLE LD / Gemini Enterprise
 // =====================================================================
 
 const db = window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_KEY);
 
-// State หลักของระบบ
-let currentUser = null;        // บัญชีที่ล็อกอินอยู่ (หรือ null หากเป็นโหมดสาธารณะ)
+// State หลัก
+let currentUser = null;
 let allTerms = [];
 let activeTermId = 1;
 let activeTermCode = '2/2569';
@@ -19,6 +23,17 @@ let graduatesData = [];
 let currentProvinceQuotas = [];
 let currentDistrictTarget = { primary: 0, junior: 0, senior: 0, vocational: 0 };
 
+// Phase 4 States
+let staffDirectiveRows = [];
+let staffViewMode = '6cat';
+let staffChartInstance = null;
+let areaRankingRows = [];
+let top10CourseRows = [];
+let top10ScoreRows = [];
+let manageUsersList = [];
+let portfolioStaffList = [];
+let districtVerifyCache = { unitId: null, canSubmit: false, rows: [], totalStats: {} };
+
 document.addEventListener('DOMContentLoaded', async () => {
   lucide.createIcons();
   setupMobileSidebar();
@@ -26,6 +41,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadMasterData();
   await loadDashboardData();
 });
+
+// ======================== HELPER: AUDIT LOG ========================
+async function writeAuditLog(logType, actionTitle, details = '') {
+  try {
+    await db.from('system_logs_and_tickets').insert([{
+      log_type: logType,
+      actor_username: currentUser ? currentUser.username : 'public',
+      actor_name: currentUser ? currentUser.full_name : 'ผู้ใช้งานทั่วไป',
+      unit_id: currentUser ? currentUser.unit_id : null,
+      action_title: actionTitle,
+      details: details,
+      status: 'closed'
+    }]);
+  } catch (e) {
+    console.warn('Audit log skipped:', e.message);
+  }
+}
 
 // ======================== MOBILE SIDEBAR & NAVIGATION ========================
 function setupMobileSidebar() {
@@ -54,13 +86,17 @@ function switchPage(pageId) {
   document.getElementById('sidebarOverlay').classList.add('hidden');
 
   if (pageId === 'dashboard') loadDashboardData();
+  if (pageId === 'directive') loadDirectivePage();
+  if (pageId === 'verification') loadVerificationPage();
+  if (pageId === 'portfolio') loadPortfolioStaffList();
   if (pageId === 'graduates') loadGraduatesTable();
   if (pageId === 'quotas') loadQuotaManagement();
   if (pageId === 'courses') renderCourseCatalogTable();
+  if (pageId === 'users') loadUsersManagement();
   lucide.createIcons();
 }
 
-// ======================== LOGIN & ROLE-BASED ACCESS ========================
+// ======================== LOGIN, CHANGE PASSWORD & RBAC ========================
 function restoreSession() {
   try {
     const saved = localStorage.getItem('aipass_lpn_user');
@@ -89,7 +125,6 @@ function applyRoleUI() {
     document.getElementById('authRoleBadge').textContent = roleLabelMap[currentUser.role] || currentUser.role;
     document.getElementById('authAvatar').textContent = (currentUser.full_name || 'U').charAt(0);
 
-    // เติมข้อมูลอัตโนมัติในฟอร์มบุคลากร
     const sfName = document.getElementById('staff_full_name');
     const sfPos = document.getElementById('staff_position');
     const sfUnit = document.getElementById('staff_unit_id');
@@ -101,12 +136,13 @@ function applyRoleUI() {
     }
   }
 
-  // ปุ่มเฉพาะสิทธิ์
   document.getElementById('btnAddTerm').classList.toggle('hidden', !isSuper);
   document.getElementById('btnSaveProvinceQuotas').classList.toggle('hidden', !isSuper);
   document.getElementById('btnAddCourse').classList.toggle('hidden', !isSuper);
   document.getElementById('btnSaveSubdistrictQuotas').classList.toggle('hidden', !(isSuper || isDistrict));
   document.getElementById('quotaAuthNotice').classList.toggle('hidden', isSuper || isDistrict);
+  document.getElementById('verifyAuthNotice').classList.toggle('hidden', isLoggedIn);
+  document.getElementById('nav-users').classList.toggle('hidden', !(isSuper || isDistrict));
 }
 
 async function openLoginModal() {
@@ -116,13 +152,13 @@ async function openLoginModal() {
       <div class="text-left space-y-3 text-sm">
         <div>
           <label class="block text-xs font-medium text-gray-600 mb-1">ชื่อผู้ใช้งาน (Username)</label>
-          <input id="swal-username" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="เช่น admin_lpn หรือ admin_5101">
+          <input id="swal-username" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="เช่น admin_lpn, admin_5101 หรือ t510101">
         </div>
         <div>
           <label class="block text-xs font-medium text-gray-600 mb-1">รหัสผ่าน (Password)</label>
           <input id="swal-password" type="password" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="กรอกรหัสผ่าน">
         </div>
-        <p class="text-[11px] text-gray-500">แอดมินจังหวัดตั้งต้น: <code>admin_lpn</code> / แอดมินอำเภอ: <code>admin_5101</code> – <code>admin_5108</code></p>
+        <p class="text-[11px] text-gray-500">แอดมินจังหวัด: <code>admin_lpn</code> | อำเภอ: <code>admin_5101</code>–<code>5108</code> | ตำบล: <code>t510101</code>...</p>
       </div>
     `,
     confirmButtonText: 'เข้าสู่ระบบ',
@@ -141,7 +177,6 @@ async function openLoginModal() {
   });
 
   if (!creds) return;
-
   Swal.fire({ title: 'กำลังตรวจสอบสิทธิ์...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
   const { data: user, error } = await db
@@ -159,12 +194,100 @@ async function openLoginModal() {
   currentUser = user;
   localStorage.setItem('aipass_lpn_user', JSON.stringify(user));
   await db.from('users_staff').update({ last_login_at: new Date().toISOString() }).eq('staff_id', user.staff_id);
+  await writeAuditLog('audit', 'เข้าสู่ระบบ', `ผู้ใช้ ${user.username} เข้าสู่ระบบสำเร็จ`);
 
   applyRoleUI();
-  // รีโหลด Dropdown ตำบลเพื่อให้แอดมินอำเภอเห็นหน่วยพิเศษ (เรือนจำ/ปวช.ลี้)
   populateSubdistricts('student_unit_id', 'student_subdistrict_id', true);
 
-  Swal.fire({ icon: 'success', title: `ยินดีต้อนรับ ${user.full_name}`, timer: 1500, showConfirmButton: false });
+  if (user.must_change_pwd) {
+    await Swal.fire({
+      icon: 'info',
+      title: 'กรุณาเปลี่ยนรหัสผ่านเริ่มต้น',
+      text: 'เพื่อความปลอดภัยตามมาตรฐาน PDPA กรุณาตั้งรหัสผ่านใหม่สำหรับการเข้าใช้งานครั้งแรก',
+      confirmButtonText: 'ตั้งรหัสผ่านใหม่ทันที',
+      confirmButtonColor: '#3D7A68'
+    });
+    await openChangePasswordModal(true);
+  } else {
+    Swal.fire({ icon: 'success', title: `ยินดีต้อนรับ ${user.full_name}`, timer: 1400, showConfirmButton: false });
+  }
+}
+
+async function openChangePasswordModal(isForced = false) {
+  if (!currentUser) return;
+
+  const { value: pwdData } = await Swal.fire({
+    title: 'เปลี่ยนรหัสผ่านผู้ใช้งาน',
+    html: `
+      <div class="text-left space-y-3 text-sm">
+        <p class="text-xs text-[#6E7B75] bg-[#FAF8F5] p-2.5 rounded-xl border border-[#EAE4DC]">บัญชี: <strong class="text-[#2C5C4E]">${currentUser.username}</strong> (${currentUser.full_name})</p>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">รหัสผ่านเดิม *</label>
+          <input id="cp-old" type="password" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="กรอกรหัสผ่านเดิม">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร) *</label>
+          <input id="cp-new" type="password" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="ตั้งรหัสผ่านใหม่">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 mb-1">ยืนยันรหัสผ่านใหม่อีกครั้ง *</label>
+          <input id="cp-confirm" type="password" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="พิมพ์รหัสผ่านใหม่อีกครั้ง">
+        </div>
+      </div>
+    `,
+    confirmButtonText: 'บันทึกรหัสผ่านใหม่',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: !isForced,
+    cancelButtonText: 'ยกเลิก',
+    allowOutsideClick: !isForced,
+    preConfirm: () => {
+      const oldPwd = document.getElementById('cp-old').value.trim();
+      const newPwd = document.getElementById('cp-new').value.trim();
+      const confirmPwd = document.getElementById('cp-confirm').value.trim();
+      if (!oldPwd || !newPwd || !confirmPwd) {
+        Swal.showValidationMessage('กรุณากรอกข้อมูลให้ครบทั้ง 3 ช่อง');
+        return false;
+      }
+      if (oldPwd !== currentUser.password_hash) {
+        Swal.showValidationMessage('รหัสผ่านเดิมไม่ถูกต้อง');
+        return false;
+      }
+      if (newPwd.length < 6) {
+        Swal.showValidationMessage('รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร');
+        return false;
+      }
+      if (newPwd !== confirmPwd) {
+        Swal.showValidationMessage('รหัสผ่านใหม่และการยืนยันไม่ตรงกัน');
+        return false;
+      }
+      if (newPwd === oldPwd) {
+        Swal.showValidationMessage('รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม');
+        return false;
+      }
+      return { newPwd };
+    }
+  });
+
+  if (!pwdData) return;
+
+  Swal.fire({ title: 'กำลังอัปเดตรหัสผ่าน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+  const { error } = await db
+    .from('users_staff')
+    .update({ password_hash: pwdData.newPwd, must_change_pwd: false })
+    .eq('staff_id', currentUser.staff_id);
+
+  if (error) {
+    Swal.fire({ icon: 'error', title: 'เปลี่ยนรหัสผ่านไม่สำเร็จ', text: error.message });
+    return;
+  }
+
+  currentUser.password_hash = pwdData.newPwd;
+  currentUser.must_change_pwd = false;
+  localStorage.setItem('aipass_lpn_user', JSON.stringify(currentUser));
+  await writeAuditLog('audit', 'เปลี่ยนรหัสผ่าน', `ผู้ใช้ ${currentUser.username} เปลี่ยนรหัสผ่านด้วยตนเองสำเร็จ`);
+
+  Swal.fire({ icon: 'success', title: 'เปลี่ยนรหัสผ่านสำเร็จ!', text: 'กรุณาใช้รหัสผ่านใหม่ในการเข้าสู่ระบบครั้งถัดไป', confirmButtonColor: '#3D7A68' });
 }
 
 function logoutUser() {
@@ -178,7 +301,6 @@ function logoutUser() {
 // ======================== LOAD MASTER DATA ========================
 async function loadMasterData() {
   try {
-    // 1. ภาคเรียนทั้งหมด
     const { data: terms } = await db.from('academic_terms').select('*').order('term_id', { ascending: false });
     if (terms && terms.length) {
       allTerms = terms;
@@ -188,11 +310,9 @@ async function loadMasterData() {
       renderGlobalTermSelect();
     }
 
-    // 2. รอบรายงานปัจจุบัน
     const { data: rounds } = await db.from('reporting_rounds').select('*').eq('is_active', true).limit(1);
     if (rounds && rounds.length) activeRoundId = rounds[0].round_id;
 
-    // 3. หน่วยงาน 9 แห่ง
     const { data: units } = await db.from('master_units').select('*').order('unit_code');
     if (units) {
       allUnits = units;
@@ -201,9 +321,9 @@ async function loadMasterData() {
       document.querySelectorAll('.unit-select').forEach(sel => sel.innerHTML = allUnitHtml);
       document.querySelectorAll('.district-only-select').forEach(sel => sel.innerHTML = distOnlyHtml);
       document.getElementById('quotaDistrictSelect').innerHTML = distOnlyHtml;
+      document.getElementById('verifyDistrictSelect').innerHTML = distOnlyHtml;
     }
 
-    // 4. ตำบลทั้ง 51 แห่ง + เรือนจำ + ปวช.ลี้
     const { data: subs } = await db.from('master_subdistricts').select('*').order('subdistrict_type', { ascending: false }).order('subdistrict_id');
     if (subs) {
       allSubdistricts = subs;
@@ -212,10 +332,8 @@ async function loadMasterData() {
       populateSubdistricts('public_unit_id', 'public_subdistrict_id', false);
     }
 
-    // 5. หลักสูตรทั้งหมด
     await reloadCoursesMaster();
 
-    // 6. ตัวเลือกมาตรฐาน
     const { data: options } = await db.from('master_options').select('*').eq('is_active', true).order('sort_order');
     if (options) {
       const usageHtml = options.filter(o => o.category === 'usage').map(o => `<option value="${o.option_label}">${o.option_label}</option>`).join('');
@@ -259,9 +377,9 @@ function onGlobalTermChange() {
     activeTermCode = found.term_code;
     updateTermLabels();
     loadDashboardData();
-    if (!document.getElementById('page-quotas').classList.contains('hidden')) {
-      loadQuotaManagement();
-    }
+    if (!document.getElementById('page-quotas').classList.contains('hidden')) loadQuotaManagement();
+    if (!document.getElementById('page-directive').classList.contains('hidden')) loadDirectivePage();
+    if (!document.getElementById('page-verification').classList.contains('hidden')) loadVerificationPage();
   }
 }
 
@@ -276,7 +394,7 @@ function populateSubdistricts(unitSelectId, subSelectId, allowSpecialForDistrict
   const filtered = allSubdistricts.filter(s => {
     if (s.unit_id !== unitId) return false;
     if (s.subdistrict_type === 'tambon') return true;
-    return canSeeSpecial; // แสดง เรือนจำ/ปวช.ลี้ ให้เฉพาะแอดมินอำเภอ/จังหวัดบันทึก
+    return canSeeSpecial;
   });
 
   if (filtered.length === 0) {
@@ -292,10 +410,9 @@ function populateSubdistricts(unitSelectId, subSelectId, allowSpecialForDistrict
   }
 }
 
-// ======================== DASHBOARD ========================
+// ======================== PAGE 1: DASHBOARD ========================
 async function loadDashboardData() {
   try {
-    // 1. ยอดจบหลักสูตรจาก View
     const { data: viewData } = await db.from('v_export_course_graduates').select('*');
     let totalRec = 0, totalHours = 0;
     let sumStaff = 0, sumPri = 0, sumJun = 0, sumSen = 0, sumVoc = 0, sumPub = 0;
@@ -328,7 +445,6 @@ async function loadDashboardData() {
     document.getElementById('grp-vocational').textContent = sumVoc.toLocaleString();
     document.getElementById('grp-public').textContent = sumPub.toLocaleString();
 
-    // 2. ยอดเป้าหมายนักศึกษาตามภาคเรียน (Top-Down)
     const { data: recon } = await db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId);
     let qGrand = 0, qPrison = 0, qNet = 0, qPri = 0, qJun = 0, qSen = 0, qVoc = 0;
     (recon || []).forEach(r => {
@@ -350,7 +466,6 @@ async function loadDashboardData() {
     document.getElementById('tgt-senior').textContent = qSen.toLocaleString();
     document.getElementById('tgt-vocational').textContent = qVoc.toLocaleString();
 
-    // 3. สถานะ DOLE LD & Gemini Enterprise
     const [stfRes, stuRes, pubRes] = await Promise.all([
       db.from('users_staff').select('dole_ld_status, gemini_ent_status').eq('role', 'staff'),
       db.from('learners_students').select('dole_ld_status, gemini_ent_status'),
@@ -375,6 +490,853 @@ async function loadDashboardData() {
   } catch (err) {
     console.error('Dashboard load error:', err);
   }
+}
+
+// ======================== PAGE 2: EXECUTIVE DIRECTIVE & TOP 10 ========================
+async function loadDirectivePage() {
+  try {
+    const [stfSumRes, areaRes, topCourseRes, topScoreRes, reconRes, stuVocRes] = await Promise.all([
+      db.from('v_directive_staff_summary').select('*'),
+      db.from('v_area_rankings').select('*').eq('term_id', activeTermId),
+      db.from('v_top10_courses').select('*').limit(30),
+      db.from('users_staff').select('full_name, position, unit_id, aipass_score, aipass_lessons').eq('role', 'staff').order('aipass_score', { ascending: false }).limit(10),
+      db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
+      db.from('learners_students').select('education_level').eq('academic_term', activeTermCode).eq('aipass_registered', true)
+    ]);
+
+    staffDirectiveRows = stfSumRes.data || [];
+    areaRankingRows = areaRes.data || [];
+    top10CourseRows = topCourseRes.data || [];
+    top10ScoreRows = topScoreRes.data || [];
+
+    // 1. KPI Strip
+    const stfTotal = staffDirectiveRows.reduce((s, r) => s + Number(r.total_staff || 0), 0);
+    const stfReg = staffDirectiveRows.reduce((s, r) => s + Number(r.registered_staff || 0), 0);
+    const stfPct = stfTotal > 0 ? ((stfReg / stfTotal) * 100).toFixed(1) : '0.0';
+
+    const stuList = stuVocRes.data || [];
+    const basicReg = stuList.filter(x => ['ประถม', 'ม.ต้น', 'ม.ปลาย'].includes(x.education_level)).length;
+    const vocReg = stuList.filter(x => x.education_level === 'ปวช.').length;
+
+    let basicTargetTotal = 0, prisonTotal = 0;
+    (reconRes.data || []).forEach(r => {
+      basicTargetTotal += Number(r.target_primary || 0) + Number(r.target_junior || 0) + Number(r.target_senior || 0);
+      prisonTotal += Number(r.prison_total || 0);
+    });
+    const basicNetTarget = Math.max(0, basicTargetTotal - prisonTotal);
+    const basicPct = basicNetTarget > 0 ? ((basicReg / basicNetTarget) * 100).toFixed(1) : '0.0';
+    const pubTotal = areaRankingRows.reduce((s, r) => s + Number(r.public_registered || 0), 0);
+
+    document.getElementById('dir-staff-reg').textContent = stfReg.toLocaleString();
+    document.getElementById('dir-staff-total').textContent = stfTotal.toLocaleString();
+    document.getElementById('dir-staff-pct').textContent = `${stfPct}%`;
+
+    document.getElementById('dir-stu-reg').textContent = basicReg.toLocaleString();
+    document.getElementById('dir-stu-net').textContent = basicNetTarget.toLocaleString();
+    document.getElementById('dir-stu-pct').textContent = `${basicPct}%`;
+    document.getElementById('dir-voc-count').textContent = vocReg.toLocaleString();
+    document.getElementById('dir-prison-count').textContent = prisonTotal.toLocaleString();
+    document.getElementById('dir-pub-reg').textContent = pubTotal.toLocaleString();
+
+    renderDirectiveStaff();
+    renderAreaLeaderboard();
+    renderTop10Courses();
+    renderTop10Scores();
+  } catch (err) {
+    console.error('Directive load error:', err);
+  }
+}
+
+function switchStaffViewMode(mode) {
+  staffViewMode = mode;
+  document.getElementById('btn-staff-6cat').classList.toggle('active', mode === '6cat');
+  document.getElementById('btn-staff-3grp').classList.toggle('active', mode === '3grp');
+  renderDirectiveStaff();
+}
+
+function renderDirectiveStaff() {
+  let displayRows = [];
+  if (staffViewMode === '6cat') {
+    const order6 = ['ผู้บริหาร', 'ข้าราชการครู', 'บุคลากรทางการศึกษาอื่น', 'พนักงานราชการ', 'ลูกจ้างประจำ', 'ลูกจ้างชั่วคราว/จ้างเหมาบริการ'];
+    displayRows = order6.map(cat => {
+      const f = staffDirectiveRows.find(r => r.staff_category === cat);
+      return {
+        label: cat,
+        total: f ? Number(f.total_staff) : 0,
+        reg: f ? Number(f.registered_staff) : 0,
+        score: f ? Number(f.total_score) : 0
+      };
+    });
+  } else {
+    const order3 = ['ข้าราชการ (ขรก.)', 'พนักงานราชการ (พรก.)', 'ลูกจ้าง / จ้างเหมาบริการ'];
+    displayRows = order3.map(grp => {
+      const matches = staffDirectiveRows.filter(r => r.staff_group_3 === grp);
+      return {
+        label: grp,
+        total: matches.reduce((s, r) => s + Number(r.total_staff || 0), 0),
+        reg: matches.reduce((s, r) => s + Number(r.registered_staff || 0), 0),
+        score: matches.reduce((s, r) => s + Number(r.total_score || 0), 0)
+      };
+    });
+  }
+
+  const tbody = document.getElementById('directiveStaffTableBody');
+  tbody.innerHTML = displayRows.map(r => {
+    const pct = r.total > 0 ? ((r.reg / r.total) * 100).toFixed(1) : '0.0';
+    return `
+      <tr class="hover:bg-[#FAF8F5]">
+        <td class="px-3 py-2.5 font-medium text-[#2F3633]">${r.label}</td>
+        <td class="px-3 py-2.5 text-center">${r.total.toLocaleString()}</td>
+        <td class="px-3 py-2.5 text-center font-semibold text-[#2C5C4E]">${r.reg.toLocaleString()}</td>
+        <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full bg-[#EBF4F0] text-[#2C5C4E] font-medium">${pct}%</span></td>
+        <td class="px-3 py-2.5 text-right text-[#6E7B75]">${r.score.toLocaleString()}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // วาดกราฟแท่งแนวนอนด้วย Chart.js
+  const ctx = document.getElementById('directiveStaffChart');
+  if (staffChartInstance) staffChartInstance.destroy();
+  staffChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: displayRows.map(r => r.label),
+      datasets: [
+        { label: 'ลงทะเบียนแล้ว (คน)', data: displayRows.map(r => r.reg), backgroundColor: '#3D7A68', borderRadius: 6 },
+        { label: 'บุคลากรทั้งหมด (คน)', data: displayRows.map(r => r.total), backgroundColor: '#D4E6DF', borderRadius: 6 }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { family: 'Prompt', size: 11 } } } },
+      scales: { x: { beginAtZero: true }, y: { ticks: { font: { family: 'Prompt', size: 11 } } } }
+    }
+  });
+}
+
+function renderAreaLeaderboard() {
+  const sortBy = document.getElementById('leaderboardSortSelect').value;
+  const sorted = [...areaRankingRows].sort((a, b) => Number(b[sortBy] || 0) - Number(a[sortBy] || 0));
+  const medals = ['🥇', '🥈', '🥉'];
+
+  const tbody = document.getElementById('areaLeaderboardBody');
+  tbody.innerHTML = sorted.map((r, i) => `
+    <tr class="hover:bg-[#FAF8F5]">
+      <td class="px-3 py-2.5 text-center font-bold">${medals[i] || (i + 1)}</td>
+      <td class="px-3 py-2.5 font-medium text-[#2F3633]">${r.unit_name}</td>
+      <td class="px-3 py-2.5 text-center font-semibold text-[#2C5C4E]">${Number(r.staff_registered).toLocaleString()} <span class="text-[11px] font-normal text-[#8C9893]">/ ${r.staff_total}</span></td>
+      <td class="px-3 py-2.5 text-center font-semibold text-[#B55941]">${Number(r.student_registered).toLocaleString()} <span class="text-[11px] font-normal text-[#8C9893]">/ ${Number(r.student_net_target).toLocaleString()}</span></td>
+      <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-[#FDF0EC] text-[#B55941]">${r.student_pct}%</span></td>
+      <td class="px-3 py-2.5 text-center text-[#644891]">${Number(r.public_registered).toLocaleString()}</td>
+      <td class="px-3 py-2.5 text-center font-bold text-[#2F3633]">${Number(r.courses_completed).toLocaleString()}</td>
+    </tr>
+  `).join('');
+}
+
+function renderTop10Courses() {
+  const field = document.getElementById('top10CourseGroup').value;
+  const sorted = [...top10CourseRows]
+    .sort((a, b) => Number(b[field] || 0) - Number(a[field] || 0))
+    .slice(0, 10);
+  const maxVal = Math.max(1, ...sorted.map(x => Number(x[field] || 0)));
+
+  const box = document.getElementById('top10CoursesList');
+  if (!sorted.length) {
+    box.innerHTML = '<p class="text-center py-6 text-[#6E7B75]">ยังไม่มีข้อมูลการเรียนจบหลักสูตร</p>';
+    return;
+  }
+  box.innerHTML = sorted.map((c, idx) => {
+    const val = Number(c[field] || 0);
+    const pct = Math.round((val / maxVal) * 100);
+    return `
+      <div class="space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-medium text-[#2F3633] truncate">${idx + 1}. ${c.course_name}</span>
+          <span class="font-bold text-[#2C5C4E] shrink-0">${val.toLocaleString()} คน</span>
+        </div>
+        <div class="w-full h-2 bg-[#FAF8F5] rounded-full overflow-hidden border border-[#EAE4DC]">
+          <div class="h-full bg-gradient-to-r from-[#3D7A68] to-[#74B39E] rounded-full" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderTop10Scores() {
+  const box = document.getElementById('top10ScoresList');
+  const medals = ['🥇', '🥈', '🥉'];
+  if (!top10ScoreRows.length) {
+    box.innerHTML = '<p class="text-center py-6 text-[#6E7B75]">ยังไม่มีข้อมูลคะแนนสะสมบุคลากร</p>';
+    return;
+  }
+  box.innerHTML = top10ScoreRows.map((s, idx) => {
+    const u = allUnits.find(x => x.unit_id === s.unit_id);
+    return `
+      <div class="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-6 text-center font-bold">${medals[idx] || (idx + 1)}</span>
+          <div class="min-w-0">
+            <p class="font-semibold text-[#2F3633] truncate">${s.full_name}</p>
+            <p class="text-[11px] text-[#6E7B75] truncate">${s.position || '-'} • ${u ? u.unit_name : ''}</p>
+          </div>
+        </div>
+        <div class="text-right shrink-0 pl-2">
+          <p class="font-bold text-[#9E6B1E]">${Number(s.aipass_score || 0).toLocaleString()} คะแนน</p>
+          <p class="text-[10px] text-[#6E7B75]">${Number(s.aipass_lessons || 0).toLocaleString()} บทเรียน</p>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function exportDirectiveExcel() {
+  const wb = XLSX.utils.book_new();
+  const wsArea = XLSX.utils.json_to_sheet(areaRankingRows.map((r, i) => ({
+    'ลำดับ': i + 1,
+    'หน่วยงาน': r.unit_name,
+    'บุคลากรทั้งหมด': r.staff_total,
+    'บุคลากรลงทะเบียนแล้ว': r.staff_registered,
+    'เป้าหมายผู้เรียนจริง(หักเรือนจำ)': r.student_net_target,
+    'ผู้เรียนลงทะเบียนแล้ว': r.student_registered,
+    'ร้อยละผู้เรียน(%)': r.student_pct,
+    'ประชาชนทั่วไป(คน)': r.public_registered,
+    'คอร์สจบสะสม': r.courses_completed
+  })));
+  const wsTop10 = XLSX.utils.json_to_sheet(top10CourseRows.slice(0, 10).map((c, i) => ({
+    'อันดับ': i + 1,
+    'รหัสหลักสูตร': c.export_course_code,
+    'ชื่อหลักสูตร': c.course_name,
+    'ผู้จบรวม': c.total_graduates,
+    'บุคลากร': c.staff_grads,
+    'นักศึกษา': c.student_grads,
+    'ประชาชน': c.public_grads
+  })));
+  XLSX.utils.book_append_sheet(wb, wsArea, 'จัดอันดับพื้นที่');
+  XLSX.utils.book_append_sheet(wb, wsTop10, 'Top10หลักสูตรยอดนิยม');
+  XLSX.writeFile(wb, `สรุปข้อสั่งการ_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+}
+
+// ======================== PAGE 3: 2-TIER VERIFICATION WORKFLOW ========================
+function loadVerificationPage() {
+  const distSel = document.getElementById('verifyDistrictSelect');
+  if (currentUser && (currentUser.role === 'district_admin' || currentUser.role === 'subdistrict_admin')) {
+    distSel.value = currentUser.unit_id;
+    distSel.disabled = true;
+  } else {
+    distSel.disabled = false;
+  }
+  loadDistrictVerificationView();
+  loadProvinceVerificationView();
+}
+
+function switchVerifyTab(tab) {
+  document.getElementById('verify-panel-district').classList.toggle('hidden', tab !== 'district');
+  document.getElementById('verify-panel-province').classList.toggle('hidden', tab !== 'province');
+  document.getElementById('vtab-district').classList.toggle('active', tab === 'district');
+  document.getElementById('vtab-province').classList.toggle('active', tab === 'province');
+  if (tab === 'district') loadDistrictVerificationView();
+  if (tab === 'province') loadProvinceVerificationView();
+}
+
+async function loadDistrictVerificationView() {
+  const unitId = parseInt(document.getElementById('verifyDistrictSelect').value);
+  if (!unitId) return;
+
+  const subs = allSubdistricts.filter(s => s.unit_id === unitId);
+  const [submRes, recRes, stfRes] = await Promise.all([
+    db.from('unit_report_submissions').select('*').eq('term_id', activeTermId).eq('round_id', activeRoundId).eq('unit_id', unitId),
+    db.from('learning_records').select('subdistrict_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId).eq('unit_id', unitId),
+    db.from('users_staff').select('subdistrict_id, aipass_score, aipass_lessons').eq('unit_id', unitId).eq('role', 'staff')
+  ]);
+
+  const submMap = {};
+  let districtSubm = null;
+  (submRes.data || []).forEach(x => {
+    if (x.scope_level === 'subdistrict' && x.subdistrict_id) submMap[x.subdistrict_id] = x;
+    if (x.scope_level === 'district') districtSubm = x;
+  });
+
+  // นับยอดดิบรายตำบลจาก learning_records + users_staff
+  const liveStats = {};
+  subs.forEach(s => liveStats[s.subdistrict_id] = { people: new Set(), certs: 0, courses: 0, score: 0, lessons: 0 });
+
+  (recRes.data || []).forEach(r => {
+    if (r.subdistrict_id && liveStats[r.subdistrict_id]) {
+      liveStats[r.subdistrict_id].people.add(`${r.learner_type}_${r.learner_ref_id}`);
+      if (r.record_mode === 'course_completed') liveStats[r.subdistrict_id].courses++;
+      if (r.cert_drive_url) liveStats[r.subdistrict_id].certs++;
+    }
+  });
+  (stfRes.data || []).forEach(st => {
+    if (st.subdistrict_id && liveStats[st.subdistrict_id]) {
+      liveStats[st.subdistrict_id].score += Number(st.aipass_score || 0);
+      liveStats[st.subdistrict_id].lessons += Number(st.aipass_lessons || 0);
+    }
+  });
+
+  const isSuper = currentUser && currentUser.role === 'super_admin';
+  const isThisDistrict = currentUser && currentUser.role === 'district_admin' && currentUser.unit_id === unitId;
+  const canVerify = isSuper || isThisDistrict;
+
+  let requiredCount = 0, verifiedCount = 0;
+  const unverifiedNames = [];
+  let sumPeople = 0, sumScore = 0, sumCerts = 0, sumCourses = 0, sumLessons = 0;
+
+  const statusPill = (st) => {
+    const map = {
+      not_submitted: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-500">ยังไม่ส่ง</span>',
+      draft: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-[#FEF7E6] text-[#9E6B1E]">ร่าง</span>',
+      submitted: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EEF3FA] text-[#385A8C] font-medium">ส่งแล้ว รอตรวจ</span>',
+      revision_requested: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-[#FDF0EC] text-[#B55941] font-medium">ส่งกลับแก้ไข</span>',
+      verified: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EBF4F0] text-[#2C5C4E] font-semibold">✓ ตรวจแล้ว</span>'
+    };
+    return map[st] || map.not_submitted;
+  };
+
+  const tbody = document.getElementById('verifySubdistrictBody');
+  tbody.innerHTML = subs.map((s, idx) => {
+    const subRecord = submMap[s.subdistrict_id];
+    const st = subRecord ? subRecord.status : 'not_submitted';
+    const ls = liveStats[s.subdistrict_id];
+    const peopleCnt = subRecord ? Math.max(subRecord.total_participants, ls.people.size) : ls.people.size;
+    const scoreSum = subRecord ? Math.max(subRecord.total_score, ls.score) : ls.score;
+    const certCnt = subRecord ? Math.max(subRecord.total_certs, ls.certs) : ls.certs;
+    const courseCnt = subRecord ? Math.max(subRecord.total_courses, ls.courses) : ls.courses;
+
+    if (s.is_collectable) {
+      requiredCount++;
+      if (st === 'verified') verifiedCount++;
+      else unverifiedNames.push(s.subdistrict_name);
+    }
+
+    sumPeople += peopleCnt; sumScore += scoreSum; sumCerts += certCnt; sumCourses += courseCnt; sumLessons += ls.lessons;
+
+    const isOwnTambon = currentUser && currentUser.role === 'subdistrict_admin' && currentUser.subdistrict_id === s.subdistrict_id;
+    let specialBadge = '';
+    if (s.subdistrict_type === 'prison') specialBadge = '<span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] bg-[#FDF0EC] text-[#B55941]">เรือนจำ • งดเก็บข้อมูล</span>';
+    if (s.subdistrict_type === 'vocational_special') specialBadge = '<span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] bg-[#F4F0FA] text-[#644891]">ปวช. • อำเภอลี้บันทึก</span>';
+
+    let actionBtns = '<span class="text-xs text-gray-400">-</span>';
+    if (!s.is_collectable) {
+      actionBtns = '<span class="text-[11px] text-[#B55941]">แยกยอดอัตโนมัติ</span>';
+    } else if (canVerify) {
+      actionBtns = `
+        <div class="flex items-center justify-center gap-1.5 flex-wrap">
+          <button onclick="verifySubdistrictReport(${unitId}, ${s.subdistrict_id}, '${s.subdistrict_name}', 'verified', ${peopleCnt}, ${scoreSum}, ${certCnt}, ${courseCnt}, ${ls.lessons})" class="px-2.5 py-1 rounded-lg bg-[#3D7A68] text-white text-[11px] font-medium hover:bg-[#2C5C4E]">✓ ตรวจผ่าน</button>
+          <button onclick="verifySubdistrictReport(${unitId}, ${s.subdistrict_id}, '${s.subdistrict_name}', 'revision_requested', ${peopleCnt}, ${scoreSum}, ${certCnt}, ${courseCnt}, ${ls.lessons})" class="px-2.5 py-1 rounded-lg bg-[#FDF0EC] text-[#B55941] border border-[#F5DCD3] text-[11px] font-medium hover:bg-[#FADFD7]">ส่งกลับแก้</button>
+        </div>
+      `;
+    } else if (isOwnTambon) {
+      actionBtns = `
+        <button onclick="submitSubdistrictReport(${unitId}, ${s.subdistrict_id}, '${s.subdistrict_name}', ${peopleCnt}, ${scoreSum}, ${certCnt}, ${courseCnt}, ${ls.lessons})" class="px-3 py-1 rounded-lg bg-[#3D7A68] text-white text-[11px] font-medium hover:bg-[#2C5C4E]">ส่งรายงานให้อำเภอตรวจ</button>
+      `;
+    }
+
+    const noteLine = subRecord && subRecord.review_note
+      ? `<p class="text-[11px] text-[#B55941] mt-0.5">หมายเหตุ: ${subRecord.review_note}</p>`
+      : '';
+
+    return `
+      <tr class="hover:bg-[#FAF8F5]">
+        <td class="px-3 py-2.5 text-center text-xs text-[#6E7B75]">${idx + 1}</td>
+        <td class="px-3 py-2.5">
+          <p class="font-medium text-[#2F3633]">${s.subdistrict_name}${specialBadge}</p>
+          ${noteLine}
+        </td>
+        <td class="px-3 py-2.5 text-center">${peopleCnt.toLocaleString()}</td>
+        <td class="px-3 py-2.5 text-center">${scoreSum.toLocaleString()}</td>
+        <td class="px-3 py-2.5 text-center">${certCnt.toLocaleString()}</td>
+        <td class="px-3 py-2.5 text-center font-semibold text-[#2C5C4E]">${courseCnt.toLocaleString()}</td>
+        <td class="px-3 py-2.5 text-center">${statusPill(s.is_collectable ? st : 'verified')}</td>
+        <td class="px-3 py-2.5 text-center">${actionBtns}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // คำนวณ Strict Gate: ปลดล็อกปุ่มส่งจังหวัดเฉพาะเมื่อตรวจผ่าน 100%
+  const allVerified = requiredCount > 0 && verifiedCount === requiredCount;
+  const pct = requiredCount > 0 ? Math.round((verifiedCount / requiredCount) * 100) : 0;
+
+  districtVerifyCache = {
+    unitId,
+    canSubmit: allVerified && canVerify,
+    totalStats: { people: sumPeople, score: sumScore, certs: sumCerts, courses: sumCourses, lessons: sumLessons }
+  };
+
+  const gateBanner = document.getElementById('verifyGateBanner');
+  const gateTitle = document.getElementById('verifyGateTitle');
+  const gateBadge = document.getElementById('verifyGateBadge');
+  const gateBar = document.getElementById('verifyGateBar');
+  const gateHint = document.getElementById('verifyGateHint');
+  const submitBtn = document.getElementById('btnDistrictSubmitToProvince');
+
+  gateBar.style.width = `${pct}%`;
+  gateBadge.textContent = `ตรวจผ่านแล้ว ${verifiedCount} / ${requiredCount} หน่วย (${pct}%)`;
+
+  if (allVerified) {
+    gateBanner.className = 'p-4 rounded-2xl border bg-[#EBF4F0]/60 border-[#C6DFD5] space-y-2';
+    gateBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-[#3D7A68] text-white';
+    gateTitle.textContent = districtSubm && districtSubm.status === 'verified'
+      ? '✓ อำเภอตรวจครบทุกตำบล และจังหวัดตรวจรับรองเรียบร้อยแล้ว'
+      : '✓ ตรวจรับรองตำบลครบ 100% แล้ว! ปลดล็อกปุ่มส่งสถานะขึ้นจังหวัดเรียบร้อย';
+    gateHint.textContent = districtSubm && districtSubm.certifier_name
+      ? `ส่งล่าสุดโดย: ${districtSubm.certifier_name} (${districtSubm.certifier_position || '-'})`
+      : 'กดปุ่มสีเขียวด้านขวาบนเพื่อส่งข้อความ "ตรวจแล้ว" ขึ้นไปยังระดับจังหวัด';
+    submitBtn.disabled = !canVerify;
+  } else {
+    gateBanner.className = 'p-4 rounded-2xl border bg-[#FDF0EC]/70 border-[#F2C3B5] space-y-2';
+    gateBadge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-[#E07A5F] text-white';
+    gateTitle.textContent = '🔒 ปุ่มส่งจังหวัดถูกล็อก: กรุณาตรวจรับรองตำบลในสังกัดให้ครบทุกหน่วยก่อน';
+    gateHint.textContent = `หน่วยที่ยังไม่ตรวจผ่าน (${unverifiedNames.length} แห่ง): ${unverifiedNames.slice(0, 6).join(', ')}${unverifiedNames.length > 6 ? ' ...' : ''}`;
+    submitBtn.disabled = true;
+  }
+}
+
+async function submitSubdistrictReport(unitId, subId, subName, people, score, certs, courses, lessons) {
+  const { value: certifier } = await Swal.fire({
+    title: `ส่งรายงาน ${subName} ให้อำเภอตรวจ`,
+    html: `
+      <div class="text-left text-xs space-y-2.5">
+        <p class="bg-[#FAF8F5] p-2.5 rounded-xl border">ยอดที่ดึงจากระบบ: ผู้เข้าอบรม <strong>${people}</strong> คน | คอร์สจบ <strong>${courses}</strong> | ใบรับรอง <strong>${certs}</strong></p>
+        <input id="sub-cert-name" class="w-full px-3 py-2 border rounded-xl" value="${currentUser ? currentUser.full_name : ''}" placeholder="ชื่อผู้รับรองข้อมูล">
+        <input id="sub-cert-pos" class="w-full px-3 py-2 border rounded-xl" value="${currentUser ? (currentUser.position || '') : ''}" placeholder="ตำแหน่งผู้รับรอง">
+      </div>
+    `,
+    confirmButtonText: 'ยืนยันส่งรายงาน',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => ({
+      name: document.getElementById('sub-cert-name').value.trim() || 'ผู้รายงานตำบล',
+      pos: document.getElementById('sub-cert-pos').value.trim() || 'ครู ศกร.ตำบล'
+    })
+  });
+  if (!certifier) return;
+
+  const { error } = await db.from('unit_report_submissions').upsert([{
+    term_id: activeTermId,
+    round_id: activeRoundId,
+    scope_level: 'subdistrict',
+    unit_id: unitId,
+    subdistrict_id: subId,
+    status: 'submitted',
+    total_participants: people,
+    total_score: score,
+    total_certs: certs,
+    total_courses: courses,
+    total_lessons: lessons,
+    certifier_name: certifier.name,
+    certifier_position: certifier.pos,
+    submitted_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  }], { onConflict: 'term_id,round_id,scope_level,unit_id,subdistrict_key' });
+
+  if (error) { Swal.fire({ icon: 'error', title: 'ส่งรายงานไม่สำเร็จ', text: error.message }); return; }
+  await writeAuditLog('audit', 'ตำบลส่งรายงาน', `${subName} ส่งรายงานให้อำเภอตรวจ`);
+  await loadDistrictVerificationView();
+  Swal.fire({ icon: 'success', title: 'ส่งรายงานเรียบร้อยแล้ว!', timer: 1300, showConfirmButton: false });
+}
+
+async function verifySubdistrictReport(unitId, subId, subName, newStatus, people, score, certs, courses, lessons) {
+  let reviewNote = null;
+  if (newStatus === 'revision_requested') {
+    const { value: note } = await Swal.fire({
+      title: `ส่งกลับแก้ไข: ${subName}`,
+      input: 'textarea',
+      inputLabel: 'ระบุรายละเอียดที่ให้ตำบลแก้ไข',
+      inputPlaceholder: 'เช่น ตรวจสอบยอดใบรับรองหรือชื่อหลักสูตรเพิ่มเติม...',
+      showCancelButton: true,
+      confirmButtonText: 'ยืนยันส่งกลับแก้ไข',
+      confirmButtonColor: '#E07A5F',
+      cancelButtonText: 'ยกเลิก'
+    });
+    if (note === undefined) return;
+    reviewNote = note || 'กรุณาตรวจสอบข้อมูลเพิ่มเติม';
+  }
+
+  const { error } = await db.from('unit_report_submissions').upsert([{
+    term_id: activeTermId,
+    round_id: activeRoundId,
+    scope_level: 'subdistrict',
+    unit_id: unitId,
+    subdistrict_id: subId,
+    status: newStatus,
+    total_participants: people,
+    total_score: score,
+    total_certs: certs,
+    total_courses: courses,
+    total_lessons: lessons,
+    review_note: reviewNote,
+    verified_at: newStatus === 'verified' ? new Date().toISOString() : null,
+    verified_by: currentUser ? currentUser.username : 'admin',
+    updated_at: new Date().toISOString()
+  }], { onConflict: 'term_id,round_id,scope_level,unit_id,subdistrict_key' });
+
+  if (error) { Swal.fire({ icon: 'error', title: 'อัปเดตสถานะไม่สำเร็จ', text: error.message }); return; }
+  await writeAuditLog('audit', newStatus === 'verified' ? 'อำเภอตรวจผ่านตำบล' : 'อำเภอส่งกลับแก้ตำบล', `${subName} -> ${newStatus}`);
+  await loadDistrictVerificationView();
+  Swal.fire({ icon: 'success', title: newStatus === 'verified' ? `ตรวจผ่าน ${subName} แล้ว` : `ส่งกลับแก้ไข ${subName} แล้ว`, timer: 1200, showConfirmButton: false });
+}
+
+async function submitDistrictToProvince() {
+  if (!districtVerifyCache.canSubmit) {
+    Swal.fire({ icon: 'warning', title: 'ยังไม่สามารถส่งจังหวัดได้', text: 'อำเภอต้องตรวจรับรองทุกตำบลในสังกัดให้ครบ 100% ก่อน', confirmButtonColor: '#E07A5F' });
+    return;
+  }
+
+  const u = allUnits.find(x => x.unit_id === districtVerifyCache.unitId);
+  const st = districtVerifyCache.totalStats;
+
+  const { value: cert } = await Swal.fire({
+    title: `ยืนยันส่งสถานะ "ตรวจแล้ว" ขึ้นจังหวัด`,
+    html: `
+      <div class="text-left text-xs space-y-2.5">
+        <p class="bg-[#EBF4F0] text-[#2C5C4E] p-3 rounded-xl font-medium">${u ? u.unit_name : ''} — ตรวจตำบลครบ 100% แล้ว<br>ผู้เข้าอบรม ${st.people} คน • คอร์สจบ ${st.courses} • ใบรับรอง ${st.certs}</p>
+        <div>
+          <label class="block text-gray-600 mb-1">ชื่อ-สกุล ผู้รับรองระดับอำเภอ *</label>
+          <input id="dist-cert-name" class="w-full px-3 py-2 border rounded-xl" value="${currentUser ? currentUser.full_name : ''}">
+        </div>
+        <div>
+          <label class="block text-gray-600 mb-1">ตำแหน่ง *</label>
+          <input id="dist-cert-pos" class="w-full px-3 py-2 border rounded-xl" value="${currentUser ? (currentUser.position || '') : ''}">
+        </div>
+      </div>
+    `,
+    confirmButtonText: 'ยืนยันส่งรายงานขึ้นจังหวัด',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => {
+      const name = document.getElementById('dist-cert-name').value.trim();
+      const pos = document.getElementById('dist-cert-pos').value.trim();
+      if (!name) { Swal.showValidationMessage('กรุณาระบุชื่อผู้รับรอง'); return false; }
+      return { name, pos };
+    }
+  });
+  if (!cert) return;
+
+  const { error } = await db.from('unit_report_submissions').upsert([{
+    term_id: activeTermId,
+    round_id: activeRoundId,
+    scope_level: 'district',
+    unit_id: districtVerifyCache.unitId,
+    subdistrict_id: null,
+    status: 'submitted',
+    total_participants: st.people,
+    total_score: st.score,
+    total_certs: st.certs,
+    total_courses: st.courses,
+    total_lessons: st.lessons,
+    certifier_name: cert.name,
+    certifier_position: cert.pos,
+    submitted_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  }], { onConflict: 'term_id,round_id,scope_level,unit_id,subdistrict_key' });
+
+  if (error) { Swal.fire({ icon: 'error', title: 'ส่งรายงานไม่สำเร็จ', text: error.message }); return; }
+  await writeAuditLog('audit', 'อำเภอส่งรายงานขึ้นจังหวัด', `${u ? u.unit_name : ''} ส่งสถานะตรวจแล้วครบทุกตำบลขึ้นจังหวัด`);
+  await loadDistrictVerificationView();
+  await loadProvinceVerificationView();
+  Swal.fire({ icon: 'success', title: 'ส่งสถานะ "ตรวจแล้ว" ขึ้นจังหวัดสำเร็จ!', confirmButtonColor: '#3D7A68' });
+}
+
+async function loadProvinceVerificationView() {
+  const [gateRes, submRes] = await Promise.all([
+    db.from('v_district_verification_gate').select('*').eq('term_id', activeTermId).eq('round_id', activeRoundId),
+    db.from('unit_report_submissions').select('*').eq('term_id', activeTermId).eq('round_id', activeRoundId).eq('scope_level', 'district')
+  ]);
+
+  const gateMap = {};
+  (gateRes.data || []).forEach(g => gateMap[g.unit_id] = g);
+  const submMap = {};
+  (submRes.data || []).forEach(s => submMap[s.unit_id] = s);
+  const isSuper = currentUser && currentUser.role === 'super_admin';
+
+  const pillMap = {
+    not_submitted: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-500">ยังไม่ส่ง</span>',
+    submitted: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EEF3FA] text-[#385A8C] font-medium">อำเภอตรวจครบ • รอจังหวัดตรวจ</span>',
+    revision_requested: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-[#FDF0EC] text-[#B55941] font-medium">จังหวัดส่งกลับแก้ไข</span>',
+    verified: '<span class="px-2.5 py-0.5 rounded-full text-[11px] bg-[#EBF4F0] text-[#2C5C4E] font-semibold">✓ จังหวัดตรวจแล้ว</span>'
+  };
+
+  const tbody = document.getElementById('verifyProvinceBody');
+  tbody.innerHTML = allUnits.map(u => {
+    const g = gateMap[u.unit_id];
+    const s = submMap[u.unit_id];
+    const st = s ? s.status : 'not_submitted';
+    const progressText = u.unit_type === 'province'
+      ? '<span class="text-xs text-[#6E7B75]">ระดับจังหวัด</span>'
+      : (g ? `<span class="font-semibold ${g.can_submit_to_province ? 'text-[#2C5C4E]' : 'text-[#B55941]'}">${g.verified_subdistricts} / ${g.required_subdistricts}</span>` : '-');
+
+    const actions = (isSuper && s)
+      ? `<div class="flex items-center justify-center gap-1.5">
+          <button onclick="verifyDistrictAtProvince(${s.submission_id}, '${u.unit_name}', 'verified')" class="px-2.5 py-1 rounded-lg bg-[#3D7A68] text-white text-[11px] hover:bg-[#2C5C4E]">อนุมัติ</button>
+          <button onclick="verifyDistrictAtProvince(${s.submission_id}, '${u.unit_name}', 'revision_requested')" class="px-2.5 py-1 rounded-lg bg-[#FDF0EC] text-[#B55941] text-[11px] border border-[#F5DCD3]">ส่งกลับ</button>
+        </div>`
+      : '<span class="text-xs text-gray-400">-</span>';
+
+    return `
+      <tr class="hover:bg-[#FAF8F5]">
+        <td class="px-3 py-2.5 text-xs text-[#6E7B75]">${u.unit_code}</td>
+        <td class="px-3 py-2.5 font-medium text-[#2F3633]">${u.unit_name}</td>
+        <td class="px-3 py-2.5 text-center">${progressText}</td>
+        <td class="px-3 py-2.5 text-center">${pillMap[st] || pillMap.not_submitted}</td>
+        <td class="px-3 py-2.5 text-center">${s ? Number(s.total_participants).toLocaleString() : 0}</td>
+        <td class="px-3 py-2.5 text-center">${s ? Number(s.total_certs).toLocaleString() : 0}</td>
+        <td class="px-3 py-2.5 text-center font-bold text-[#2C5C4E]">${s ? Number(s.total_courses).toLocaleString() : 0}</td>
+        <td class="px-3 py-2.5 text-center text-xs text-[#6E7B75]">${s?.certifier_name || '-'}</td>
+        <td class="px-3 py-2.5 text-center">${actions}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function verifyDistrictAtProvince(submissionId, unitName, newStatus) {
+  const { error } = await db.from('unit_report_submissions').update({
+    status: newStatus,
+    verified_at: newStatus === 'verified' ? new Date().toISOString() : null,
+    verified_by: currentUser ? currentUser.username : 'admin_lpn',
+    updated_at: new Date().toISOString()
+  }).eq('submission_id', submissionId);
+
+  if (error) { Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: error.message }); return; }
+  await writeAuditLog('audit', 'จังหวัดตรวจรับรองอำเภอ', `${unitName} -> ${newStatus}`);
+  await loadProvinceVerificationView();
+  Swal.fire({ icon: 'success', title: `อัปเดตสถานะ ${unitName} เรียบร้อย`, timer: 1200, showConfirmButton: false });
+}
+
+async function exportOfficeSummaryExcel() {
+  const { data } = await db.from('v_area_rankings').select('*').eq('term_id', activeTermId);
+  const rows = (data || []).map(r => ({
+    'รหัสหน่วยงาน': r.unit_code,
+    'หน่วยงาน': r.unit_name,
+    'บุคลากรลงทะเบียน(คน)': r.staff_registered,
+    'คะแนนรวมบุคลากร': r.staff_score,
+    'ผู้เรียนลงทะเบียน(คน)': r.student_registered,
+    'ประชาชนทั่วไป(คน)': r.public_registered,
+    'จำนวนคอร์สจบ': r.courses_completed,
+    'จำนวนใบรับรอง': r.certs_attached
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'รายงานสำนักงาน_9หน่วย');
+  XLSX.writeFile(wb, `รายงานของสำนักงาน_จังหวัดลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+}
+
+// ======================== PAGE 4: E-PORTFOLIO A4 ========================
+async function loadPortfolioStaffList() {
+  let query = db.from('users_staff').select('*').eq('is_active', true).order('full_name');
+  if (currentUser && currentUser.role === 'staff') {
+    query = query.eq('staff_id', currentUser.staff_id);
+  } else if (currentUser && currentUser.role === 'district_admin') {
+    query = query.eq('unit_id', currentUser.unit_id);
+  }
+  const { data } = await query;
+  portfolioStaffList = (data || []).filter(u => u.role === 'staff' || (currentUser && u.staff_id === currentUser.staff_id));
+
+  const sel = document.getElementById('portfolioStaffSelect');
+  if (!portfolioStaffList.length) {
+    sel.innerHTML = '<option value="">— ยังไม่มีข้อมูลบุคลากรที่ส่งรายงาน —</option>';
+    return;
+  }
+  sel.innerHTML = portfolioStaffList.map(s => `<option value="${s.staff_id}">${s.full_name} (${s.position || 'บุคลากร'})</option>`).join('');
+  renderStaffPortfolio();
+}
+
+async function renderStaffPortfolio() {
+  const staffId = parseInt(document.getElementById('portfolioStaffSelect').value);
+  const staff = portfolioStaffList.find(s => s.staff_id === staffId);
+  if (!staff) return;
+
+  const u = allUnits.find(x => x.unit_id === staff.unit_id);
+  const sub = allSubdistricts.find(x => x.subdistrict_id === staff.subdistrict_id);
+
+  const doleLabel = {
+    registered_consented: 'สมัครผ่าน ThaID และยินยอมครบ 4 ข้อแล้ว',
+    registered_skipped: 'สมัครแล้ว (รออัปเดตยินยอม)',
+    not_registered: 'ยังไม่ได้สมัคร'
+  };
+  const gemLabel = {
+    active: 'ได้รับสิทธิ์และใช้งานแล้ว',
+    pending_activation: 'ยืนยันรับสิทธิ์แล้ว (รอเปิดใช้งาน)',
+    collecting_points: 'กำลังสะสมคะแนนครบ 1,000',
+    not_registered: 'ยังไม่ได้รับสิทธิ์'
+  };
+
+  document.getElementById('pf-print-date').textContent = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+  document.getElementById('pf-name').textContent = staff.full_name;
+  document.getElementById('pf-position').textContent = staff.position || '-';
+  document.getElementById('pf-category').textContent = staff.staff_category || '-';
+  document.getElementById('pf-unit').textContent = (u ? u.unit_name : '-') + (sub ? ` / ต.${sub.subdistrict_name}` : '');
+  document.getElementById('pf-dole').textContent = doleLabel[staff.dole_ld_status] || '-';
+  document.getElementById('pf-gemini').textContent = gemLabel[staff.gemini_ent_status] || '-';
+  document.getElementById('pf-score').textContent = Number(staff.aipass_score || 0).toLocaleString();
+  document.getElementById('pf-sign-name').textContent = staff.full_name;
+  document.getElementById('pf-sign-pos').textContent = staff.position || 'ผู้รายงาน';
+
+  const { data: recs } = await db
+    .from('learning_records')
+    .select('*, master_courses(course_name, learning_hours, export_course_code)')
+    .eq('learner_type', 'staff')
+    .eq('learner_ref_id', staff.staff_id)
+    .eq('record_mode', 'course_completed')
+    .order('created_at', { ascending: false });
+
+  const list = recs || [];
+  let sumHours = 0, certCount = 0;
+  list.forEach(r => {
+    sumHours += Number(r.master_courses?.learning_hours || 0);
+    if (r.cert_drive_url) certCount++;
+  });
+
+  document.getElementById('pf-courses-cnt').textContent = list.length.toLocaleString();
+  document.getElementById('pf-hours-sum').textContent = sumHours.toFixed(2);
+  document.getElementById('pf-certs-cnt').textContent = certCount.toLocaleString();
+
+  const tbody = document.getElementById('pf-table-body');
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-[#6E7B75]">ยังไม่มีรายการหลักสูตรที่บันทึกจบสำหรับบุคลากรท่านนี้</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map((r, i) => `
+    <tr>
+      <td class="px-3 py-2 text-center">${i + 1}</td>
+      <td class="px-3 py-2 font-medium">${r.master_courses ? r.master_courses.course_name : '-'}</td>
+      <td class="px-3 py-2 text-center">${r.master_courses ? r.master_courses.learning_hours : 0}</td>
+      <td class="px-3 py-2">${r.usage_custom || r.usage_choice || '-'}</td>
+      <td class="px-3 py-2 text-center">
+        ${r.cert_drive_url ? `<a href="${r.cert_drive_url}" target="_blank" class="text-[#3D7A68] underline font-medium">เปิดดูใบรับรอง</a>` : '<span class="text-gray-400">-</span>'}
+      </td>
+    </tr>
+  `).join('');
+}
+
+// ======================== PAGE 8: USER & PASSWORD MANAGEMENT (ADMIN) ========================
+async function loadUsersManagement() {
+  if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) return;
+  let query = db.from('users_staff').select('*').order('role').order('username');
+  if (currentUser.role === 'district_admin') query = query.eq('unit_id', currentUser.unit_id);
+  const { data } = await query;
+  manageUsersList = data || [];
+  renderUsersTable();
+}
+
+function renderUsersTable() {
+  const kw = (document.getElementById('userSearchInput').value || '').toLowerCase().trim();
+  const rf = document.getElementById('userRoleFilter').value;
+  const roleLabel = { super_admin: 'แอดมินจังหวัด', district_admin: 'แอดมินอำเภอ', subdistrict_admin: 'ผู้ดูแล ศกร.ตำบล', staff: 'บุคลากร' };
+
+  const filtered = manageUsersList.filter(u => {
+    const mKw = (u.username || '').toLowerCase().includes(kw) || (u.full_name || '').toLowerCase().includes(kw);
+    const mRole = !rf || u.role === rf;
+    return mKw && mRole;
+  });
+
+  const tbody = document.getElementById('usersTableBody');
+  tbody.innerHTML = filtered.map(u => {
+    const unit = allUnits.find(x => x.unit_id === u.unit_id);
+    const sub = allSubdistricts.find(x => x.subdistrict_id === u.subdistrict_id);
+    return `
+      <tr class="hover:bg-[#FAF8F5]">
+        <td class="px-3 py-2.5 font-mono text-xs font-semibold text-[#2C5C4E]">${u.username}</td>
+        <td class="px-3 py-2.5">
+          <p class="font-medium text-[#2F3633]">${u.full_name}</p>
+          <p class="text-[11px] text-[#6E7B75]">${u.position || '-'}</p>
+        </td>
+        <td class="px-3 py-2.5 text-center text-xs"><span class="px-2 py-0.5 rounded-full bg-[#FAF8F5] border border-[#EAE4DC]">${roleLabel[u.role] || u.role}</span></td>
+        <td class="px-3 py-2.5 text-xs text-[#6E7B75]">${unit ? unit.unit_name : '-'}${sub ? ` (${sub.subdistrict_name})` : ''}</td>
+        <td class="px-3 py-2.5 text-center text-xs">${u.is_active ? '<span class="text-[#3D7A68] font-medium">● ใช้งาน</span>' : '<span class="text-gray-400">● ปิด</span>'}</td>
+        <td class="px-3 py-2.5 text-center">
+          <div class="flex items-center justify-center gap-1.5">
+            <button onclick="resetUserPassword(${u.staff_id}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-[#FEF7E6] text-[#9E6B1E] border border-[#F3E2BA] text-[11px] font-medium hover:bg-[#F9ECCB]">รีเซ็ตรหัส</button>
+            <button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active})" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5]">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function resetUserPassword(staffId, username) {
+  const { value: newPwd } = await Swal.fire({
+    title: `รีเซ็ตรหัสผ่านบัญชี: ${username}`,
+    input: 'text',
+    inputLabel: 'กำหนดรหัสผ่านชั่วคราวใหม่ (ผู้ใช้จะถูกบังคับให้เปลี่ยนเมื่อล็อกอิน)',
+    inputValue: 'lpn2569',
+    showCancelButton: true,
+    confirmButtonText: 'ยืนยันรีเซ็ต',
+    confirmButtonColor: '#3D7A68',
+    cancelButtonText: 'ยกเลิก'
+  });
+  if (!newPwd) return;
+
+  const { error } = await db.from('users_staff').update({ password_hash: newPwd.trim(), must_change_pwd: true }).eq('staff_id', staffId);
+  if (error) { Swal.fire({ icon: 'error', title: 'ไม่สำเร็จ', text: error.message }); return; }
+  await writeAuditLog('pwd_reset', 'แอดมินรีเซ็ตรหัสผ่าน', `รีเซ็ตรหัสผ่านให้บัญชี ${username}`);
+  Swal.fire({ icon: 'success', title: 'รีเซ็ตรหัสผ่านเรียบร้อย', text: `รหัสชั่วคราวของ ${username} คือ: ${newPwd.trim()}`, confirmButtonColor: '#3D7A68' });
+}
+
+async function toggleUserActive(staffId, nextActive) {
+  await db.from('users_staff').update({ is_active: nextActive }).eq('staff_id', staffId);
+  await loadUsersManagement();
+}
+
+async function openAddUserModal() {
+  const unitOpts = allUnits
+    .filter(u => currentUser.role === 'super_admin' || u.unit_id === currentUser.unit_id)
+    .map(u => `<option value="${u.unit_id}">${u.unit_name}</option>`).join('');
+
+  const { value: val } = await Swal.fire({
+    title: 'เพิ่มบัญชีผู้ใช้งานใหม่',
+    html: `
+      <div class="text-left text-xs space-y-2.5">
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="block text-gray-600 mb-1">Username *</label><input id="au-user" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น staff001"></div>
+          <div><label class="block text-gray-600 mb-1">รหัสผ่านเริ่มต้น *</label><input id="au-pwd" class="w-full px-3 py-2 border rounded-xl" value="lpn2569"></div>
+        </div>
+        <div><label class="block text-gray-600 mb-1">ชื่อ-สกุล *</label><input id="au-name" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น นายสมชาย ใจดี"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="block text-gray-600 mb-1">ตำแหน่ง</label><input id="au-pos" class="w-full px-3 py-2 border rounded-xl" placeholder="ครู ศกร.ตำบล"></div>
+          <div><label class="block text-gray-600 mb-1">บทบาท</label>
+            <select id="au-role" class="w-full px-3 py-2 border rounded-xl">
+              <option value="staff">บุคลากร</option>
+              <option value="subdistrict_admin">ผู้ดูแล ศกร.ตำบล</option>
+              ${currentUser.role === 'super_admin' ? '<option value="district_admin">แอดมินอำเภอ</option>' : ''}
+            </select>
+          </div>
+        </div>
+        <div><label class="block text-gray-600 mb-1">สังกัดหน่วยงาน</label><select id="au-unit" class="w-full px-3 py-2 border rounded-xl">${unitOpts}</select></div>
+      </div>
+    `,
+    confirmButtonText: 'สร้างบัญชี',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => {
+      const username = document.getElementById('au-user').value.trim();
+      const pwd = document.getElementById('au-pwd').value.trim();
+      const name = document.getElementById('au-name').value.trim();
+      if (!username || !pwd || !name) { Swal.showValidationMessage('กรุณากรอกข้อมูลให้ครบ'); return false; }
+      return {
+        username,
+        password_hash: pwd,
+        full_name: name,
+        position: document.getElementById('au-pos').value.trim() || 'บุคลากร',
+        role: document.getElementById('au-role').value,
+        unit_id: parseInt(document.getElementById('au-unit').value),
+        is_active: true,
+        must_change_pwd: true
+      };
+    }
+  });
+  if (!val) return;
+  const { error } = await db.from('users_staff').insert([val]);
+  if (error) { Swal.fire({ icon: 'error', title: 'สร้างบัญชีไม่สำเร็จ', text: error.message }); return; }
+  await writeAuditLog('audit', 'สร้างบัญชีผู้ใช้ใหม่', `สร้างบัญชี ${val.username}`);
+  await loadUsersManagement();
+  Swal.fire({ icon: 'success', title: 'สร้างบัญชีสำเร็จ!', confirmButtonColor: '#3D7A68' });
 }
 
 // ======================== GRADUATES TABLE & EXCEL EXPORT ========================
@@ -478,27 +1440,16 @@ async function openAddTermModal() {
       const code = document.getElementById('swal-term-code').value.trim();
       const name = document.getElementById('swal-term-name').value.trim();
       const setActive = document.getElementById('swal-term-active').checked;
-      if (!code || !name) {
-        Swal.showValidationMessage('กรุณากรอกรหัสและชื่อภาคเรียนให้ครบถ้วน');
-        return false;
-      }
+      if (!code || !name) { Swal.showValidationMessage('กรุณากรอกรหัสและชื่อภาคเรียนให้ครบถ้วน'); return false; }
       return { code, name, setActive };
     }
   });
-
   if (!formVal) return;
 
   try {
-    if (formVal.setActive) {
-      await db.from('academic_terms').update({ is_active: false }).neq('term_id', 0);
-    }
-    const { error } = await db.from('academic_terms').insert([{
-      term_code: formVal.code,
-      term_name: formVal.name,
-      is_active: formVal.setActive
-    }]);
+    if (formVal.setActive) await db.from('academic_terms').update({ is_active: false }).neq('term_id', 0);
+    const { error } = await db.from('academic_terms').insert([{ term_code: formVal.code, term_name: formVal.name, is_active: formVal.setActive }]);
     if (error) throw error;
-
     await loadMasterData();
     await loadQuotaManagement();
     Swal.fire({ icon: 'success', title: 'เพิ่มภาคเรียนเรียบร้อยแล้ว', confirmButtonColor: '#3D7A68' });
@@ -538,7 +1489,6 @@ async function loadQuotaManagement() {
 
   recalcProvinceQuotaSums();
 
-  // หากเป็นแอดมินอำเภอ ให้ล็อก Dropdown ไว้ที่อำเภอตัวเองและเปิดแท็บจัดสรรอำเภอได้สะดวก
   const distSel = document.getElementById('quotaDistrictSelect');
   if (currentUser && currentUser.role === 'district_admin') {
     distSel.value = currentUser.unit_id;
@@ -584,21 +1534,17 @@ async function saveProvinceQuotas() {
   });
 
   const { error } = await db.from('district_student_quotas').upsert(payload, { onConflict: 'term_id,unit_id' });
-  if (error) {
-    Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message });
-    return;
-  }
+  if (error) { Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message }); return; }
 
   await loadQuotaManagement();
   await loadDashboardData();
-  Swal.fire({ icon: 'success', title: 'บันทึกยอดระดับจังหวัดเรียบร้อย', text: 'อำเภอสามารถเข้ามาจัดสรรยอดลงรายตำบลให้ตรงกับยอดตั้งต้นได้ทันที', confirmButtonColor: '#3D7A68' });
+  Swal.fire({ icon: 'success', title: 'บันทึกยอดระดับจังหวัดเรียบร้อย', confirmButtonColor: '#3D7A68' });
 }
 
 async function loadSubdistrictQuotaEditor() {
   const unitId = parseInt(document.getElementById('quotaDistrictSelect').value);
   if (!unitId) return;
 
-  // 1. ดึงยอดที่จังหวัดกำหนดให้อำเภอนี้
   const { data: dq } = await db.from('district_student_quotas').select('*').eq('term_id', activeTermId).eq('unit_id', unitId).maybeSingle();
   currentDistrictTarget = {
     primary: dq ? dq.target_primary : 0,
@@ -607,7 +1553,6 @@ async function loadSubdistrictQuotaEditor() {
     vocational: dq ? dq.target_vocational : 0
   };
 
-  // 2. ดึงรายชื่อตำบล + เรือนจำ / ปวช.ลี้ ในอำเภอนี้
   const subs = allSubdistricts.filter(s => s.unit_id === unitId);
   const { data: existing } = await db.from('subdistrict_student_quotas').select('*').eq('term_id', activeTermId).eq('unit_id', unitId);
   const quotaMap = {};
@@ -702,7 +1647,6 @@ function recalcSubdistrictReconciliation() {
     badge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-[#E07A5F] text-white';
     badge.textContent = '⚠ ยอดยังไม่ลงตัวกับที่จังหวัดกำหนด';
   }
-
   return { allMatch, mismatchMessages };
 }
 
@@ -710,7 +1654,6 @@ async function saveSubdistrictQuotas() {
   const unitId = parseInt(document.getElementById('quotaDistrictSelect').value);
   const { allMatch, mismatchMessages } = recalcSubdistrictReconciliation();
 
-  // กลไกเตือนเข้มงวดเมื่อยอดไม่ลงตัวกับที่จังหวัดกำหนด
   if (!allMatch) {
     Swal.fire({
       icon: 'warning',
@@ -743,14 +1686,11 @@ async function saveSubdistrictQuotas() {
   });
 
   const { error } = await db.from('subdistrict_student_quotas').upsert(payload, { onConflict: 'term_id,subdistrict_id' });
-  if (error) {
-    Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message });
-    return;
-  }
+  if (error) { Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message }); return; }
 
   await loadQuotaManagement();
   await loadDashboardData();
-  Swal.fire({ icon: 'success', title: 'บันทึกยอดรายตำบลสำเร็จ!', text: 'ยอดจัดสรรตรงกับที่จังหวัดกำหนดครบทั้ง 4 ระดับชั้นแล้ว', confirmButtonColor: '#3D7A68' });
+  Swal.fire({ icon: 'success', title: 'บันทึกยอดรายตำบลสำเร็จ!', confirmButtonColor: '#3D7A68' });
 }
 
 // ======================== COURSE CATALOG MANAGEMENT ========================
@@ -796,12 +1736,8 @@ async function openCourseModal(courseId = null) {
     html: `
       <div class="text-left space-y-3 text-xs">
         <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-medium text-gray-600 mb-1">รหัสหลักสูตร (Export Code)</label>
-            <input id="mc-code" type="number" class="w-full px-3 py-2 border rounded-xl" value="${existing ? (existing.export_course_code || '') : nextExport}">
-          </div>
-          <div>
-            <label class="block font-medium text-gray-600 mb-1">ประเภท</label>
+          <div><label class="block font-medium text-gray-600 mb-1">รหัสหลักสูตร (Export Code)</label><input id="mc-code" type="number" class="w-full px-3 py-2 border rounded-xl" value="${existing ? (existing.export_course_code || '') : nextExport}"></div>
+          <div><label class="block font-medium text-gray-600 mb-1">ประเภท</label>
             <select id="mc-type" class="w-full px-3 py-2 border rounded-xl">
               <option value="หลักสูตรการอบรม" ${existing?.course_type === 'หลักสูตรการอบรม' ? 'selected' : ''}>หลักสูตรการอบรม</option>
               <option value="คลิปสั้น" ${existing?.course_type === 'คลิปสั้น' ? 'selected' : ''}>คลิปสั้น</option>
@@ -809,27 +1745,12 @@ async function openCourseModal(courseId = null) {
             </select>
           </div>
         </div>
-        <div>
-          <label class="block font-medium text-gray-600 mb-1">ชื่อหลักสูตร / บทเรียน *</label>
-          <input id="mc-name" type="text" class="w-full px-3 py-2 border rounded-xl" value="${existing ? existing.course_name.replace(/"/g, '&quot;') : ''}" placeholder="ระบุชื่อหลักสูตร">
-        </div>
-        <div>
-          <label class="block font-medium text-gray-600 mb-1">รายละเอียด / คำอธิบายหลักสูตร</label>
-          <textarea id="mc-desc" rows="2" class="w-full px-3 py-2 border rounded-xl" placeholder="สรุปเนื้อหาสำคัญหรือกลุ่มเป้าหมายของหลักสูตร...">${existing?.description || ''}</textarea>
-        </div>
+        <div><label class="block font-medium text-gray-600 mb-1">ชื่อหลักสูตร / บทเรียน *</label><input id="mc-name" type="text" class="w-full px-3 py-2 border rounded-xl" value="${existing ? existing.course_name.replace(/"/g, '&quot;') : ''}" placeholder="ระบุชื่อหลักสูตร"></div>
+        <div><label class="block font-medium text-gray-600 mb-1">รายละเอียด / คำอธิบายหลักสูตร</label><textarea id="mc-desc" rows="2" class="w-full px-3 py-2 border rounded-xl">${existing?.description || ''}</textarea></div>
         <div class="grid grid-cols-3 gap-3">
-          <div>
-            <label class="block font-medium text-gray-600 mb-1">จำนวนบทเรียน</label>
-            <input id="mc-lessons" type="number" min="0" class="w-full px-3 py-2 border rounded-xl" value="${existing ? existing.lesson_count : 1}">
-          </div>
-          <div>
-            <label class="block font-medium text-gray-600 mb-1">ชั่วโมงเรียน (ทศนิยม)</label>
-            <input id="mc-hours" type="number" step="0.01" min="0" class="w-full px-3 py-2 border rounded-xl" value="${existing ? existing.learning_hours : 1.00}">
-          </div>
-          <div>
-            <label class="block font-medium text-gray-600 mb-1">เวลาเรียน (ข้อความ)</label>
-            <input id="mc-dur" type="text" class="w-full px-3 py-2 border rounded-xl" value="${existing?.duration_text || ''}" placeholder="เช่น 1 ชม.">
-          </div>
+          <div><label class="block font-medium text-gray-600 mb-1">จำนวนบทเรียน</label><input id="mc-lessons" type="number" min="0" class="w-full px-3 py-2 border rounded-xl" value="${existing ? existing.lesson_count : 1}"></div>
+          <div><label class="block font-medium text-gray-600 mb-1">ชั่วโมงเรียน</label><input id="mc-hours" type="number" step="0.01" min="0" class="w-full px-3 py-2 border rounded-xl" value="${existing ? existing.learning_hours : 1.00}"></div>
+          <div><label class="block font-medium text-gray-600 mb-1">เวลาเรียน (ข้อความ)</label><input id="mc-dur" type="text" class="w-full px-3 py-2 border rounded-xl" value="${existing?.duration_text || ''}" placeholder="เช่น 1 ชม."></div>
         </div>
         <div class="flex items-center gap-6 pt-1">
           <label class="inline-flex items-center gap-2"><input id="mc-cert" type="checkbox" ${existing?.has_certificate ? 'checked' : ''}> มีใบรับรอง</label>
@@ -858,22 +1779,13 @@ async function openCourseModal(courseId = null) {
       };
     }
   });
-
   if (!val) return;
 
   let err;
-  if (existing) {
-    ({ error: err } = await db.from('master_courses').update(val).eq('course_id', existing.course_id));
-  } else {
-    val.course_order = nextOrder;
-    ({ error: err } = await db.from('master_courses').insert([val]));
-  }
+  if (existing) ({ error: err } = await db.from('master_courses').update(val).eq('course_id', existing.course_id));
+  else { val.course_order = nextOrder; ({ error: err } = await db.from('master_courses').insert([val])); }
 
-  if (err) {
-    Swal.fire({ icon: 'error', title: 'บันทึกหลักสูตรไม่สำเร็จ', text: err.message });
-    return;
-  }
-
+  if (err) { Swal.fire({ icon: 'error', title: 'บันทึกหลักสูตรไม่สำเร็จ', text: err.message }); return; }
   await reloadCoursesMaster();
   renderCourseCatalogTable();
   Swal.fire({ icon: 'success', title: 'บันทึกข้อมูลหลักสูตรเรียบร้อยแล้ว', confirmButtonColor: '#3D7A68' });
@@ -891,11 +1803,8 @@ function toggleOnboardingGuide(val, guideId) {
 
 function toggleCoursePicker(prefix, isRegOnly) {
   document.getElementById(`${prefix}-course-picker-wrap`).classList.toggle('hidden', isRegOnly);
-  if (isRegOnly) {
-    document.getElementById(`${prefix}-cert-upload-box`).classList.add('hidden');
-  } else {
-    updateCertUploadVisibility(prefix);
-  }
+  if (isRegOnly) document.getElementById(`${prefix}-cert-upload-box`).classList.add('hidden');
+  else updateCertUploadVisibility(prefix);
 }
 
 function renderMultiCourseList(prefix) {
@@ -921,9 +1830,7 @@ function renderMultiCourseList(prefix) {
         <input type="checkbox" ${checked} onchange="onToggleCourseItem('${prefix}', ${c.course_id}, this.checked)" class="mt-0.5 rounded accent-[#3D7A68]">
         <div class="min-w-0 flex-1">
           <p class="text-[#2F3633] leading-snug">[${c.export_course_code || c.course_order}] ${c.course_name}</p>
-          <div class="flex items-center gap-1.5 mt-0.5 text-[10px] text-[#6E7B75]">
-            <span>${c.learning_hours} ชม.</span> ${certTag}
-          </div>
+          <div class="flex items-center gap-1.5 mt-0.5 text-[10px] text-[#6E7B75]"><span>${c.learning_hours} ชม.</span> ${certTag}</div>
         </div>
       </label>
     `;
@@ -975,7 +1882,7 @@ async function submitMultiReport(event, groupType) {
   const selectedIds = Array.from(selectedCoursesMap[groupType]);
 
   if (!isRegOnly && selectedIds.length === 0) {
-    Swal.fire({ icon: 'warning', title: 'กรุณาเลือกหลักสูตร', text: 'โปรดติ๊กเลือกหลักสูตรที่เรียนจบอย่างน้อย 1 รายการ หรือติ๊กช่อง "ลงทะเบียน AiPASS แล้ว (ยังไม่จบหลักสูตร)"', confirmButtonColor: '#3D7A68' });
+    Swal.fire({ icon: 'warning', title: 'กรุณาเลือกหลักสูตร', text: 'โปรดติ๊กเลือกหลักสูตรที่เรียนจบอย่างน้อย 1 รายการ หรือติ๊กช่อง "ลงทะเบียน AiPASS แล้ว"', confirmButtonColor: '#3D7A68' });
     return;
   }
 
@@ -1005,9 +1912,7 @@ async function submitMultiReport(event, groupType) {
       learnerTypeEnum = 'staff';
       const doleStatus = fd.get('dole_ld_status');
       const gemStatus = fd.get('gemini_ent_status');
-      const { data: staffData, error: staffErr } = await db.from('users_staff').insert([{
-        username: 'staff_' + Date.now(),
-        password_hash: 'temp_init',
+      const staffPayload = {
         full_name: fullName,
         position: fd.get('position'),
         staff_category: fd.get('staff_category'),
@@ -1020,9 +1925,23 @@ async function submitMultiReport(event, groupType) {
         gemini_ent_status: gemStatus,
         gemini_ent_source: doleStatus === 'registered_consented' ? 'dole_ld' : 'aipass_1000',
         gemini_ent_updated_at: new Date().toISOString()
-      }]).select('staff_id').single();
-      if (staffErr) throw staffErr;
-      learnerRefId = staffData.staff_id;
+      };
+
+      // หากบุคลากรล็อกอินอยู่ ให้อัปเดตบัญชีตัวเองไม่สร้างซ้ำ
+      if (currentUser && currentUser.role === 'staff') {
+        const { error: updErr } = await db.from('users_staff').update(staffPayload).eq('staff_id', currentUser.staff_id);
+        if (updErr) throw updErr;
+        learnerRefId = currentUser.staff_id;
+      } else {
+        const { data: staffData, error: staffErr } = await db.from('users_staff').insert([{
+          username: 'staff_' + Date.now(),
+          password_hash: 'lpn2569',
+          role: 'staff',
+          ...staffPayload
+        }]).select('staff_id').single();
+        if (staffErr) throw staffErr;
+        learnerRefId = staffData.staff_id;
+      }
 
     } else if (groupType === 'student') {
       const eduLevel = fd.get('education_level');
@@ -1061,7 +1980,6 @@ async function submitMultiReport(event, groupType) {
       learnerRefId = pubData.public_id;
     }
 
-    // บันทึก learning_records (รองรับทั้งแบบลงทะเบียนอย่างเดียว และแบบติ๊กหลายหลักสูตรในครั้งเดียว)
     const recordsToInsert = isRegOnly
       ? [{
           round_id: activeRoundId,

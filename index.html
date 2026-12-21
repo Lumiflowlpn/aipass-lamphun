@@ -31,7 +31,7 @@
     </div>
   </header>
 
-  <div id="sidebarOverlay" class="fixed inset-0 bg-black/30 z-40 hidden md:hidden backdrop-blur-xs"></div>
+  <div id="sidebarOverlay" class="fixed inset-0 bg-black/30 z-40 hidden md:hidden backdrop-blur-xs no-print"></div>
 
   <!-- Sidebar -->
   <aside id="sidebar" class="fixed md:sticky top-0 left-0 z-50 h-screen w-72 bg-white border-r border-[#EAE4DC] flex flex-col transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-in-out no-print">
@@ -55,54 +55,71 @@
     </div>
 
     <nav class="flex-1 overflow-y-auto py-3 px-3 space-y-1 text-sm">
-      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mb-1.5">ภาพรวมและสถิติ</p>
-      <button onclick="switchPage('dashboard')" id="nav-dashboard" class="nav-item active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mb-1.5">ภาพรวมและข้อสั่งการ</p>
+      <button onclick="switchPage('dashboard')" id="nav-dashboard" class="nav-item active w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="layout-dashboard" class="w-4 h-4"></i> แดชบอร์ดเรียลไทม์
       </button>
-      <button onclick="switchPage('graduates')" id="nav-graduates" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+      <button onclick="switchPage('directive')" id="nav-directive" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="trophy" class="w-4 h-4"></i> สรุปข้อสั่งการ & Top 10
+      </button>
+      <button onclick="switchPage('graduates')" id="nav-graduates" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> จำนวนผู้จบหลักสูตร / Export
       </button>
 
       <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mt-4 mb-1.5">ช่องทางส่งรายงาน</p>
-      <button onclick="switchPage('form-staff')" id="nav-form-staff" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+      <button onclick="switchPage('form-staff')" id="nav-form-staff" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="user-check" class="w-4 h-4"></i> รายงานสำหรับบุคลากร
       </button>
-      <button onclick="switchPage('form-student')" id="nav-form-student" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+      <button onclick="switchPage('form-student')" id="nav-form-student" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="graduation-cap" class="w-4 h-4"></i> รายงานสำหรับนักศึกษา
       </button>
-      <button onclick="switchPage('form-public')" id="nav-form-public" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+      <button onclick="switchPage('form-public')" id="nav-form-public" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="users" class="w-4 h-4"></i> รายงานสำหรับประชาชน
       </button>
+      <button onclick="switchPage('portfolio')" id="nav-portfolio" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="file-badge" class="w-4 h-4"></i> แฟ้มผลงานรายบุคคล (A4)
+      </button>
 
-      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mt-4 mb-1.5">บริหารจัดการ & คู่มือ</p>
-      <button onclick="switchPage('quotas')" id="nav-quotas" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mt-4 mb-1.5">ตรวจรับรอง & บริหารจัดการ</p>
+      <button onclick="switchPage('verification')" id="nav-verification" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="clipboard-check" class="w-4 h-4"></i> ตรวจรับรองรายงาน 2 ชั้น
+      </button>
+      <button onclick="switchPage('quotas')" id="nav-quotas" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="sliders" class="w-4 h-4"></i> จัดสรรยอดนักศึกษา / ภาคเรียน
       </button>
-      <button onclick="switchPage('courses')" id="nav-courses" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+      <button onclick="switchPage('courses')" id="nav-courses" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="book-marked" class="w-4 h-4"></i> จัดการรายชื่อหลักสูตร
       </button>
-      <button onclick="switchPage('guide')" id="nav-guide" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+      <button onclick="switchPage('users')" id="nav-users" class="nav-item hidden w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="user-cog" class="w-4 h-4"></i> จัดการบัญชีผู้ใช้ & รหัสผ่าน
+      </button>
+      <button onclick="switchPage('guide')" id="nav-guide" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="help-circle" class="w-4 h-4"></i> คู่มือรับสิทธิ์ DOLE LD / AI
       </button>
     </nav>
 
     <!-- User / Auth Status Footer -->
     <div class="p-4 border-t border-[#F2EFE9] bg-[#FAF8F5]/80 space-y-2">
-      <div id="authUserBox" class="hidden">
+      <div id="authUserBox" class="hidden space-y-2">
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-full bg-[#3D7A68] text-white flex items-center justify-center text-xs font-bold" id="authAvatar">A</div>
+          <div class="w-8 h-8 rounded-full bg-[#3D7A68] text-white flex items-center justify-center text-xs font-bold shrink-0" id="authAvatar">A</div>
           <div class="min-w-0 flex-1">
             <p id="authName" class="text-xs font-semibold text-[#2C5C4E] truncate">-</p>
             <p id="authRoleBadge" class="text-[10px] text-[#6E7B75] truncate">-</p>
           </div>
         </div>
-        <button onclick="logoutUser()" class="mt-2 w-full py-1.5 rounded-lg border border-[#F5DCD3] bg-[#FDF0EC] text-[#B55941] text-xs font-medium hover:bg-[#FADFD7] transition flex items-center justify-center gap-1.5">
-          <i data-lucide="log-out" class="w-3.5 h-3.5"></i> ออกจากระบบ
-        </button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button onclick="openChangePasswordModal()" class="py-1.5 px-2 rounded-lg border border-[#C6DFD5] bg-[#EBF4F0] text-[#2C5C4E] text-[11px] font-medium hover:bg-[#D4E6DF] transition flex items-center justify-center gap-1">
+            <i data-lucide="key-round" class="w-3 h-3"></i> เปลี่ยนรหัส
+          </button>
+          <button onclick="logoutUser()" class="py-1.5 px-2 rounded-lg border border-[#F5DCD3] bg-[#FDF0EC] text-[#B55941] text-[11px] font-medium hover:bg-[#FADFD7] transition flex items-center justify-center gap-1">
+            <i data-lucide="log-out" class="w-3 h-3"></i> ออกระบบ
+          </button>
+        </div>
       </div>
       <div id="authGuestBox">
         <button onclick="openLoginModal()" class="w-full py-2 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition shadow-xs flex items-center justify-center gap-2">
-          <i data-lucide="log-in" class="w-3.5 h-3.5"></i> เข้าสู่ระบบ (จังหวัด / อำเภอ / บุคลากร)
+          <i data-lucide="log-in" class="w-3.5 h-3.5"></i> เข้าสู่ระบบ (จังหวัด / อำเภอ / ตำบล)
         </button>
       </div>
     </div>
@@ -118,9 +135,14 @@
           <h2 class="text-2xl font-bold text-[#2C5C4E]">แดชบอร์ดภาพรวมจังหวัดลำพูน</h2>
           <p class="text-sm text-[#6E7B75]">ข้อมูลการเรียนรู้ AiPass, DOLE LD และ Gemini Enterprise แบบเรียลไทม์ (<span id="dashTermText">2/2569</span>)</p>
         </div>
-        <button onclick="loadDashboardData()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#EAE4DC] text-sm font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
-          <i data-lucide="refresh-cw" class="w-4 h-4"></i> อัปเดตข้อมูลล่าสุด
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="switchPage('directive')" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#EBF4F0] border border-[#C6DFD5] text-sm font-medium text-[#2C5C4E] hover:bg-[#D4E6DF] transition">
+            <i data-lucide="trophy" class="w-4 h-4"></i> ดูรายงานข้อสั่งการ & Top 10
+          </button>
+          <button onclick="loadDashboardData()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#EAE4DC] text-sm font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i> อัปเดตข้อมูล
+          </button>
+        </div>
       </div>
 
       <!-- KPI Cards -->
@@ -162,7 +184,7 @@
         </div>
       </div>
 
-      <!-- Student Target & Net Target (Dynamic from Quotas) -->
+      <!-- Student Target & Net Target -->
       <div class="soft-card p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
@@ -197,7 +219,6 @@
           </div>
         </div>
 
-        <!-- 6 Groups Breakdown -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
           <div class="p-3.5 rounded-2xl bg-[#EBF4F0]/50 border border-[#D4E6DF]">
             <p class="text-xs text-[#2C5C4E] font-medium">บุคลากร</p>
@@ -255,7 +276,357 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 2: COURSE GRADUATES & EXPORT ==================== -->
+    <!-- ==================== PAGE 2: EXECUTIVE DIRECTIVE & TOP 10 ==================== -->
+    <section id="page-directive" class="page-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">รายงานสรุปตามข้อสั่งการ & Top 10 จังหวัดลำพูน</h2>
+          <p class="text-sm text-[#6E7B75]">สัดส่วนลงทะเบียนบุคลากร (6 ประเภท / 3 กลุ่ม), ผู้เรียนขั้นพื้นฐาน, จัดอันดับพื้นที่ และ Top 10 ยอดนิยม</p>
+        </div>
+        <button onclick="exportDirectiveExcel()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+          <i data-lucide="download" class="w-4 h-4"></i> ส่งออก Excel สรุปข้อสั่งการ
+        </button>
+      </div>
+
+      <!-- Directive KPI Strip -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="soft-card p-5 border-l-4 border-l-[#3D7A68]">
+          <p class="text-xs font-medium text-[#6E7B75]">1. ครูและบุคลากร สกร.ลำพูน</p>
+          <div class="flex items-baseline gap-2 mt-2">
+            <span id="dir-staff-reg" class="text-3xl font-bold text-[#2C5C4E]">0</span>
+            <span class="text-sm text-[#6E7B75]">/ <span id="dir-staff-total">0</span> คน</span>
+            <span id="dir-staff-pct" class="ml-auto px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#EBF4F0] text-[#2C5C4E]">0%</span>
+          </div>
+          <p class="text-[11px] text-[#8C9893] mt-1">ลงทะเบียนใช้งาน AiPass แล้ว</p>
+        </div>
+
+        <div class="soft-card p-5 border-l-4 border-l-[#E07A5F]">
+          <p class="text-xs font-medium text-[#6E7B75]">2. ผู้เรียนการศึกษาขั้นพื้นฐาน (<span class="term-label-inline">2/2569</span>)</p>
+          <div class="flex items-baseline gap-2 mt-2">
+            <span id="dir-stu-reg" class="text-3xl font-bold text-[#B55941]">0</span>
+            <span class="text-sm text-[#6E7B75]">/ <span id="dir-stu-net">0</span> คน (เป้าจริง)</span>
+            <span id="dir-stu-pct" class="ml-auto px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FDF0EC] text-[#B55941]">0%</span>
+          </div>
+          <p class="text-[11px] text-[#8C9893] mt-1">แยก ปวช. <strong id="dir-voc-count">0</strong> คน • เรือนจำ <strong id="dir-prison-count">0</strong> คน (งดเก็บ)</p>
+        </div>
+
+        <div class="soft-card p-5 border-l-4 border-l-[#7A5EA8]">
+          <p class="text-xs font-medium text-[#6E7B75]">3. ประชาชนทั่วไป (กลุ่มอื่นๆ)</p>
+          <div class="flex items-baseline gap-2 mt-2">
+            <span id="dir-pub-reg" class="text-3xl font-bold text-[#644891]">0</span>
+            <span class="text-sm text-[#6E7B75]">คน</span>
+            <span class="ml-auto px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F4F0FA] text-[#644891]">นับจำนวนคน</span>
+          </div>
+          <p class="text-[11px] text-[#8C9893] mt-1">จำนวนประชาชนที่ลงทะเบียนใช้งาน AiPass จริง</p>
+        </div>
+      </div>
+
+      <!-- Staff Breakdown (6 Categories vs 3 Groups) + Chart -->
+      <div class="soft-card p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-[#2C5C4E]">สถิติบุคลากรแยกตามประเภทการจ้าง</h3>
+            <p class="text-xs text-[#6E7B75]">สลับดูได้ทั้งแบบละเอียด 6 ประเภท (ตามระบบภาค) และแบบสรุป 3 กลุ่ม (ขรก. / พรก. / ลูกจ้าง-จ้างเหมา)</p>
+          </div>
+          <div class="flex gap-1.5 bg-[#FAF8F5] p-1 rounded-xl border border-[#EAE4DC]">
+            <button onclick="switchStaffViewMode('6cat')" id="btn-staff-6cat" class="tab-btn active px-3 py-1.5 rounded-lg text-xs font-medium transition">ละเอียด 6 ประเภท</button>
+            <button onclick="switchStaffViewMode('3grp')" id="btn-staff-3grp" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium text-[#6E7B75] transition">สรุป 3 กลุ่มหลัก</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#FAF8F5] text-[#6E7B75] border-y border-[#EAE4DC]">
+                <tr>
+                  <th class="px-3 py-2.5">ประเภทบุคลากร</th>
+                  <th class="px-3 py-2.5 text-center">ทั้งหมด</th>
+                  <th class="px-3 py-2.5 text-center">ลงทะเบียน</th>
+                  <th class="px-3 py-2.5 text-center">ร้อยละ (%)</th>
+                  <th class="px-3 py-2.5 text-right">คะแนนรวม</th>
+                </tr>
+              </thead>
+              <tbody id="directiveStaffTableBody" class="divide-y divide-[#F2EFE9]"></tbody>
+            </table>
+          </div>
+          <div class="h-60">
+            <canvas id="directiveStaffChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Area Leaderboard -->
+      <div class="soft-card p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-[#2C5C4E]">จัดอันดับพื้นที่ลงทะเบียนสูงสุด (9 หน่วยงานจังหวัดลำพูน)</h3>
+            <p class="text-xs text-[#6E7B75]">เปรียบเทียบอันดับทั้งกลุ่มครู/บุคลากร และกลุ่มผู้เรียนรายอำเภอ</p>
+          </div>
+          <select id="leaderboardSortSelect" onchange="renderAreaLeaderboard()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs font-medium text-[#2C5C4E]">
+            <option value="staff_registered">เรียงตามบุคลากรลงทะเบียนมากสุด (คน)</option>
+            <option value="student_registered">เรียงตามผู้เรียนลงทะเบียนมากสุด (คน)</option>
+            <option value="student_pct">เรียงตามร้อยละผู้เรียนสูงสุด (%)</option>
+            <option value="courses_completed">เรียงตามจำนวนคอร์สเรียนจบสูงสุด</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-[#FAF8F5] text-[#6E7B75] text-xs border-y border-[#EAE4DC]">
+              <tr>
+                <th class="px-3 py-2.5 text-center w-14">อันดับ</th>
+                <th class="px-3 py-2.5">หน่วยงาน / อำเภอ</th>
+                <th class="px-3 py-2.5 text-center">บุคลากร (ลงทะเบียน)</th>
+                <th class="px-3 py-2.5 text-center">ผู้เรียน (ลงทะเบียน/เป้าจริง)</th>
+                <th class="px-3 py-2.5 text-center">ร้อยละผู้เรียน</th>
+                <th class="px-3 py-2.5 text-center">ประชาชน (คน)</th>
+                <th class="px-3 py-2.5 text-center">คอร์สจบ</th>
+              </tr>
+            </thead>
+            <tbody id="areaLeaderboardBody" class="divide-y divide-[#F2EFE9]"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Top 10 Courses & Top 10 Scores -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="soft-card p-6 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-base font-bold text-[#2C5C4E] flex items-center gap-2">
+              <i data-lucide="flame" class="w-4 h-4 text-[#E07A5F]"></i> Top 10 หลักสูตรยอดนิยม
+            </h3>
+            <select id="top10CourseGroup" onchange="renderTop10Courses()" class="px-2.5 py-1.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
+              <option value="total_graduates">ภาพรวมทุกกลุ่ม</option>
+              <option value="staff_grads">เฉพาะบุคลากร</option>
+              <option value="student_grads">เฉพาะนักศึกษา</option>
+              <option value="public_grads">เฉพาะประชาชน</option>
+            </select>
+          </div>
+          <div id="top10CoursesList" class="space-y-2.5 text-xs"></div>
+        </div>
+
+        <div class="soft-card p-6 space-y-4">
+          <h3 class="text-base font-bold text-[#2C5C4E] flex items-center gap-2">
+            <i data-lucide="medal" class="w-4 h-4 text-[#C98A2B]"></i> Top 10 คะแนนสะสมสูงสุด (บุคลากร)
+          </h3>
+          <div id="top10ScoresList" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 3: 2-TIER VERIFICATION WORKFLOW ==================== -->
+    <section id="page-verification" class="page-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">ระบบตรวจรับรองรายงาน 2 ชั้น (ตำบล → อำเภอ → จังหวัด)</h2>
+          <p class="text-sm text-[#6E7B75]">อำเภอต้องตรวจรับรองทุกตำบลในสังกัดให้ครบ 100% ก่อนจึงจะปลดล็อกปุ่มส่งสถานะ "ตรวจแล้ว" ขึ้นจังหวัดได้</p>
+        </div>
+        <button onclick="exportOfficeSummaryExcel()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> ส่งออก Excel รายงานสำนักงาน (9 หน่วย)
+        </button>
+      </div>
+
+      <div id="verifyAuthNotice" class="p-4 rounded-2xl bg-[#FEF7E6] border border-[#F3E2BA] text-sm text-[#855A18] flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="lock" class="w-4 h-4 shrink-0"></i>
+          <span>กรุณาเข้าสู่ระบบด้วยบัญชี <strong>ตำบล / อำเภอ / จังหวัด</strong> เพื่อกดส่งรายงานหรือตรวจรับรองข้อมูล</span>
+        </div>
+        <button onclick="openLoginModal()" class="px-3 py-1.5 rounded-xl bg-[#C98A2B] text-white text-xs font-medium shrink-0">เข้าสู่ระบบ</button>
+      </div>
+
+      <!-- Verification Tabs -->
+      <div class="flex flex-wrap gap-2">
+        <button onclick="switchVerifyTab('district')" id="vtab-district" class="tab-btn active px-4 py-2 rounded-xl border border-[#EAE4DC] bg-white text-sm font-medium text-[#4A5550] transition">
+          1. ระดับอำเภอตรวจรับรองตำบล (และหน่วยพิเศษ)
+        </button>
+        <button onclick="switchVerifyTab('province')" id="vtab-province" class="tab-btn px-4 py-2 rounded-xl border border-[#EAE4DC] bg-white text-sm font-medium text-[#4A5550] transition">
+          2. ระดับจังหวัดตรวจรับรอง 9 หน่วยงาน
+        </button>
+      </div>
+
+      <!-- Tab 1: District checks Subdistricts -->
+      <div id="verify-panel-district" class="space-y-4">
+        <div class="soft-card p-5 space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <label class="text-sm font-medium text-[#2C5C4E] shrink-0">เลือกอำเภอ:</label>
+              <select id="verifyDistrictSelect" onchange="loadDistrictVerificationView()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm font-medium"></select>
+            </div>
+            <button id="btnDistrictSubmitToProvince" onclick="submitDistrictToProvince()" disabled class="px-5 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed transition shadow-sm flex items-center justify-center gap-2">
+              <i data-lucide="send" class="w-4 h-4"></i> ส่งสถานะ "ตรวจแล้ว" ขึ้นจังหวัด
+            </button>
+          </div>
+
+          <!-- Strict Gate Progress Bar -->
+          <div id="verifyGateBanner" class="p-4 rounded-2xl border bg-[#FAF8F5] border-[#EAE4DC] space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span id="verifyGateTitle" class="font-semibold text-[#2C5C4E]">กำลังตรวจสอบความครบถ้วนของตำบล...</span>
+              <span id="verifyGateBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-gray-200 text-gray-600">0 / 0 หน่วย</span>
+            </div>
+            <div class="w-full h-2.5 bg-white rounded-full overflow-hidden border border-[#EAE4DC]">
+              <div id="verifyGateBar" class="h-full bg-[#3D7A68] transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <p id="verifyGateHint" class="text-xs text-[#6E7B75]"></p>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-[#FAF8F5] text-[#6E7B75] text-xs border-y border-[#EAE4DC]">
+                <tr>
+                  <th class="px-3 py-3 w-10 text-center">#</th>
+                  <th class="px-3 py-3">ตำบล / หน่วยพิเศษ</th>
+                  <th class="px-3 py-3 text-center">ผู้เข้าอบรม</th>
+                  <th class="px-3 py-3 text-center">คะแนนรวม</th>
+                  <th class="px-3 py-3 text-center">ใบรับรอง</th>
+                  <th class="px-3 py-3 text-center">คอร์สจบ</th>
+                  <th class="px-3 py-3 text-center">สถานะ</th>
+                  <th class="px-3 py-3 text-center">การจัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="verifySubdistrictBody" class="divide-y divide-[#F2EFE9]"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Province Overview of 9 Units -->
+      <div id="verify-panel-province" class="hidden space-y-4">
+        <div class="soft-card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-[#2C5C4E]">สถานะการส่งรายงานภาพรวม 9 หน่วยงานจังหวัดลำพูน</h3>
+              <p class="text-xs text-[#6E7B75]">แสดงความคืบหน้าการตรวจตำบลของแต่ละอำเภอ และสถานะตรวจรับรองระดับจังหวัด</p>
+            </div>
+            <button onclick="loadProvinceVerificationView()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0]">
+              รีเฟรชตาราง
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-[#FAF8F5] text-[#6E7B75] text-xs border-y border-[#EAE4DC]">
+                <tr>
+                  <th class="px-3 py-3">รหัส</th>
+                  <th class="px-3 py-3">หน่วยงาน</th>
+                  <th class="px-3 py-3 text-center">ตรวจตำบลครบ</th>
+                  <th class="px-3 py-3 text-center">สถานะระดับจังหวัด</th>
+                  <th class="px-3 py-3 text-center">ผู้เข้าอบรม</th>
+                  <th class="px-3 py-3 text-center">ใบรับรอง</th>
+                  <th class="px-3 py-3 text-center">คอร์สจบ</th>
+                  <th class="px-3 py-3 text-center">ผู้รับรอง</th>
+                  <th class="px-3 py-3 text-center">ตรวจรับรอง</th>
+                </tr>
+              </thead>
+              <tbody id="verifyProvinceBody" class="divide-y divide-[#F2EFE9]"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 4: E-PORTFOLIO A4 ==================== -->
+    <section id="page-portfolio" class="page-section hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
+        <div>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">แฟ้มผลงานการเรียนรู้รายบุคคล (A4 E-Portfolio)</h2>
+          <p class="text-sm text-[#6E7B75]">สรุปหลักสูตร ชั่วโมงเรียนรู้ คะแนน และลิงก์ใบรับรองสำหรับบุคลากรเพื่อนำไปประกอบการนำเสนอผลงาน</p>
+        </div>
+        <button onclick="window.print()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+          <i data-lucide="printer" class="w-4 h-4"></i> สั่งพิมพ์ / บันทึก PDF (A4)
+        </button>
+      </div>
+
+      <!-- Staff Selector -->
+      <div class="soft-card p-4 flex flex-col sm:flex-row sm:items-center gap-3 no-print">
+        <label class="text-xs font-semibold text-[#2C5C4E] shrink-0">เลือกบุคลากร:</label>
+        <select id="portfolioStaffSelect" onchange="renderStaffPortfolio()" class="flex-1 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+        <button onclick="loadPortfolioStaffList()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs text-[#2C5C4E] hover:bg-[#EBF4F0]">โหลดรายชื่อใหม่</button>
+      </div>
+
+      <!-- Printable A4 Area -->
+      <div id="portfolioPrintArea" class="soft-card print-area p-6 md:p-10 bg-white space-y-6">
+        <div class="border-b-2 border-[#3D7A68] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-semibold text-[#3D7A68] uppercase tracking-wider">สำนักงานส่งเสริมการเรียนรู้ประจำจังหวัดลำพูน</p>
+            <h3 class="text-xl font-bold text-[#2F3633] mt-0.5">รายงานสรุปผลการพัฒนาตนเองด้านดิจิทัลและปัญญาประดิษฐ์ (AiPass E-Portfolio)</h3>
+            <p class="text-xs text-[#6E7B75]">ข้อมูล ณ วันที่ <span id="pf-print-date">-</span> • ภาคเรียน <span class="term-label-inline">2/2569</span></p>
+          </div>
+          <div class="text-right">
+            <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-[#EBF4F0] text-[#2C5C4E] border border-[#C6DFD5]">AiPass Lamphun Verified</span>
+          </div>
+        </div>
+
+        <!-- Profile Details -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm bg-[#FAF8F5] p-4 rounded-2xl border border-[#EAE4DC]">
+          <div><span class="text-[#6E7B75]">ชื่อ-สกุล:</span> <strong id="pf-name">-</strong></div>
+          <div><span class="text-[#6E7B75]">ตำแหน่ง:</span> <strong id="pf-position">-</strong></div>
+          <div><span class="text-[#6E7B75]">ประเภทบุคลากร:</span> <strong id="pf-category">-</strong></div>
+          <div><span class="text-[#6E7B75]">สังกัดหน่วยงาน:</span> <strong id="pf-unit">-</strong></div>
+          <div><span class="text-[#6E7B75]">สิทธิ์ DOLE LD (ThaID):</span> <strong id="pf-dole">-</strong></div>
+          <div><span class="text-[#6E7B75]">สิทธิ์ Gemini Enterprise:</span> <strong id="pf-gemini">-</strong></div>
+        </div>
+
+        <!-- Summary Metrics -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div class="p-3.5 rounded-xl border border-[#D4E6DF] bg-[#EBF4F0]/40">
+            <p class="text-[11px] text-[#6E7B75]">หลักสูตรที่เรียนจบ</p>
+            <p id="pf-courses-cnt" class="text-2xl font-bold text-[#2C5C4E] mt-1">0</p>
+          </div>
+          <div class="p-3.5 rounded-xl border border-[#E2D8F2] bg-[#F4F0FA]/40">
+            <p class="text-[11px] text-[#6E7B75]">ชั่วโมงเรียนรู้รวม</p>
+            <p id="pf-hours-sum" class="text-2xl font-bold text-[#644891] mt-1">0.00</p>
+          </div>
+          <div class="p-3.5 rounded-xl border border-[#F3E2BA] bg-[#FEF7E6]/50">
+            <p class="text-[11px] text-[#6E7B75]">คะแนนสะสม AiPass</p>
+            <p id="pf-score" class="text-2xl font-bold text-[#9E6B1E] mt-1">0</p>
+          </div>
+          <div class="p-3.5 rounded-xl border border-[#F5DCD3] bg-[#FDF0EC]/40">
+            <p class="text-[11px] text-[#6E7B75]">ใบรับรอง (แนบหลักฐาน)</p>
+            <p id="pf-certs-cnt" class="text-2xl font-bold text-[#B55941] mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- Course History Table -->
+        <div>
+          <h4 class="text-sm font-bold text-[#2C5C4E] mb-2">รายละเอียดหลักสูตรที่ผ่านการเรียนรู้</h4>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border border-[#EAE4DC]">
+              <thead class="bg-[#FAF8F5] text-[#4A5550] border-b border-[#EAE4DC]">
+                <tr>
+                  <th class="px-3 py-2 text-center w-10">#</th>
+                  <th class="px-3 py-2">ชื่อหลักสูตร / บทเรียน</th>
+                  <th class="px-3 py-2 text-center w-20">ชั่วโมง</th>
+                  <th class="px-3 py-2">การนำไปใช้ประโยชน์</th>
+                  <th class="px-3 py-2 text-center w-28">หลักฐานใบรับรอง</th>
+                </tr>
+              </thead>
+              <tbody id="pf-table-body" class="divide-y divide-[#EAE4DC]">
+                <tr><td colspan="5" class="text-center py-6 text-[#6E7B75]">กรุณาเลือกบุคลากรด้านบนเพื่อแสดงแฟ้มผลงาน</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Signature Footer -->
+        <div class="pt-8 grid grid-cols-2 gap-8 text-center text-xs text-[#4A5550]">
+          <div class="space-y-8">
+            <p>ขอรับรองว่าข้อมูลดังกล่าวเป็นความจริง</p>
+            <div>
+              <p>ลงชื่อ ...........................................................</p>
+              <p class="mt-1">(<span id="pf-sign-name">.........................................................</span>)</p>
+              <p class="text-[#6E7B75]" id="pf-sign-pos">ผู้รายงาน</p>
+            </div>
+          </div>
+          <div class="space-y-8">
+            <p>ตรวจสอบแล้ว</p>
+            <div>
+              <p>ลงชื่อ ...........................................................</p>
+              <p class="mt-1">(.........................................................)</p>
+              <p class="text-[#6E7B75]">ผู้บังคับบัญชา / ผู้รับรองข้อมูล</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 5: COURSE GRADUATES & EXPORT ==================== -->
     <section id="page-graduates" class="page-section hidden space-y-5">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -299,7 +670,7 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 3: QUOTA ALLOCATION & TERMS (TOP-DOWN) ==================== -->
+    <!-- ==================== PAGE 6: QUOTA ALLOCATION & TERMS (TOP-DOWN) ==================== -->
     <section id="page-quotas" class="page-section hidden space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -311,7 +682,6 @@
         </button>
       </div>
 
-      <!-- Auth Notice if Guest -->
       <div id="quotaAuthNotice" class="p-4 rounded-2xl bg-[#FEF7E6] border border-[#F3E2BA] text-sm text-[#855A18] flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
           <i data-lucide="lock" class="w-4 h-4 shrink-0"></i>
@@ -320,7 +690,6 @@
         <button onclick="openLoginModal()" class="px-3 py-1.5 rounded-xl bg-[#C98A2B] text-white text-xs font-medium shrink-0">เข้าสู่ระบบ</button>
       </div>
 
-      <!-- Tabs -->
       <div class="flex flex-wrap gap-2">
         <button onclick="switchQuotaTab('province')" id="qtab-province" class="tab-btn active px-4 py-2 rounded-xl border border-[#EAE4DC] bg-white text-sm font-medium text-[#4A5550] transition">
           1. จังหวัดกำหนดยอดให้อำเภอ (8 อำเภอ)
@@ -330,7 +699,6 @@
         </button>
       </div>
 
-      <!-- Tab 1: Province -> District -->
       <div id="quota-panel-province" class="soft-card p-5 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -372,20 +740,18 @@
         </div>
       </div>
 
-      <!-- Tab 2: District -> Subdistrict / Prison / Vocational -->
       <div id="quota-panel-district" class="hidden space-y-4">
         <div class="soft-card p-5 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <label class="text-sm font-medium text-[#2C5C4E] shrink-0">เลือกอำเภอ:</label>
-              <select id="quotaDistrictSelect" onchange="loadSubdistrictQuotaEditor()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm font-medium text-[#2F3633] focus:outline-none focus:border-[#3D7A68]"></select>
+              <select id="quotaDistrictSelect" onchange="loadSubdistrictQuotaEditor()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm font-medium text-[#2F3633]"></select>
             </div>
             <button id="btnSaveSubdistrictQuotas" onclick="saveSubdistrictQuotas()" class="hidden px-5 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm flex items-center gap-2">
               <i data-lucide="check-circle" class="w-4 h-4"></i> บันทึกการจัดสรรรายตำบล
             </button>
           </div>
 
-          <!-- Strict Reconciliation Banner -->
           <div id="reconciliationBanner" class="p-4 rounded-2xl border bg-[#FAF8F5] border-[#EAE4DC]">
             <div class="flex items-center justify-between mb-3">
               <h4 class="text-sm font-semibold text-[#2C5C4E] flex items-center gap-2">
@@ -437,7 +803,7 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 4: COURSE CATALOG MANAGEMENT ==================== -->
+    <!-- ==================== PAGE 7: COURSE CATALOG MANAGEMENT ==================== -->
     <section id="page-courses" class="page-section hidden space-y-5">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -451,7 +817,7 @@
 
       <div class="soft-card p-4 space-y-4">
         <div class="flex flex-wrap gap-3">
-          <input type="text" id="catalogSearchInput" oninput="renderCourseCatalogTable()" placeholder="ค้นหาชื่อหลักสูตรหรือรายละเอียด..." class="w-full sm:w-80 px-4 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:outline-none focus:border-[#3D7A68]" />
+          <input type="text" id="catalogSearchInput" oninput="renderCourseCatalogTable()" placeholder="ค้นหาชื่อหลักสูตรหรือรายละเอียด..." class="w-full sm:w-80 px-4 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
           <select id="catalogTypeFilter" onchange="renderCourseCatalogTable()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm">
             <option value="">ทุกประเภท</option>
             <option value="หลักสูตรการอบรม">หลักสูตรการอบรม</option>
@@ -479,14 +845,55 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 5: FORM STAFF ==================== -->
+    <!-- ==================== PAGE 8: USER & PASSWORD MANAGEMENT (ADMIN) ==================== -->
+    <section id="page-users" class="page-section hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">จัดการบัญชีผู้ใช้งาน & รีเซ็ตรหัสผ่าน</h2>
+          <p class="text-sm text-[#6E7B75]">ครอบคลุมบัญชีจังหวัด (1), อำเภอ (8), ศกร.ตำบล (51) และบุคลากรในสังกัด</p>
+        </div>
+        <button onclick="openAddUserModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+          <i data-lucide="user-plus" class="w-4 h-4"></i> เพิ่มบัญชีผู้ใช้งาน
+        </button>
+      </div>
+
+      <div class="soft-card p-4 space-y-4">
+        <div class="flex flex-wrap gap-3">
+          <input type="text" id="userSearchInput" oninput="renderUsersTable()" placeholder="ค้นหาชื่อผู้ใช้ หรือ ชื่อ-สกุล..." class="w-full sm:w-72 px-4 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
+          <select id="userRoleFilter" onchange="renderUsersTable()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm">
+            <option value="">ทุกบทบาท</option>
+            <option value="super_admin">แอดมินจังหวัด</option>
+            <option value="district_admin">แอดมินอำเภอ</option>
+            <option value="subdistrict_admin">ผู้ดูแล ศกร.ตำบล</option>
+            <option value="staff">บุคลากร</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-[#FAF8F5] text-[#6E7B75] text-xs border-y border-[#EAE4DC]">
+              <tr>
+                <th class="px-3 py-3">ชื่อผู้ใช้</th>
+                <th class="px-3 py-3">ชื่อ-สกุล / ตำแหน่ง</th>
+                <th class="px-3 py-3 text-center">บทบาท</th>
+                <th class="px-3 py-3">สังกัด</th>
+                <th class="px-3 py-3 text-center">สถานะ</th>
+                <th class="px-3 py-3 text-center">จัดการรหัสผ่าน</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody" class="divide-y divide-[#F2EFE9]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 9: FORM STAFF ==================== -->
     <section id="page-form-staff" class="page-section hidden max-w-4xl mx-auto space-y-5">
       <div class="soft-card p-6 md:p-8">
         <div class="flex items-center gap-3 mb-6">
           <div class="w-11 h-11 rounded-2xl bg-[#EBF4F0] text-[#3D7A68] flex items-center justify-center"><i data-lucide="user-check" class="w-5 h-5"></i></div>
           <div>
             <h2 class="text-xl font-bold text-[#2C5C4E]">รายงานผลการเรียนรู้สำหรับบุคลากร</h2>
-            <p class="text-xs text-[#6E7B75]">รองรับการติ๊กเลือกจบหลายหลักสูตรในครั้งเดียว และบันทึกสิทธิ์ DOLE LD / Gemini Enterprise</p>
+            <p class="text-xs text-[#6E7B75]">ติ๊กเลือกจบหลายหลักสูตรในครั้งเดียว และบันทึกสิทธิ์ DOLE LD / Gemini Enterprise</p>
           </div>
         </div>
 
@@ -494,15 +901,15 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ชื่อ-สกุล *</label>
-              <input type="text" name="full_name" id="staff_full_name" required placeholder="เช่น นางสาวสมหญิง ใจดี" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+              <input type="text" name="full_name" id="staff_full_name" required placeholder="เช่น นางสาวสมหญิง ใจดี" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ตำแหน่ง *</label>
-              <input type="text" name="position" id="staff_position" required placeholder="เช่น ครู ศกร.ตำบล" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]" />
+              <input type="text" name="position" id="staff_position" required placeholder="เช่น ครู ศกร.ตำบล" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ประเภทบุคลากร (ตามระบบภาค) *</label>
-              <select name="staff_category" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm focus:bg-white focus:outline-none focus:border-[#3D7A68]">
+              <select name="staff_category" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm">
                 <option value="ผู้บริหาร">ผู้บริหาร (ขรก.)</option>
                 <option value="ข้าราชการครู">ข้าราชการครู (ขรก.)</option>
                 <option value="บุคลากรทางการศึกษาอื่น">บุคลากรทางการศึกษาอื่น (ขรก.)</option>
@@ -524,7 +931,6 @@
             </div>
           </div>
 
-          <!-- DOLE LD & Gemini Enterprise Status -->
           <div class="p-4 rounded-2xl bg-[#EBF4F0]/50 border border-[#D4E6DF] space-y-3">
             <h3 class="text-xs font-semibold text-[#2C5C4E] flex items-center gap-1.5">
               <i data-lucide="sparkles" class="w-4 h-4"></i> สถานะการรับสิทธิ์ DOLE LD (ThaID) และ Google Gemini Enterprise for Education
@@ -548,9 +954,8 @@
                 </select>
               </div>
             </div>
-            <!-- Auto-show DOLE LD Guide -->
             <div id="staff-dole-guide" class="hidden p-3.5 rounded-xl bg-white border border-[#C6DFD5] text-xs space-y-2">
-              <p class="font-semibold text-[#2C5C4E]">วิธีรับสิทธิ์ AiPASS + Gemini Enterprise for Education ฟรีผ่าน DOLE LD (ทำครั้งเดียวจบ):</p>
+              <p class="font-semibold text-[#2C5C4E]">วิธีรับสิทธิ์ AiPASS + Gemini Enterprise for Education ฟรีผ่าน DOLE LD:</p>
               <ol class="list-decimal list-inside space-y-1 text-[#4A5550]">
                 <li>เข้า <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-medium">https://learnerdata.dole.go.th</a> แล้วกดเข้าสู่ระบบด้วย <strong>ThaID</strong></li>
                 <li>กรอกอีเมลที่ใช้งานจริง เลือกสิทธิ์ <strong>เจ้าหน้าที่</strong> จังหวัดลำพูน และสถานศึกษา/หน่วยงาน</li>
@@ -559,7 +964,6 @@
             </div>
           </div>
 
-          <!-- Score & Lessons -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ถ้ามี)</label>
@@ -571,7 +975,6 @@
             </div>
           </div>
 
-          <!-- Multi-Select Course Picker -->
           <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <label class="text-xs font-semibold text-[#2C5C4E]">เลือกหลักสูตรที่เรียนจบ (ติ๊กเลือกได้หลายหลักสูตรพร้อมกัน)</label>
@@ -582,7 +985,7 @@
             </div>
             <div id="staff-course-picker-wrap" class="space-y-2">
               <div class="flex flex-wrap gap-2">
-                <input type="text" oninput="renderMultiCourseList('staff')" id="staff-course-search" placeholder="ค้นหาหลักสูตร เช่น Canva, Prompt, AI..." class="flex-1 min-w-48 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs focus:outline-none focus:border-[#3D7A68]" />
+                <input type="text" oninput="renderMultiCourseList('staff')" id="staff-course-search" placeholder="ค้นหาหลักสูตร เช่น Canva, Prompt, AI..." class="flex-1 min-w-48 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs" />
                 <select id="staff-course-filter" onchange="renderMultiCourseList('staff')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs">
                   <option value="all">ทั้งหมด</option>
                   <option value="cert">เฉพาะที่มีใบรับรอง</option>
@@ -594,7 +997,6 @@
             </div>
           </div>
 
-          <!-- Smart Certificate Upload -->
           <div id="staff-cert-upload-box" class="hidden">
             <label class="block text-xs font-medium text-[#4A5550] mb-1">แนบไฟล์ใบรับรอง (รูปภาพ หรือ PDF — อัปโหลดเข้า Google Drive หน่วยงานอัตโนมัติ)</label>
             <input type="file" name="cert_file" accept="image/*,.pdf" class="w-full text-xs text-[#6E7B75] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:font-medium file:bg-[#EBF4F0] file:text-[#2C5C4E] border border-[#EAE4DC] rounded-xl p-1.5 bg-[#FAF8F5]" />
@@ -619,7 +1021,7 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 6: FORM STUDENT ==================== -->
+    <!-- ==================== PAGE 10: FORM STUDENT ==================== -->
     <section id="page-form-student" class="page-section hidden max-w-4xl mx-auto space-y-5">
       <div class="soft-card p-6 md:p-8">
         <div class="flex items-center gap-3 mb-6">
@@ -658,7 +1060,6 @@
             </div>
           </div>
 
-          <!-- DOLE LD & Gemini Enterprise Status (Student) -->
           <div class="p-4 rounded-2xl bg-[#FDF0EC]/50 border border-[#F5DCD3] space-y-3">
             <h3 class="text-xs font-semibold text-[#B55941] flex items-center gap-1.5">
               <i data-lucide="sparkles" class="w-4 h-4"></i> สถานะการสมัคร DOLE LD (ThaID) และสิทธิ์ Gemini Enterprise for Education
@@ -686,15 +1087,12 @@
             </div>
             <div id="student-dole-guide" class="hidden p-3.5 rounded-xl bg-white border border-[#F5DCD3] text-xs space-y-2">
               <p class="font-semibold text-[#2C5C4E]">แนะนำสำหรับนักศึกษา (อายุ 15 ปีขึ้นไป) — รับสิทธิ์ฟรี 2 ช่องทาง:</p>
-              <p>• <strong>ช่องทางที่ 1 (แนะนำที่สุดสำหรับ นศ. สกร.):</strong> สมัครที่ <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> ติ๊กยินยอมครบ 4 ข้อ แล้วกด "บันทึกและดำเนินการต่อ"</p>
+              <p>• <strong>ช่องทางที่ 1 (แนะนำสำหรับ นศ. สกร.):</strong> สมัครที่ <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> ติ๊กยินยอมครบ 4 ข้อ แล้วกด "บันทึกและดำเนินการต่อ"</p>
               <p>• <strong>ช่องทางที่ 2 (ผ่าน AiPASS):</strong> สมัครที่ <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> ยืนยันตัวตน ทางรัฐ/ThaID → เรียนครบ 1,000 คะแนน → กดรับสิทธิ์ในหน้าโปรไฟล์</p>
-              <div class="pt-1">
-                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4E6DF]">ดูคลิปวิดีโอสอนสมัครทีละขั้นตอน →</button>
-              </div>
+              <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4E6DF]">ดูคลิปวิดีโอสอนสมัครทีละขั้นตอน →</button>
             </div>
           </div>
 
-          <!-- Multi-Select Course Picker (Student) -->
           <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <label class="text-xs font-semibold text-[#2C5C4E]">เลือกหลักสูตรที่เรียนจบ (ติ๊กได้หลายหลักสูตร)</label>
@@ -741,7 +1139,7 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 7: FORM PUBLIC ==================== -->
+    <!-- ==================== PAGE 11: FORM PUBLIC ==================== -->
     <section id="page-form-public" class="page-section hidden max-w-4xl mx-auto space-y-5">
       <div class="soft-card p-6 md:p-8">
         <div class="flex items-center gap-3 mb-4">
@@ -790,7 +1188,6 @@
             </div>
           </div>
 
-          <!-- Gemini Enterprise Status (Public) -->
           <div class="p-4 rounded-2xl bg-[#F4F0FA]/60 border border-[#E2D8F2] space-y-3">
             <label class="block text-xs font-semibold text-[#644891]">สถานะการรับสิทธิ์ Google Gemini Enterprise ผ่าน AiPASS *</label>
             <select name="gemini_ent_status" onchange="toggleOnboardingGuide(this.value, 'public-ai-guide')" required class="w-full px-3 py-2.5 rounded-xl border border-[#E2D8F2] bg-white text-xs">
@@ -804,13 +1201,12 @@
               <ol class="list-decimal list-inside space-y-1 text-[#4A5550]">
                 <li>เข้า <a href="https://aipass.go.th" target="_blank" class="text-[#7A5EA8] underline font-semibold">https://aipass.go.th</a> สมัครด้วยอีเมลและยืนยันตัวตนผ่านแอป <strong>ทางรัฐ</strong> หรือ <strong>ThaID</strong></li>
                 <li>เรียนคอร์สออนไลน์ฟรีในระบบสะสมให้ครบ <strong>1,000 คะแนน</strong></li>
-                <li>ไปที่หน้าโปรไฟล์แล้วกดปุ่ม <strong>รับสิทธิ์ใช้งาน Gemini Enterprise</strong> (ฟรี 100% ไม่มีค่าใช้จ่าย)</li>
+                <li>ไปที่หน้าโปรไฟล์แล้วกดปุ่ม <strong>รับสิทธิ์ใช้งาน Gemini Enterprise</strong> (ฟรี 100%)</li>
               </ol>
               <button type="button" onclick="switchPage('guide')" class="mt-1 px-3 py-1.5 rounded-lg bg-[#F4F0FA] text-[#644891] font-medium hover:bg-[#E2D8F2]">เปิดดูคลิปวิดีโอสอนสมัครทีละขั้นตอน →</button>
             </div>
           </div>
 
-          <!-- Multi-Select Course Picker (Public) -->
           <div class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <label class="text-xs font-semibold text-[#2C5C4E]">เลือกหลักสูตรที่เรียนจบ (ติ๊กได้หลายหลักสูตร)</label>
@@ -857,7 +1253,7 @@
       </div>
     </section>
 
-    <!-- ==================== PAGE 8: ONBOARDING GUIDE & VIDEOS ==================== -->
+    <!-- ==================== PAGE 12: ONBOARDING GUIDE & VIDEOS ==================== -->
     <section id="page-guide" class="page-section hidden space-y-6">
       <div>
         <h2 class="text-2xl font-bold text-[#2C5C4E]">คู่มือสมัครและรับสิทธิ์ AiPASS + Google Gemini Enterprise ฟรี</h2>
@@ -865,7 +1261,6 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <!-- Card 1: DOLE LD (Staff & Students) -->
         <div class="soft-card p-6 space-y-4">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-2xl bg-[#EBF4F0] text-[#3D7A68] flex items-center justify-center"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
@@ -886,7 +1281,6 @@
           </a>
         </div>
 
-        <!-- Card 2: AiPASS (Public & Students) -->
         <div class="soft-card p-6 space-y-4">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-2xl bg-[#F4F0FA] text-[#7A5EA8] flex items-center justify-center"><i data-lucide="sparkles" class="w-5 h-5"></i></div>
@@ -906,12 +1300,11 @@
             <a href="https://aipass.go.th/gemini-enterprise" target="_blank" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7A5EA8] text-white text-xs font-medium hover:bg-[#644891] transition">
               เปิดหน้าสมัคร AiPASS <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
             </a>
-            <span class="inline-flex items-center px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] text-xs text-[#6E7B75]">สอบถาม Call Center: 02-021-0300</span>
+            <span class="inline-flex items-center px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] text-xs text-[#6E7B75]">Call Center: 02-021-0300</span>
           </div>
         </div>
       </div>
 
-      <!-- Embedded YouTube Tutorial Videos -->
       <div class="soft-card p-6 space-y-4">
         <h3 class="text-base font-bold text-[#2C5C4E] flex items-center gap-2">
           <i data-lucide="play-circle" class="w-5 h-5 text-[#E07A5F]"></i> คลิปวิดีโอสอนสมัครและวิธีใช้งานจริง

@@ -54,8 +54,31 @@ body {
   border-color: var(--sage-primary);
 }
 
+/* สไตล์สำหรับสั่งพิมพ์ A4 E-Portfolio */
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+}
+
 @media print {
   .no-print { display: none !important; }
-  body { background: #FFFFFF !important; }
-  .print-area { box-shadow: none !important; border: none !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    display: block !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+  .print-area {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  a { text-decoration: none !important; color: #2C5C4E !important; }
 }
