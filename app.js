@@ -93,6 +93,9 @@ function switchPage(pageId) {
   if (pageId === 'quotas') loadQuotaManagement();
   if (pageId === 'courses') renderCourseCatalogTable();
   if (pageId === 'users') loadUsersManagement();
+  if (pageId === 'form-staff') loadGroupReportList('staff');
+  if (pageId === 'form-student') loadGroupReportList('student');
+  if (pageId === 'form-public') loadGroupReportList('public');
   lucide.createIcons();
 }
 
@@ -307,8 +310,12 @@ async function loadMasterData() {
       const active = terms.find(t => t.is_active) || terms[0];
       activeTermId = active.term_id;
       activeTermCode = active.term_code;
-      renderGlobalTermSelect();
+    } else {
+      allTerms = [{ term_id: 1, term_code: '2/2569', term_name: 'ภาคเรียนที่ 2 ปีการศึกษา 2569', is_active: true }];
+      activeTermId = 1;
+      activeTermCode = '2/2569';
     }
+    renderGlobalTermSelect();
 
     const { data: rounds } = await db.from('reporting_rounds').select('*').eq('is_active', true).limit(1);
     if (rounds && rounds.length) activeRoundId = rounds[0].round_id;
@@ -322,6 +329,12 @@ async function loadMasterData() {
       document.querySelectorAll('.district-only-select').forEach(sel => sel.innerHTML = distOnlyHtml);
       document.getElementById('quotaDistrictSelect').innerHTML = distOnlyHtml;
       document.getElementById('verifyDistrictSelect').innerHTML = distOnlyHtml;
+      const repStaffUnit = document.getElementById('rep-staff-unit');
+      const repStuUnit = document.getElementById('rep-student-unit');
+      const repPubUnit = document.getElementById('rep-public-unit');
+      if (repStaffUnit) repStaffUnit.innerHTML = '<option value="">ทุกหน่วยงาน (9 แห่ง)</option>' + allUnitHtml;
+      if (repStuUnit) repStuUnit.innerHTML = '<option value="">ทุกอำเภอ (8 แห่ง)</option>' + distOnlyHtml;
+      if (repPubUnit) repPubUnit.innerHTML = '<option value="">ทุกอำเภอ (8 แห่ง)</option>' + distOnlyHtml;
     }
 
     const { data: subs } = await db.from('master_subdistricts').select('*').order('subdistrict_type', { ascending: false }).order('subdistrict_id');
@@ -411,12 +424,31 @@ function populateSubdistricts(unitSelectId, subSelectId, allowSpecialForDistrict
 }
 
 // ======================== PAGE 1: DASHBOARD ========================
-let dashSummaryCache = { groups: [], units: [] };
+let dashSummaryCache = { groups: [], units: [], doleGeminiGroups: [], doleGeminiUnits: [] };
+let groupReportCache = { staff: [], student: [], public: [] };
 
 function formatScoreShort(num) {
   const n = Number(num || 0);
   if (n >= 1000000) return (n / 1000000).toFixed(2) + ' ล้าน';
   return n.toLocaleString();
+}
+
+function getEffectiveAipassStatus(row) {
+  if (row && row.aipass_status) return row.aipass_status;
+  return row && row.aipass_registered ? 'registered' : 'not_registered';
+}
+
+function isDoleRegistered(status) {
+  return status === 'registered_previously' || status === 'registered_consented';
+}
+
+function isAipassRegistered(row) {
+  const st = getEffectiveAipassStatus(row);
+  return st === 'registered' || st === 'via_dole_ld' || row.aipass_registered === true;
+}
+
+function isGeminiActive(status) {
+  return status === 'active' || status === 'pending_activation';
 }
 
 function switchDashScope(scope) {
@@ -450,10 +482,37 @@ function exportDashboardSummaryExcel() {
   if (dashSummaryCache.groups.length) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.groups), 'สรุปแยก3กลุ่ม');
   }
+  if (dashSummaryCache.doleGeminiGroups.length) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.doleGeminiGroups), 'สถานะ_DOLE_LD_Gemini');
+  }
   if (dashSummaryCache.units.length) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.units), 'เปรียบเทียบ9หน่วยงาน');
   }
   XLSX.writeFile(wb, `สรุปยอดผลการรายงาน_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+}
+
+function exportDoleGeminiReportExcel() {
+  const wb = XLSX.utils.book_new();
+  if (dashSummaryCache.doleGeminiGroups.length) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.doleGeminiGroups), 'สรุปแยก3กลุ่ม');
+  }
+  if (dashSummaryCache.doleGeminiUnits.length) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.doleGeminiUnits), 'สรุปราย9หน่วยงาน');
+  }
+  XLSX.writeFile(wb, `รายงานสถานะ_DOLE_LD_AiPass_Gemini_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+}
+
+function calcDoleGeminiStats(rows) {
+  let total = rows.length;
+  let dolePrev = 0, doleConsented = 0, aipassReg = 0, gemYes = 0, gemPending = 0;
+  rows.forEach(x => {
+    if (x.dole_ld_status === 'registered_previously') dolePrev++;
+    if (x.dole_ld_status === 'registered_consented') doleConsented++;
+    if (isAipassRegistered(x)) aipassReg++;
+    if (isGeminiActive(x.gemini_ent_status)) gemYes++;
+    else if (x.gemini_ent_status === 'collecting_points' || x.gemini_ent_status === 'not_registered' || !x.gemini_ent_status) gemPending++;
+  });
+  return { total, dolePrev, doleConsented, doleTotal: dolePrev + doleConsented, aipassReg, gemYes, gemPending };
 }
 
 async function loadDashboardData() {
@@ -461,13 +520,17 @@ async function loadDashboardData() {
     const [viewRes, recRes, stfRes, stuRes, pubRes, reconRes, submRes, areaRes] = await Promise.all([
       db.from('v_export_course_graduates').select('*'),
       db.from('learning_records').select('learner_type, cert_drive_url, record_mode').eq('term_id', activeTermId),
-      db.from('users_staff').select('staff_id, aipass_registered, aipass_score, aipass_lessons, dole_ld_status, gemini_ent_status').eq('role', 'staff').eq('is_active', true),
-      db.from('learners_students').select('student_id, education_level, aipass_registered, aipass_score, aipass_lessons, dole_ld_status, gemini_ent_status').eq('academic_term', activeTermCode),
-      db.from('learners_public').select('public_id, aipass_registered, aipass_score, aipass_lessons, gemini_ent_status'),
+      db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true),
+      db.from('learners_students').select('*').eq('academic_term', activeTermCode),
+      db.from('learners_public').select('*'),
       db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
       db.from('unit_report_submissions').select('unit_id, status').eq('term_id', activeTermId).eq('round_id', activeRoundId).eq('scope_level', 'district'),
       db.from('v_area_rankings').select('*').eq('term_id', activeTermId)
     ]);
+
+    const allStf = stfRes.data || [];
+    const allStu = stuRes.data || [];
+    const allPub = pubRes.data || [];
 
     // 1. คอร์สเรียนจบและชั่วโมงเรียนรู้
     let totalRec = 0, totalHours = 0;
@@ -499,9 +562,9 @@ async function loadDashboardData() {
     const totalCerts = certStf + certStu + certPub;
 
     // 3. นับผู้เข้าอบรม คะแนน และบทเรียนแยก 3 กลุ่ม
-    const stfList = (stfRes.data || []).filter(x => x.aipass_registered);
-    const stuList = (stuRes.data || []).filter(x => x.aipass_registered);
-    const pubList = (pubRes.data || []).filter(x => x.aipass_registered);
+    const stfList = allStf.filter(x => isAipassRegistered(x));
+    const stuList = allStu.filter(x => isAipassRegistered(x));
+    const pubList = allPub.filter(x => isAipassRegistered(x));
 
     const stfPeople = stfList.length;
     const stfScore = stfList.reduce((s, x) => s + Number(x.aipass_score || 0), 0);
@@ -524,6 +587,20 @@ async function loadDashboardData() {
     const totalScore = stfScore + stuScore + pubScore;
     const totalLessons = stfLessons + stuLessons + pubLessons;
     const avgScoreAll = totalPeople > 0 ? (totalScore / totalPeople).toFixed(2) : '0.00';
+
+    // สถิติ DOLE LD / TH Ai Passport / Gemini Enterprise แยก 3 กลุ่ม
+    const dgStf = calcDoleGeminiStats(allStf);
+    const dgStu = calcDoleGeminiStats(allStu);
+    const dgPub = calcDoleGeminiStats(allPub);
+    const dgAll = {
+      total: dgStf.total + dgStu.total + dgPub.total,
+      dolePrev: dgStf.dolePrev + dgStu.dolePrev + dgPub.dolePrev,
+      doleConsented: dgStf.doleConsented + dgStu.doleConsented + dgPub.doleConsented,
+      doleTotal: dgStf.doleTotal + dgStu.doleTotal + dgPub.doleTotal,
+      aipassReg: dgStf.aipassReg + dgStu.aipassReg + dgPub.aipassReg,
+      gemYes: dgStf.gemYes + dgStu.gemYes + dgPub.gemYes,
+      gemPending: dgStf.gemPending + dgStu.gemPending + dgPub.gemPending
+    };
 
     // หน่วยที่ส่งรายงาน (จาก 9 หน่วย)
     const submList = submRes.data || [];
@@ -552,6 +629,8 @@ async function loadDashboardData() {
     document.getElementById('card-stf-avgcert').textContent = (stfPeople > 0 ? certStf / stfPeople : 0).toFixed(2);
     document.getElementById('card-stf-avgcourse').textContent = (stfPeople > 0 ? sumStaff / stfPeople : 0).toFixed(2);
     document.getElementById('card-stf-avglesson').textContent = (stfPeople > 0 ? stfLessons / stfPeople : 0).toFixed(1);
+    document.getElementById('card-stf-dole').textContent = dgStf.doleTotal.toLocaleString();
+    document.getElementById('card-stf-gemini').textContent = dgStf.gemYes.toLocaleString();
 
     // เติมการ์ด 2: นักศึกษา
     document.getElementById('card-stu-people').textContent = stuPeople.toLocaleString();
@@ -571,6 +650,8 @@ async function loadDashboardData() {
     document.getElementById('card-stu-avgcert').textContent = (stuPeople > 0 ? certStu / stuPeople : 0).toFixed(2);
     document.getElementById('card-stu-avgcourse').textContent = (stuPeople > 0 ? stuCourses / stuPeople : 0).toFixed(2);
     document.getElementById('card-stu-avglesson').textContent = (stuPeople > 0 ? stuLessons / stuPeople : 0).toFixed(1);
+    document.getElementById('card-stu-dole').textContent = dgStu.doleTotal.toLocaleString();
+    document.getElementById('card-stu-gemini').textContent = dgStu.gemYes.toLocaleString();
 
     if (stuPeople > 0) {
       document.getElementById('bar-stu-pri').style.width = `${(stuPriCnt / stuPeople) * 100}%`;
@@ -589,9 +670,18 @@ async function loadDashboardData() {
     document.getElementById('card-pub-avgcert').textContent = (pubPeople > 0 ? certPub / pubPeople : 0).toFixed(2);
     document.getElementById('card-pub-avgcourse').textContent = (pubPeople > 0 ? sumPub / pubPeople : 0).toFixed(2);
     document.getElementById('card-pub-avglesson').textContent = (pubPeople > 0 ? pubLessons / pubPeople : 0).toFixed(1);
+    document.getElementById('card-pub-dole').textContent = dgPub.doleTotal.toLocaleString();
+    document.getElementById('card-pub-gemini').textContent = dgPub.gemYes.toLocaleString();
 
     // ตารางเปรียบเทียบ 9 หน่วยงานในหน้าแดชบอร์ด
     const areaRows = areaRes.data || [];
+    const combinedAll = [...allStf, ...allStu, ...allPub];
+    const unitDoleMap = {};
+    allUnits.forEach(u => {
+      const uRows = combinedAll.filter(x => x.unit_id === u.unit_id);
+      unitDoleMap[u.unit_id] = calcDoleGeminiStats(uRows);
+    });
+
     document.getElementById('dashUnitsCompareBody').innerHTML = areaRows.map(r => `
       <tr class="hover:bg-[#FAF8F5]">
         <td class="px-3 py-2 text-[#6E7B75]">${r.unit_code}</td>
@@ -605,17 +695,86 @@ async function loadDashboardData() {
       </tr>
     `).join('');
 
+    // เติมตารางสรุป DOLE LD / TH Ai Passport / Gemini Enterprise แยก 3 กลุ่ม
+    const dgRowsMeta = [
+      { label: 'บุคลากร', page: 'form-staff', badge: 'bg-[#EEFAF5] text-[#277358]', stats: dgStf },
+      { label: 'นักศึกษา', page: 'form-student', badge: 'bg-[#FFF2EE] text-[#B55039]', stats: dgStu },
+      { label: 'ประชาชนทั่วไป', page: 'form-public', badge: 'bg-[#F5F1FF] text-[#6649AD]', stats: dgPub }
+    ];
+    document.getElementById('dashDoleGeminiGroupBody').innerHTML = dgRowsMeta.map(m => `
+      <tr class="hover:bg-[#FAF8F5]">
+        <td class="px-3.5 py-2.5"><span class="px-2.5 py-1 rounded-full font-semibold ${m.badge}">${m.label}</span></td>
+        <td class="px-3.5 py-2.5 text-center font-semibold text-[#2F3633]">${m.stats.total.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#3568A3] font-medium">${m.stats.dolePrev.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#277358] font-medium">${m.stats.doleConsented.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#6649AD] font-medium">${m.stats.aipassReg.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#A87010] font-bold">${m.stats.gemYes.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#B55039]">${m.stats.gemPending.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center">
+          <button onclick="switchPage('${m.page}')" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC] text-[#2C5C4E] font-medium hover:bg-[#EBF4F0]">ดูรายการ →</button>
+        </td>
+      </tr>
+    `).join('') + `
+      <tr class="bg-[#FAF8F5] font-bold text-[#2C5C4E] border-t-2 border-[#EAE4DC]">
+        <td class="px-3.5 py-2.5">รวมทั้งจังหวัดลำพูน</td>
+        <td class="px-3.5 py-2.5 text-center">${dgAll.total.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#3568A3]">${dgAll.dolePrev.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#277358]">${dgAll.doleConsented.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#6649AD]">${dgAll.aipassReg.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#A87010]">${dgAll.gemYes.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#B55039]">${dgAll.gemPending.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[11px] font-normal text-[#6E7B75]">ครบ 3 กลุ่ม</td>
+      </tr>
+    `;
+
     // เก็บ Cache สำหรับปุ่ม Export Excel หน้าแดชบอร์ด
     dashSummaryCache.groups = [
-      { 'กลุ่มเป้าหมาย': 'บุคลากร', 'ผู้เข้าอบรม(คน)': stfPeople, 'คะแนนรวม': stfScore, 'ใบรับรอง': certStf, 'คอร์ส': sumStaff, 'บทเรียน': stfLessons },
-      { 'กลุ่มเป้าหมาย': 'นักศึกษา (รวม 4 ระดับ)', 'ผู้เข้าอบรม(คน)': stuPeople, 'คะแนนรวม': stuScore, 'ใบรับรอง': certStu, 'คอร์ส': stuCourses, 'บทเรียน': stuLessons },
-      { 'กลุ่มเป้าหมาย': 'ประชาชนทั่วไป', 'ผู้เข้าอบรม(คน)': pubPeople, 'คะแนนรวม': pubScore, 'ใบรับรอง': certPub, 'คอร์ส': sumPub, 'บทเรียน': pubLessons }
+      { 'กลุ่มเป้าหมาย': 'บุคลากร', 'ผู้เข้าอบรม(คน)': stfPeople, 'คะแนนรวม': stfScore, 'ใบรับรอง': certStf, 'คอร์ส': sumStaff, 'บทเรียน': stfLessons, 'สมัคร DOLE LD(คน)': dgStf.doleTotal, 'รับสิทธิ์ Gemini Enterprise(คน)': dgStf.gemYes },
+      { 'กลุ่มเป้าหมาย': 'นักศึกษา (รวม 4 ระดับ)', 'ผู้เข้าอบรม(คน)': stuPeople, 'คะแนนรวม': stuScore, 'ใบรับรอง': certStu, 'คอร์ส': stuCourses, 'บทเรียน': stuLessons, 'สมัคร DOLE LD(คน)': dgStu.doleTotal, 'รับสิทธิ์ Gemini Enterprise(คน)': dgStu.gemYes },
+      { 'กลุ่มเป้าหมาย': 'ประชาชนทั่วไป', 'ผู้เข้าอบรม(คน)': pubPeople, 'คะแนนรวม': pubScore, 'ใบรับรอง': certPub, 'คอร์ส': sumPub, 'บทเรียน': pubLessons, 'สมัคร DOLE LD(คน)': dgPub.doleTotal, 'รับสิทธิ์ Gemini Enterprise(คน)': dgPub.gemYes }
     ];
-    dashSummaryCache.units = areaRows.map(r => ({
-      'รหัส': r.unit_code, 'หน่วยงาน': r.unit_name, 'บุคลากร(คน)': r.staff_registered,
-      'นักศึกษา(คน)': r.student_registered, 'ประชาชน(คน)': r.public_registered,
-      'คอร์สจบ': r.courses_completed, 'ใบรับรอง': r.certs_attached, 'คะแนนรวมบุคลากร': r.staff_score
-    }));
+    dashSummaryCache.doleGeminiGroups = [
+      ...dgRowsMeta.map(m => ({
+        'กลุ่มเป้าหมาย': m.label,
+        'ผู้รายงานทั้งหมด(คน)': m.stats.total,
+        'สมัคร DOLE LD ไปก่อนหน้านี้แล้ว': m.stats.dolePrev,
+        'สมัคร DOLE LD (ThaID) ยินยอมครบ 4 ข้อ': m.stats.doleConsented,
+        'สมัคร TH Ai Passport แล้ว': m.stats.aipassReg,
+        'ได้รับสิทธิ์/ยืนยัน Gemini Enterprise Education': m.stats.gemYes,
+        'กำลังเก็บคะแนน/ยังไม่ได้รับสิทธิ์': m.stats.gemPending
+      })),
+      {
+        'กลุ่มเป้าหมาย': 'รวมทั้งจังหวัดลำพูน',
+        'ผู้รายงานทั้งหมด(คน)': dgAll.total,
+        'สมัคร DOLE LD ไปก่อนหน้านี้แล้ว': dgAll.dolePrev,
+        'สมัคร DOLE LD (ThaID) ยินยอมครบ 4 ข้อ': dgAll.doleConsented,
+        'สมัคร TH Ai Passport แล้ว': dgAll.aipassReg,
+        'ได้รับสิทธิ์/ยืนยัน Gemini Enterprise Education': dgAll.gemYes,
+        'กำลังเก็บคะแนน/ยังไม่ได้รับสิทธิ์': dgAll.gemPending
+      }
+    ];
+    dashSummaryCache.doleGeminiUnits = allUnits.map(u => {
+      const s = unitDoleMap[u.unit_id] || { total: 0, dolePrev: 0, doleConsented: 0, aipassReg: 0, gemYes: 0, gemPending: 0 };
+      return {
+        'รหัสหน่วยงาน': u.unit_code,
+        'หน่วยงาน': u.unit_name,
+        'ผู้รายงานทั้งหมด(คน)': s.total,
+        'สมัคร DOLE LD เดิม': s.dolePrev,
+        'สมัคร DOLE LD (ThaID) ครบ 4 ข้อ': s.doleConsented,
+        'สมัคร TH Ai Passport': s.aipassReg,
+        'รับสิทธิ์ Gemini Enterprise': s.gemYes,
+        'กำลังเก็บคะแนน/ยังไม่รับสิทธิ์': s.gemPending
+      };
+    });
+    dashSummaryCache.units = areaRows.map(r => {
+      const ds = unitDoleMap[r.unit_id] || { doleTotal: 0, gemYes: 0 };
+      return {
+        'รหัส': r.unit_code, 'หน่วยงาน': r.unit_name, 'บุคลากร(คน)': r.staff_registered,
+        'นักศึกษา(คน)': r.student_registered, 'ประชาชน(คน)': r.public_registered,
+        'คอร์สจบ': r.courses_completed, 'ใบรับรอง': r.certs_attached, 'คะแนนรวมบุคลากร': r.staff_score,
+        'สมัคร DOLE LD รวม(คน)': ds.doleTotal, 'รับสิทธิ์ Gemini Enterprise รวม(คน)': ds.gemYes
+      };
+    });
 
     // 4. ส่วนสรุปคอร์สและเป้าหมายนักศึกษา (Top-Down)
     document.getElementById('grp-staff').textContent = sumStaff.toLocaleString();
@@ -645,27 +804,202 @@ async function loadDashboardData() {
     document.getElementById('tgt-senior').textContent = qSen.toLocaleString();
     document.getElementById('tgt-vocational').textContent = qVoc.toLocaleString();
 
-    // 5. สรุปสถานะการสมัครบนแพลตฟอร์ม DOLE LD การรับสิทธิ์ Google Gemini Enterprise
-    let dolePrev = 0, doleConsented = 0, gemActive = 0, gemPending = 0;
-    [...(stfRes.data || []), ...(stuRes.data || [])].forEach(x => {
-      if (x.dole_ld_status === 'registered_previously') dolePrev++;
-      if (x.dole_ld_status === 'registered_consented') doleConsented++;
-      if (x.gemini_ent_status === 'active' || x.gemini_ent_status === 'pending_activation') gemActive++;
-      else if (x.gemini_ent_status === 'collecting_points' || x.gemini_ent_status === 'not_registered') gemPending++;
-    });
-    (pubRes.data || []).forEach(x => {
-      if (x.gemini_ent_status === 'active' || x.gemini_ent_status === 'pending_activation') gemActive++;
-      else if (x.gemini_ent_status === 'collecting_points' || x.gemini_ent_status === 'not_registered') gemPending++;
-    });
-
-    document.getElementById('kpi-gemini-active').textContent = gemActive.toLocaleString();
-    document.getElementById('stat-dole-prev').textContent = `${dolePrev.toLocaleString()} คน`;
-    document.getElementById('stat-dole-ld').textContent = `${doleConsented.toLocaleString()} คน`;
-    document.getElementById('stat-gemini-yes').textContent = `${gemActive.toLocaleString()} คน`;
-    document.getElementById('stat-gemini-pending').textContent = `${gemPending.toLocaleString()} คน`;
+    // 5. การ์ด 4 ใบสรุป DOLE LD & Gemini Enterprise
+    document.getElementById('kpi-gemini-active').textContent = dgAll.gemYes.toLocaleString();
+    document.getElementById('stat-dole-prev').textContent = `${dgAll.dolePrev.toLocaleString()} คน`;
+    document.getElementById('stat-dole-ld').textContent = `${dgAll.doleConsented.toLocaleString()} คน`;
+    document.getElementById('stat-gemini-yes').textContent = `${dgAll.gemYes.toLocaleString()} คน`;
+    document.getElementById('stat-gemini-pending').textContent = `${dgAll.gemPending.toLocaleString()} คน`;
   } catch (err) {
     console.error('Dashboard load error:', err);
   }
+}
+
+// ======================== LIVE GROUP REPORTS (STAFF / STUDENT / PUBLIC) ========================
+function getDoleBadgeHtml(st) {
+  const map = {
+    registered_previously: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#F0F7FF] text-[#3568A3] border border-[#D4E6FF]">สมัครเดิมแล้ว</span>',
+    registered_consented: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC] font-medium">ThaID ครบ 4 ข้อ</span>',
+    registered_skipped: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF9EB] text-[#A87010] border border-[#FAE5B4]">กดข้ามขั้นตอน</span>',
+    under_15: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-500">อายุ < 15 ปี</span>',
+    not_registered: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ยังไม่สมัคร</span>'
+  };
+  return map[st] || map.not_registered;
+}
+
+function getAipassBadgeHtml(row) {
+  const st = getEffectiveAipassStatus(row);
+  const map = {
+    registered: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC] font-medium">สมัครแล้ว</span>',
+    via_dole_ld: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#F0F7FF] text-[#3568A3] border border-[#D4E6FF]">รอเปิดผ่าน DOLE LD</span>',
+    under_15: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-500">อายุ < 15 ปี</span>',
+    not_registered: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ยังไม่สมัคร</span>'
+  };
+  return map[st] || map.not_registered;
+}
+
+function getGeminiBadgeHtml(st) {
+  const map = {
+    active: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC] font-semibold">ใช้งานแล้ว</span>',
+    pending_activation: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF9EB] text-[#A87010] border border-[#FAE5B4] font-medium">ยืนยันแล้ว รอเปิด</span>',
+    collecting_points: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#F5F1FF] text-[#6649AD] border border-[#DFD4FC]">กำลังเก็บ 1,000 คะแนน</span>',
+    under_15_ineligible: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-500">อายุ < 15 ปี</span>',
+    not_registered: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ยังไม่ได้รับสิทธิ์</span>'
+  };
+  return map[st] || map.not_registered;
+}
+
+function getStatusTextThai(kind, val) {
+  const dict = {
+    dole: {
+      registered_previously: 'สมัคร DOLE LD ไปก่อนหน้านี้เรียบร้อยแล้ว',
+      registered_consented: 'สมัครผ่าน ThaID และกดยินยอมครบ 4 ข้อแล้ว',
+      registered_skipped: 'สมัครแล้ว แต่เผลอกดข้ามขั้นตอนนี้',
+      under_15: 'อายุต่ำกว่า 15 ปี',
+      not_registered: 'ยังไม่ได้สมัคร DOLE LD'
+    },
+    aipass: {
+      registered: 'สมัครและยืนยันตัวตน TH Ai Passport แล้ว',
+      via_dole_ld: 'ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)',
+      under_15: 'อายุต่ำกว่า 15 ปี',
+      not_registered: 'ยังไม่ได้สมัคร TH Ai Passport'
+    },
+    gemini: {
+      active: 'ได้รับสิทธิ์และเข้าใช้งานแล้ว',
+      pending_activation: 'กดยืนยันรับสิทธิ์แล้ว (รอเปิดใช้งาน)',
+      collecting_points: 'สมัคร AiPASS แล้ว กำลังเก็บคะแนนครบ 1,000',
+      under_15_ineligible: 'อายุต่ำกว่า 15 ปี',
+      not_registered: 'ยังไม่ได้รับสิทธิ์'
+    }
+  };
+  return (dict[kind] && dict[kind][val]) || '-';
+}
+
+async function loadGroupReportList(groupType) {
+  try {
+    let data = [];
+    if (groupType === 'staff') {
+      const res = await db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true).order('staff_id', { ascending: false });
+      data = res.data || [];
+    } else if (groupType === 'student') {
+      const res = await db.from('learners_students').select('*').eq('academic_term', activeTermCode).order('student_id', { ascending: false });
+      data = res.data || [];
+    } else if (groupType === 'public') {
+      const res = await db.from('learners_public').select('*').order('public_id', { ascending: false });
+      data = res.data || [];
+    }
+    groupReportCache[groupType] = data;
+
+    // อัปเดต 4 การ์ด KPI ประจำกลุ่ม
+    const st = calcDoleGeminiStats(data);
+    document.getElementById(`rep-${groupType}-total`).textContent = `${st.total.toLocaleString()} คน`;
+    document.getElementById(`rep-${groupType}-dole`).textContent = `${st.doleTotal.toLocaleString()} คน`;
+    document.getElementById(`rep-${groupType}-aipass`).textContent = `${st.aipassReg.toLocaleString()} คน`;
+    document.getElementById(`rep-${groupType}-gemini`).textContent = `${st.gemYes.toLocaleString()} คน`;
+
+    renderGroupReportTable(groupType);
+  } catch (err) {
+    console.error(`Load report list (${groupType}) error:`, err);
+  }
+}
+
+function getFilteredGroupRows(groupType) {
+  const rows = groupReportCache[groupType] || [];
+  const kw = (document.getElementById(`rep-${groupType}-search`)?.value || '').toLowerCase().trim();
+  const unitVal = document.getElementById(`rep-${groupType}-unit`)?.value || '';
+  const gemVal = document.getElementById(`rep-${groupType}-gem`)?.value || '';
+  const levelVal = groupType === 'student' ? (document.getElementById('rep-student-level')?.value || '') : '';
+
+  return rows.filter(r => {
+    if (unitVal && String(r.unit_id) !== String(unitVal)) return false;
+    if (gemVal && (r.gemini_ent_status || 'not_registered') !== gemVal) return false;
+    if (levelVal && r.education_level !== levelVal) return false;
+    if (kw) {
+      const hay = `${r.full_name || ''} ${r.position || ''} ${r.staff_category || ''} ${r.occupation_type || ''} ${r.occupation_other || ''}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+}
+
+function renderGroupReportTable(groupType) {
+  const tbody = document.getElementById(`rep-${groupType}-tbody`);
+  if (!tbody) return;
+  const filtered = getFilteredGroupRows(groupType);
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-[#6E7B75]">ยังไม่มีข้อมูลที่ตรงกับเงื่อนไขการค้นหา</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.slice(0, 150).map((r, i) => {
+    const unit = allUnits.find(u => u.unit_id === r.unit_id);
+    const sub = allSubdistricts.find(s => s.subdistrict_id === r.subdistrict_id);
+    const unitLabel = (unit ? unit.unit_name : '-') + (sub ? `<br><span class="text-[10px] text-[#6E7B75]">${sub.subdistrict_name}</span>` : '');
+
+    let primaryCol = '';
+    if (groupType === 'staff') {
+      primaryCol = `<p class="font-medium text-[#2F3633]">${r.full_name || '-'}</p><p class="text-[10px] text-[#6E7B75]">${r.position || '-'} · ${r.staff_category || '-'}</p>`;
+    } else if (groupType === 'student') {
+      primaryCol = `<p class="font-medium text-[#2F3633]">${r.full_name || '-'}</p><span class="inline-block mt-0.5 px-2 py-0.5 rounded-md bg-[#FAF8F5] border border-[#EAE4DC] text-[10px] text-[#4A5550]">${r.education_level || '-'}</span>`;
+    } else {
+      const occ = r.occupation_other || r.occupation_type || '-';
+      primaryCol = `<p class="font-medium text-[#2F3633]">${r.full_name || 'ผู้ไม่ประสงค์ออกนาม'}</p><p class="text-[10px] text-[#6E7B75]">${r.gender || '-'} · ${r.age || '-'} ปี · ${occ}</p>`;
+    }
+
+    return `
+      <tr class="hover:bg-[#FAF8F5]">
+        <td class="px-3 py-2.5 text-center text-[#6E7B75]">${i + 1}</td>
+        <td class="px-3 py-2.5">${primaryCol}</td>
+        <td class="px-3 py-2.5 text-[#4A5550]">${unitLabel}</td>
+        <td class="px-3 py-2.5 text-center">${getDoleBadgeHtml(r.dole_ld_status)}</td>
+        <td class="px-3 py-2.5 text-center">${getAipassBadgeHtml(r)}</td>
+        <td class="px-3 py-2.5 text-center">${getGeminiBadgeHtml(r.gemini_ent_status)}</td>
+        <td class="px-3 py-2.5 text-right text-[#4A5550]">
+          <span class="font-semibold">${Number(r.aipass_score || 0).toLocaleString()}</span> คะแนน
+          <br><span class="text-[10px] text-[#6E7B75]">${Number(r.aipass_lessons || 0).toLocaleString()} บทเรียน</span>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function exportGroupReportExcel(groupType) {
+  const filtered = getFilteredGroupRows(groupType);
+  if (!filtered.length) {
+    Swal.fire('ไม่พบข้อมูล', 'ยังไม่มีข้อมูลสำหรับส่งออกในกลุ่มนี้', 'info');
+    return;
+  }
+  const labelMap = { staff: 'บุคลากร', student: 'นักศึกษา', public: 'ประชาชนทั่วไป' };
+  const rows = filtered.map((r, i) => {
+    const unit = allUnits.find(u => u.unit_id === r.unit_id);
+    const sub = allSubdistricts.find(s => s.subdistrict_id === r.subdistrict_id);
+    const base = { 'ลำดับ': i + 1, 'ชื่อ-สกุล / ชื่ออ้างอิง': r.full_name || '-' };
+    if (groupType === 'staff') {
+      base['ตำแหน่ง'] = r.position || '-';
+      base['ประเภทบุคลากร'] = r.staff_category || '-';
+    } else if (groupType === 'student') {
+      base['ระดับชั้น'] = r.education_level || '-';
+      base['ภาคเรียน'] = r.academic_term || activeTermCode;
+    } else {
+      base['เพศ'] = r.gender || '-';
+      base['อายุ'] = r.age || '-';
+      base['อาชีพ'] = r.occupation_other || r.occupation_type || '-';
+    }
+    base['หน่วยงาน/อำเภอ'] = unit ? unit.unit_name : '-';
+    base['ตำบล/หน่วยย่อย'] = sub ? sub.subdistrict_name : '-';
+    base['สถานะ DOLE LD (ThaID)'] = getStatusTextThai('dole', r.dole_ld_status || 'not_registered');
+    base['สถานะ TH Ai Passport'] = getStatusTextThai('aipass', getEffectiveAipassStatus(r));
+    base['สถานะ Google Gemini Enterprise Education'] = getStatusTextThai('gemini', r.gemini_ent_status || 'not_registered');
+    base['คะแนนสะสม AiPass'] = Number(r.aipass_score || 0);
+    base['จำนวนบทเรียน'] = Number(r.aipass_lessons || 0);
+    return base;
+  });
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, `รายงาน_${labelMap[groupType]}`);
+  XLSX.writeFile(wb, `รายงานสถานะ_DOLE_LD_Gemini_${labelMap[groupType]}_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
 }
 
 // ======================== PAGE 2: EXECUTIVE DIRECTIVE & TOP 10 ========================
@@ -1988,12 +2322,15 @@ function handleDoleSelectChange(val, guideId, prevTipId) {
 
 function openDoleConsentInfoModal() {
   Swal.fire({
-    title: 'รายละเอียดการยินยอมครบ 4 ข้อบน DOLE LD',
-    width: 620,
+    title: 'รายละเอียดการยินยอม 4 ข้อบน DOLE LD',
+    width: 640,
+    customClass: {
+      title: 'text-xl sm:text-2xl font-bold text-[#2C5C4E]'
+    },
     html: `
       <div class="text-left text-xs space-y-3 leading-relaxed text-[#2F3633]">
         <p class="p-3 rounded-xl bg-[#EBF4F0] text-[#2C5C4E] font-medium">
-          เมื่อเข้าสู่ระบบ <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-bold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> และกรอกอีเมล/สังกัดเรียบร้อยแล้ว ระบบจะมีช่องให้ติ๊กยินยอม <strong>4 ข้อ</strong> ก่อนกดปุ่ม <strong>"บันทึกและดำเนินการต่อ"</strong> ดังนี้:
+          เมื่อผู้ใช้งาน (ใหม่) สมัครเข้าใช้งานระบบ <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-bold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> และบันทึกข้อมูลเรียบร้อยแล้ว
         </p>
         <ol class="space-y-2 list-none pl-0">
           <li class="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
@@ -2010,7 +2347,7 @@ function openDoleConsentInfoModal() {
           </li>
         </ol>
         <p class="text-[11px] text-[#B55941] bg-[#FDF0EC] p-2.5 rounded-xl border border-[#F5DCD3]">
-          <strong>หมายเหตุสำคัญ:</strong> ห้ามกดปุ่ม "ข้ามขั้นตอนนี้" เพราะจะทำให้ระบบไม่ส่งรายชื่อไปจัดสรรสิทธิ์ AiPASS และ Google Gemini Enterprise Education หากท่านสมัคร DOLE LD ไปก่อนหน้านี้แล้ว สามารถล็อกอินด้วย ThaID เพื่อตรวจสอบอีกครั้งได้ครับ
+          <strong>หมายเหตุสำคัญ:</strong> ห้ามกดปุ่ม "ข้ามขั้นตอนนี้" เพราะจะทำให้ระบบไม่ส่งรายชื่อไปจัดสรรสิทธิ์ AiPASS และ Google Gemini Enterprise Education หากท่านสมัคร DOLE LD ไปก่อนหน้านี้แล้ว สามารถล็อกอินด้วย ThaID เพื่อยืนยันรับสิทธิ์การใช้งาน Google Gemini Enterprise Education
         </p>
       </div>
     `,
@@ -2129,14 +2466,17 @@ async function submitMultiReport(event, groupType) {
     if (groupType === 'staff') {
       learnerTypeEnum = 'staff';
       const doleStatus = fd.get('dole_ld_status');
+      const aipassStatus = fd.get('aipass_status') || 'registered';
       const gemStatus = fd.get('gemini_ent_status');
+      const isAipassReg = ['registered', 'via_dole_ld'].includes(aipassStatus);
       const staffPayload = {
         full_name: fullName,
         position: fd.get('position'),
         staff_category: fd.get('staff_category'),
         unit_id: unitId,
         subdistrict_id: subdistrictId,
-        aipass_registered: true,
+        aipass_registered: isAipassReg,
+        aipass_status: aipassStatus,
         aipass_score: parseInt(fd.get('aipass_score')) || 0,
         aipass_lessons: parseInt(fd.get('aipass_lessons')) || 0,
         dole_ld_status: doleStatus,
@@ -2145,18 +2485,21 @@ async function submitMultiReport(event, groupType) {
         gemini_ent_updated_at: new Date().toISOString()
       };
 
-      // หากบุคลากรล็อกอินอยู่ ให้อัปเดตบัญชีตัวเองไม่สร้างซ้ำ
       if (currentUser && currentUser.role === 'staff') {
-        const { error: updErr } = await db.from('users_staff').update(staffPayload).eq('staff_id', currentUser.staff_id);
+        let { error: updErr } = await db.from('users_staff').update(staffPayload).eq('staff_id', currentUser.staff_id);
+        if (updErr && /aipass_status/i.test(updErr.message)) {
+          delete staffPayload.aipass_status;
+          ({ error: updErr } = await db.from('users_staff').update(staffPayload).eq('staff_id', currentUser.staff_id));
+        }
         if (updErr) throw updErr;
         learnerRefId = currentUser.staff_id;
       } else {
-        const { data: staffData, error: staffErr } = await db.from('users_staff').insert([{
-          username: 'staff_' + Date.now(),
-          password_hash: 'lpn2569',
-          role: 'staff',
-          ...staffPayload
-        }]).select('staff_id').single();
+        const insertObj = { username: 'staff_' + Date.now(), password_hash: 'lpn2569', role: 'staff', ...staffPayload };
+        let { data: staffData, error: staffErr } = await db.from('users_staff').insert([insertObj]).select('staff_id').single();
+        if (staffErr && /aipass_status/i.test(staffErr.message)) {
+          delete insertObj.aipass_status;
+          ({ data: staffData, error: staffErr } = await db.from('users_staff').insert([insertObj]).select('staff_id').single());
+        }
         if (staffErr) throw staffErr;
         learnerRefId = staffData.staff_id;
       }
@@ -2166,25 +2509,36 @@ async function submitMultiReport(event, groupType) {
       const enumMap = { 'ประถม': 'student_primary', 'ม.ต้น': 'student_junior', 'ม.ปลาย': 'student_senior', 'ปวช.': 'student_vocational' };
       learnerTypeEnum = enumMap[eduLevel] || 'student_primary';
       const doleStatus = fd.get('dole_ld_status');
-      const { data: stuData, error: stuErr } = await db.from('learners_students').insert([{
+      const aipassStatus = fd.get('aipass_status') || 'registered';
+      const isAipassReg = ['registered', 'via_dole_ld'].includes(aipassStatus);
+      const stuPayload = {
         full_name: fullName,
         education_level: eduLevel,
         academic_term: activeTermCode,
         unit_id: unitId,
         subdistrict_id: subdistrictId,
-        aipass_registered: true,
+        aipass_registered: isAipassReg,
+        aipass_status: aipassStatus,
         aipass_score: parseInt(fd.get('aipass_score')) || 0,
         aipass_lessons: parseInt(fd.get('aipass_lessons')) || 0,
         dole_ld_status: doleStatus,
         gemini_ent_status: fd.get('gemini_ent_status'),
         gemini_ent_source: ['registered_consented', 'registered_previously'].includes(doleStatus) ? 'dole_ld' : 'aipass_1000'
-      }]).select('student_id').single();
+      };
+      let { data: stuData, error: stuErr } = await db.from('learners_students').insert([stuPayload]).select('student_id').single();
+      if (stuErr && /aipass_status/i.test(stuErr.message)) {
+        delete stuPayload.aipass_status;
+        ({ data: stuData, error: stuErr } = await db.from('learners_students').insert([stuPayload]).select('student_id').single());
+      }
       if (stuErr) throw stuErr;
       learnerRefId = stuData.student_id;
 
     } else if (groupType === 'public') {
       learnerTypeEnum = 'public';
-      const { data: pubData, error: pubErr } = await db.from('learners_public').insert([{
+      const doleStatus = fd.get('dole_ld_status') || 'not_registered';
+      const aipassStatus = fd.get('aipass_status') || 'registered';
+      const isAipassReg = ['registered', 'via_dole_ld'].includes(aipassStatus);
+      const pubPayload = {
         full_name: fullName,
         gender: fd.get('gender'),
         age: parseInt(fd.get('age')),
@@ -2192,12 +2546,20 @@ async function submitMultiReport(event, groupType) {
         occupation_other: fd.get('occupation_other') || null,
         unit_id: unitId,
         subdistrict_id: subdistrictId,
-        aipass_registered: true,
+        aipass_registered: isAipassReg,
+        aipass_status: aipassStatus,
+        dole_ld_status: doleStatus,
         aipass_score: parseInt(fd.get('aipass_score')) || 0,
         aipass_lessons: parseInt(fd.get('aipass_lessons')) || 0,
         gemini_ent_status: fd.get('gemini_ent_status'),
-        gemini_ent_source: 'aipass_1000'
-      }]).select('public_id').single();
+        gemini_ent_source: ['registered_consented', 'registered_previously'].includes(doleStatus) ? 'dole_ld' : 'aipass_1000'
+      };
+      let { data: pubData, error: pubErr } = await db.from('learners_public').insert([pubPayload]).select('public_id').single();
+      if (pubErr && /(aipass_status|dole_ld_status)/i.test(pubErr.message)) {
+        delete pubPayload.aipass_status;
+        delete pubPayload.dole_ld_status;
+        ({ data: pubData, error: pubErr } = await db.from('learners_public').insert([pubPayload]).select('public_id').single());
+      }
       if (pubErr) throw pubErr;
       learnerRefId = pubData.public_id;
     }
@@ -2251,6 +2613,7 @@ async function submitMultiReport(event, groupType) {
     document.getElementById(`${groupType}-cert-upload-box`).classList.add('hidden');
     renderMultiCourseList(groupType);
     loadDashboardData();
+    loadGroupReportList(groupType);
 
   } catch (err) {
     console.error('Submit error:', err);
