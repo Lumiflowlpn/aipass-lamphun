@@ -3926,6 +3926,7 @@ const selectedCoursesMap = { staff: new Set(), student: new Set(), public: new S
 function onStudentDoleChange() {
   const doleEl = document.getElementById('student_dole_ld_status');
   const aipassEl = document.getElementById('student_aipass_status');
+  if (doleEl) doleEl.dataset.autoSwitchedForeign = '';
   if (doleEl && aipassEl && doleEl.value === 'registered_gcode_foreign') {
     aipassEl.value = 'foreign_ineligible';
   }
@@ -3936,6 +3937,7 @@ function evaluateDualTrackForm(prefix) {
   const formEl = document.getElementById(`${prefix}ReportForm`);
   const doleEl = document.getElementById(`${prefix}_dole_ld_status`);
   const doleWrap = document.getElementById(`${prefix}-dole-wrap`);
+  const doleLockBadge = document.getElementById(`${prefix}-dole-lock-badge`);
   const consentWrap = document.getElementById(`${prefix}-consent-wrap`);
   const consentEl = document.getElementById(`${prefix}_dole_consent_status`);
   const missingBox = document.getElementById(`${prefix}-missing-consent-box`);
@@ -3972,18 +3974,41 @@ function evaluateDualTrackForm(prefix) {
     return { hasConflict: false, shouldBlockSubmit: false, score1000Alert: false, isWaitingAipass: false, isNotRegAipass: false, isNoAipassAccount: false };
   }
 
-  const dole = doleEl.value;
-  const hideConsent = ['not_registered', 'under_15', 'registered_previously', 'registered_gcode_foreign'].includes(dole);
-  if (consentWrap) consentWrap.classList.toggle('hidden', hideConsent);
-  if (doleWrap) doleWrap.classList.toggle('lg:col-span-2', hideConsent);
-
-  const consent = hideConsent ? 'NOT_APPLICABLE' : consentEl.value;
   const aipass = aipassEl.value;
   const isWaitingAipass = aipass === 'via_dole_ld';
   const isNotRegAipass = aipass === 'not_registered';
   const isUnder15Aipass = prefix === 'student' && aipass === 'under_15';
   const isForeignAipass = prefix === 'student' && aipass === 'foreign_ineligible';
   const isNoAipassAccount = isWaitingAipass || isNotRegAipass || isUnder15Aipass || isForeignAipass;
+
+  // เชื่อมโยง 2 ทิศทาง (เฉพาะนักศึกษา): หากข้อ 2 = คนต่างด้าว -> ล็อกตัวเลือก ThaID ในข้อ 1, สลับเป็น G-Code อัตโนมัติ และซ่อนข้อ 1.1
+  if (prefix === 'student') {
+    const thaidOpts = Array.from(doleEl.options).filter(o => ['registered_new', 'registered_previously'].includes(o.value));
+    if (isForeignAipass) {
+      if (['registered_new', 'registered_previously'].includes(doleEl.value)) {
+        doleEl.dataset.prevNonForeignVal = doleEl.value;
+        doleEl.dataset.autoSwitchedForeign = '1';
+        doleEl.value = 'registered_gcode_foreign';
+      }
+      thaidOpts.forEach(o => { o.disabled = true; });
+      if (doleLockBadge) doleLockBadge.classList.remove('hidden');
+    } else {
+      thaidOpts.forEach(o => { o.disabled = false; });
+      if (doleEl.dataset.autoSwitchedForeign === '1' && doleEl.value === 'registered_gcode_foreign') {
+        doleEl.value = doleEl.dataset.prevNonForeignVal || 'registered_new';
+        doleEl.dataset.autoSwitchedForeign = '';
+      }
+      if (doleLockBadge) doleLockBadge.classList.add('hidden');
+    }
+  }
+
+  const dole = doleEl.value;
+  const hideConsent = isForeignAipass || ['not_registered', 'under_15', 'registered_previously', 'registered_gcode_foreign'].includes(dole);
+  if (consentWrap) consentWrap.classList.toggle('hidden', hideConsent);
+  if (consentEl) consentEl.disabled = hideConsent;
+  if (doleWrap) doleWrap.classList.toggle('lg:col-span-2', hideConsent);
+
+  const consent = hideConsent ? 'NOT_APPLICABLE' : consentEl.value;
 
   // Logic 0 (LOCK Q3, SCORE, LESSONS, COURSES & USAGE WHEN Q2 = via_dole_ld OR not_registered OR student under_15 / foreign_ineligible)
   if (isNoAipassAccount) {
@@ -4086,11 +4111,14 @@ function evaluateDualTrackForm(prefix) {
   const skippedConflict = (!hideConsent && consent === 'skipped') && (aipass === 'via_dole_ld' || (!isNoAipassAccount && gem === 'pending_activation'));
   const notRegDoleConflict = (dole === 'not_registered' || dole === 'under_15') && aipass === 'via_dole_ld';
   const foreignDoleConflict = (dole === 'registered_gcode_foreign') && ['registered', 'via_dole_ld'].includes(aipass);
+  const foreignThaidConflict = isForeignAipass && ['registered_new', 'registered_previously'].includes(dole);
   const missingConsent2Conflict = isPartialConsent && checkedMissing.includes('2') && aipass === 'via_dole_ld';
-  const hasConflict = skippedConflict || notRegDoleConflict || foreignDoleConflict || missingConsent2Conflict;
+  const hasConflict = skippedConflict || notRegDoleConflict || foreignDoleConflict || foreignThaidConflict || missingConsent2Conflict;
 
   let conflictMsg = '';
-  if (foreignDoleConflict) {
+  if (foreignThaidConflict) {
+    conflictMsg = 'ข้อ 2 ระบุว่า <strong>เป็นคนต่างด้าว / ไม่มีสัญชาติไทย</strong> จึงไม่สามารถสมัคร DOLE LD ผ่านแอป <strong>ThaID</strong> และไม่สามารถเลือกข้อ 1.1 ได้ กรุณาเลือกข้อ 1 เป็น <strong>"มีชื่อในระบบ DOLE LD ผ่านสถานศึกษา / รหัส G-Code"</strong> หรือ <strong>"ยังไม่ได้สมัคร DOLE LD"</strong>';
+  } else if (foreignDoleConflict) {
     conflictMsg = 'ข้อ 1 ระบุว่า <strong>เป็นคนต่างด้าว / ไม่มีสัญชาติไทย (รหัส G-Code)</strong> ซึ่งโครงการ TH AI Passport จำกัดเฉพาะผู้มี<strong>สัญชาติไทยและอายุ 15 ปีขึ้นไป</strong>เท่านั้น กรุณาปรับข้อ 2 เป็น <strong>"คนต่างด้าว / ไม่มีสัญชาติไทย (ไม่เข้าเกณฑ์การสมัคร)"</strong>';
   } else if (notRegDoleConflict) {
     conflictMsg = 'ข้อ 1 ระบุว่า <strong>ยังไม่ได้สมัคร DOLE LD / ยังไม่เข้าเกณฑ์</strong> จึงไม่สามารถเลือกข้อ 2 เป็น <strong>"ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)"</strong> ได้ กรุณาปรับข้อ 1 หรือข้อ 2 ให้ตรงกับสถานะจริง';
@@ -4554,9 +4582,12 @@ async function submitMultiReport(event, groupType) {
       const eduLevel = fd.get('education_level');
       const enumMap = { 'ประถม': 'student_primary', 'ม.ต้น': 'student_junior', 'ม.ปลาย': 'student_senior', 'ปวช.': 'student_vocational' };
       learnerTypeEnum = enumMap[eduLevel] || 'student_primary';
-      const doleStatus = fd.get('dole_ld_status') || 'not_registered';
-      const consentStatus = ['not_registered', 'under_15', 'registered_previously', 'registered_gcode_foreign'].includes(doleStatus) ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
       const aipassStatus = fd.get('aipass_status') || 'registered';
+      let doleStatus = fd.get('dole_ld_status') || 'not_registered';
+      if (aipassStatus === 'foreign_ineligible' && ['registered_new', 'registered_previously'].includes(doleStatus)) {
+        doleStatus = 'registered_gcode_foreign';
+      }
+      const consentStatus = (aipassStatus === 'foreign_ineligible' || ['not_registered', 'under_15', 'registered_previously', 'registered_gcode_foreign'].includes(doleStatus)) ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
       const gemStatus = aipassStatus === 'via_dole_ld'
         ? 'waiting_aipass_account'
         : (aipassStatus === 'foreign_ineligible'
@@ -4677,6 +4708,10 @@ async function submitMultiReport(event, groupType) {
     });
 
     form.reset();
+    if (groupType === 'student') {
+      const sDole = document.getElementById('student_dole_ld_status');
+      if (sDole) { sDole.dataset.autoSwitchedForeign = ''; sDole.dataset.prevNonForeignVal = ''; }
+    }
     selectedCoursesMap[groupType].clear();
     document.getElementById(`${groupType}-selected-count`).textContent = '0';
     document.getElementById(`${groupType}-course-picker-wrap`).classList.remove('hidden');
