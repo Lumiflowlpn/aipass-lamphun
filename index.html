@@ -55,50 +55,50 @@
       <select id="globalTermSelect" onchange="onGlobalTermChange()" class="w-full px-3 py-1.5 rounded-xl border border-[#EAE4DC] bg-white text-xs font-medium text-[#2C5C4E] focus:outline-none focus:border-[#3D7A68]"></select>
     </div>
 
-    <nav class="flex-1 overflow-y-auto py-3 px-3 space-y-1 text-sm">
+    <nav class="flex-1 overflow-y-auto py-3 px-3 space-y-1 text-[13px]">
       <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mb-1.5">ภาพรวมและรายงานสรุป</p>
-      <button onclick="switchPage('dashboard')" id="nav-dashboard" class="nav-item active w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> แดชบอร์ดเรียลไทม์
+      <button onclick="switchPage('dashboard')" id="nav-dashboard" class="nav-item active w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i> <span class="truncate">แดชบอร์ดเรียลไทม์</span>
       </button>
-      <button onclick="switchPage('infographic')" id="nav-infographic" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="presentation" class="w-4 h-4"></i> อินโฟกราฟิก 1 หน้า (Dual-Track)
+      <button onclick="switchPage('infographic')" id="nav-infographic" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="presentation" class="w-4 h-4 shrink-0"></i> <span class="truncate">อินโฟกราฟิก 1 หน้า</span>
       </button>
-      <button onclick="switchPage('directive')" id="nav-directive" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="trophy" class="w-4 h-4"></i> รายงานสรุป 9 หน่วยงาน & Top 10
+      <button onclick="switchPage('directive')" id="nav-directive" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="trophy" class="w-4 h-4 shrink-0"></i> <span class="truncate">สรุปผลและอันดับ Top 10</span>
       </button>
-      <button onclick="switchPage('graduates')" id="nav-graduates" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> จำนวนผู้จบหลักสูตร / Export
+      <button onclick="switchPage('graduates')" id="nav-graduates" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="file-spreadsheet" class="w-4 h-4 shrink-0"></i> <span class="truncate">จำนวนผู้จบหลักสูตร / Export</span>
       </button>
 
       <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mt-4 mb-1.5">ช่องทางส่งรายงาน</p>
-      <button onclick="switchPage('form-staff')" id="nav-form-staff" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="user-check" class="w-4 h-4"></i> รายงานสำหรับบุคลากร
+      <button onclick="switchPage('form-staff')" id="nav-form-staff" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="user-check" class="w-4 h-4 shrink-0"></i> <span class="truncate">รายงานสำหรับบุคลากร</span>
       </button>
-      <button onclick="switchPage('form-student')" id="nav-form-student" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="graduation-cap" class="w-4 h-4"></i> รายงานสำหรับนักศึกษา
+      <button onclick="switchPage('form-student')" id="nav-form-student" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i> <span class="truncate">รายงานสำหรับนักศึกษา</span>
       </button>
-      <button onclick="switchPage('form-public')" id="nav-form-public" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="users" class="w-4 h-4"></i> รายงานสำหรับประชาชน
+      <button onclick="switchPage('form-public')" id="nav-form-public" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="users" class="w-4 h-4 shrink-0"></i> <span class="truncate">รายงานสำหรับประชาชน</span>
       </button>
-      <button onclick="switchPage('portfolio')" id="nav-portfolio" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="file-badge" class="w-4 h-4"></i> แฟ้มผลงานรายบุคคล (A4)
+      <button onclick="switchPage('portfolio')" id="nav-portfolio" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="file-badge" class="w-4 h-4 shrink-0"></i> <span class="truncate">แฟ้มผลงานรายบุคคล (A4)</span>
       </button>
 
       <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mt-4 mb-1.5">ตรวจรับรอง & บริหารจัดการ</p>
-      <button onclick="switchPage('verification')" id="nav-verification" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="clipboard-check" class="w-4 h-4"></i> ตรวจรับรองรายงาน 2 ชั้น
+      <button onclick="switchPage('verification')" id="nav-verification" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0"></i> <span class="truncate">ตรวจรับรองรายงาน 2 ชั้น</span>
       </button>
-      <button onclick="switchPage('quotas')" id="nav-quotas" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="sliders" class="w-4 h-4"></i> จัดสรรยอดนักศึกษา / ภาคเรียน
+      <button onclick="switchPage('quotas')" id="nav-quotas" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="sliders" class="w-4 h-4 shrink-0"></i> <span class="truncate">จัดสรรยอดนักศึกษา / ภาคเรียน</span>
       </button>
-      <button onclick="switchPage('courses')" id="nav-courses" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="book-marked" class="w-4 h-4"></i> จัดการรายชื่อหลักสูตร
+      <button onclick="switchPage('courses')" id="nav-courses" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="book-marked" class="w-4 h-4 shrink-0"></i> <span class="truncate">จัดการรายชื่อหลักสูตร</span>
       </button>
-      <button onclick="switchPage('users')" id="nav-users" class="nav-item hidden w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="user-cog" class="w-4 h-4"></i> จัดการบัญชีผู้ใช้ & รหัสผ่าน
+      <button onclick="switchPage('users')" id="nav-users" class="nav-item hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="user-cog" class="w-4 h-4 shrink-0"></i> <span class="truncate">จัดการบัญชีผู้ใช้ & รหัสผ่าน</span>
       </button>
-      <button onclick="switchPage('guide')" id="nav-guide" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="help-circle" class="w-4 h-4"></i> คู่มือรับสิทธิ์ DOLE LD / AI
+      <button onclick="switchPage('guide')" id="nav-guide" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="help-circle" class="w-4 h-4 shrink-0"></i> <span class="truncate">คู่มือรับสิทธิ์ DOLE LD / AI</span>
       </button>
     </nav>
 
@@ -144,7 +144,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <button onclick="switchPage('directive')" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#EBF4F0] border border-[#C6DFD5] text-xs font-medium text-[#2C5C4E] hover:bg-[#D4E6DF] transition">
-            <i data-lucide="trophy" class="w-4 h-4"></i> รายงานสรุป 9 หน่วยงาน & Top 10
+            <i data-lucide="trophy" class="w-4 h-4"></i> สรุปผลและอันดับ Top 10
           </button>
           <button onclick="loadDashboardData()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
             <i data-lucide="refresh-cw" class="w-4 h-4"></i> อัปเดตข้อมูล
@@ -838,7 +838,7 @@
     <section id="page-directive" class="page-section hidden space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="text-2xl font-bold text-[#2C5C4E]">รายงานสรุปผล 9 หน่วยงาน (รวมจังหวัด) & Top 10 จังหวัดลำพูน</h2>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">สรุปผลการดำเนินงานและอันดับ Top 10 จังหวัดลำพูน</h2>
           <p class="text-sm text-[#6E7B75]">ภาพรวม 9 หน่วยงาน (สำนักงาน สกร.จังหวัด และ 8 อำเภอ), ตารางสรุป Ai Pass บุคลากร, สถิติบุคลากรแยกตามประเภท และ Top 10 ยอดนิยม</p>
         </div>
         <button onclick="exportDirectiveExcel()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
