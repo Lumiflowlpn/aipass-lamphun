@@ -127,7 +127,7 @@ function applyRoleUI() {
     const roleLabelMap = {
       super_admin: 'แอดมินจังหวัดลำพูน',
       district_admin: 'แอดมินระดับอำเภอ',
-      subdistrict_admin: 'ผู้ดูแล ศกร.ตำบล',
+      subdistrict_admin: 'ผู้ดูแล ศกร.ระดับตำบล',
       staff: 'บุคลากร'
     };
     document.getElementById('authRoleBadge').textContent = roleLabelMap[currentUser.role] || currentUser.role;
@@ -453,7 +453,7 @@ const ISSUE_FLAG_LABELS = {
 };
 
 const CITIZEN_CHANNEL_LABELS = {
-  teacher_support: 'ครู สกร.ตำบล / อำเภอแนะนำ',
+  teacher_support: 'ครู ศกร.ระดับตำบล / สกร.ระดับอำเภอแนะนำ',
   library_center: 'ห้องสมุดประชาชน / ศูนย์การเรียนรู้',
   self_media: 'สมัครและเรียนรู้ด้วยตนเองผ่านสื่อ'
 };
@@ -590,6 +590,7 @@ function calcGroupUnifiedStats(rows, groupType) {
     gemNotReg: 0,
     gemYes: 0,
     score1000Plus: 0,
+    readyToClaim1000: 0,
     tierGreen: 0,
     tierBlue: 0,
     tierYellow: 0,
@@ -625,6 +626,7 @@ function calcGroupUnifiedStats(rows, groupType) {
     else stats.gemNotReg++;
 
     if (score >= 1000 || gem === 'pending_activation' || gem === 'active') stats.score1000Plus++;
+    if (score >= 1000 && (gem === 'collecting_points' || gem === 'not_registered')) stats.readyToClaim1000++;
 
     if (tier === 'green_active') stats.tierGreen++;
     else if (tier === 'blue_pipeline') stats.tierBlue++;
@@ -857,6 +859,7 @@ async function loadDashboardData() {
     document.getElementById('card-stf-avgcourse').textContent = (stfPeople > 0 ? sumStaff / stfPeople : 0).toFixed(2);
     document.getElementById('card-stf-avglesson').textContent = (stfPeople > 0 ? stfLessons / stfPeople : 0).toFixed(1);
     document.getElementById('card-stf-dole').textContent = dgStf.doleConsented4.toLocaleString();
+    document.getElementById('card-stf-1000').textContent = dgStf.score1000Plus.toLocaleString();
     document.getElementById('card-stf-gemini').textContent = dgStf.gemYes.toLocaleString();
 
     // การ์ด 2: นักศึกษา
@@ -878,6 +881,7 @@ async function loadDashboardData() {
     document.getElementById('card-stu-avgcourse').textContent = (stuPeople > 0 ? stuCourses / stuPeople : 0).toFixed(2);
     document.getElementById('card-stu-avglesson').textContent = (stuPeople > 0 ? stuLessons / stuPeople : 0).toFixed(1);
     document.getElementById('card-stu-dole').textContent = dgStu.doleConsented4.toLocaleString();
+    document.getElementById('card-stu-1000').textContent = dgStu.score1000Plus.toLocaleString();
     document.getElementById('card-stu-gemini').textContent = dgStu.gemYes.toLocaleString();
 
     if (stuPeople > 0) {
@@ -936,6 +940,7 @@ async function loadDashboardData() {
     const sumTierB = dgStf.tierBlue + dgStu.tierBlue + dgPub.tierBlue;
     const sumTierY = dgStf.tierYellow + dgStu.tierYellow + dgPub.tierYellow;
     const sumTierR = dgStf.tierRed + dgStu.tierRed + dgPub.tierRed;
+    const sumScore1000 = dgStf.score1000Plus + dgStu.score1000Plus + dgPub.score1000Plus;
 
     document.getElementById('dashDoleGeminiGroupBody').innerHTML = dgRowsMeta.map(m => `
       <tr class="hover:bg-[#FAF8F5]">
@@ -943,6 +948,7 @@ async function loadDashboardData() {
         <td class="px-3.5 py-2.5 text-center font-semibold text-[#2F3633]">${m.stats.total.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center">${m.isPublic ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">ไม่เข้าข่าย (AiPASS ตรง)</span>' : `<span class="text-[#277358] font-semibold">${m.stats.doleConsented4.toLocaleString()}</span> <span class="text-[10px] text-[#6E7B75]">(${m.stats.total > 0 ? ((m.stats.doleConsented4 / m.stats.total) * 100).toFixed(0) : 0}%)</span>`}</td>
         <td class="px-3.5 py-2.5 text-center text-[#6649AD] font-medium">${m.stats.aipassAnyReg.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#A87010] font-semibold">${m.stats.score1000Plus.toLocaleString()} <span class="text-[10px] font-normal text-[#6E7B75]">(${m.stats.total > 0 ? ((m.stats.score1000Plus / m.stats.total) * 100).toFixed(0) : 0}%)</span></td>
         <td class="px-3.5 py-2.5 text-center font-bold text-[#1B4E3C]">${m.stats.tierGreen.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center font-semibold text-[#3568A3]">${m.stats.tierBlue.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center font-semibold text-[#A87010]">${m.stats.tierYellow.toLocaleString()}</td>
@@ -957,6 +963,7 @@ async function loadDashboardData() {
         <td class="px-3.5 py-2.5 text-center">${(dgStf.total + dgStu.total + dgPub.total).toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#277358]">${doleConsented4Total.toLocaleString()} <span class="text-[10px] font-normal">(${doleC4Pct}% ของ ${doleDenom})</span></td>
         <td class="px-3.5 py-2.5 text-center text-[#6649AD]">${aipassAll.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#A87010]">${sumScore1000.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#1B4E3C]">${sumTierG.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#3568A3]">${sumTierB.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#A87010]">${sumTierY.toLocaleString()}</td>
@@ -979,11 +986,13 @@ async function loadDashboardData() {
       const uBlue = uStf.tierBlue + uStu.tierBlue + uPub.tierBlue;
       const uYellow = uStf.tierYellow + uStu.tierYellow + uPub.tierYellow;
       const uRed = uStf.tierRed + uStu.tierRed + uPub.tierRed;
-      const uCollectingDole = uStf.gemCollecting + uStu.gemCollecting;
+      const uReadyClaim = uStf.readyToClaim1000 + uStu.readyToClaim1000 + uPub.readyToClaim1000;
+      const uCollectingAll = uStf.gemCollecting + uStu.gemCollecting + uPub.gemCollecting;
 
       const hints = [];
-      if (uDoleSkipped > 0) hints.push(`กดข้าม ${uDoleSkipped} คน`);
-      if (uCollectingDole > 0) hints.push(`รอเก็บ 1,000 แทน DOLE LD ${uCollectingDole} คน`);
+      if (uDoleSkipped > 0) hints.push(`กดข้าม DOLE LD ${uDoleSkipped} คน`);
+      if (uReadyClaim > 0) hints.push(`ครบ 1,000 รอกดรับสิทธิ์ ${uReadyClaim} คน`);
+      if (uCollectingAll > 0) hints.push(`กำลังเก็บครบ 1,000 คะแนน (${uCollectingAll} คน)`);
       if ((uStf.dolePartial + uStu.dolePartial) > 0) hints.push(`ยินยอมไม่ครบ 4 ข้อ ${uStf.dolePartial + uStu.dolePartial} คน`);
       if (hints.length === 0) hints.push(uYellow + uRed === 0 ? '✓ สถานะปกติ' : 'ติดตามการยืนยันตัวตน/รับสิทธิ์');
 
@@ -1021,6 +1030,8 @@ async function loadDashboardData() {
       'DOLE LD ยินยอมครบ 4 ข้อ': m.isPublic ? 'NOT_APPLICABLE' : m.stats.doleConsented4,
       'DOLE LD กดข้ามขั้นตอนนี้': m.isPublic ? 'NOT_APPLICABLE' : m.stats.doleSkipped,
       'TH AI Passport (สมัครแล้ว/รอเปิด)': m.stats.aipassAnyReg,
+      'คะแนนถึง 1,000+ (พร้อมรับสิทธิ์)': m.stats.score1000Plus,
+      'ครบ 1,000 รอกดรับสิทธิ์': m.stats.readyToClaim1000,
       'สีเขียว (Active)': m.stats.tierGreen,
       'สีฟ้า (In Pipeline)': m.stats.tierBlue,
       'สีเหลือง (Quick Win)': m.stats.tierYellow,
@@ -1134,11 +1145,14 @@ async function loadInfographicPage() {
     const z2C4 = sStf.doleConsented4 + sStu.doleConsented4;
     const z2Skipped = sStf.doleSkipped + sStu.doleSkipped;
     const z2Partial = sStf.dolePartial + sStu.dolePartial;
+    const z2Score1000 = sStf.score1000Plus + sStu.score1000Plus;
 
     document.getElementById('info-z2-dole-pct').textContent = z2Denom > 0 ? `${((z2DoleReg / z2Denom) * 100).toFixed(1)}%` : '0%';
     document.getElementById('info-z2-dole-sub').textContent = `${z2DoleReg.toLocaleString()} / ${z2Denom.toLocaleString()} คน`;
     document.getElementById('info-z2-c4-pct').textContent = z2Denom > 0 ? `${((z2C4 / z2Denom) * 100).toFixed(1)}%` : '0%';
     document.getElementById('info-z2-c4-sub').textContent = `${z2C4.toLocaleString()} คน`;
+    document.getElementById('info-z2-1000-pct').textContent = z2Denom > 0 ? `${((z2Score1000 / z2Denom) * 100).toFixed(1)}%` : '0%';
+    document.getElementById('info-z2-1000-sub').textContent = `${z2Score1000.toLocaleString()} คน (พร้อมรับสิทธิ์)`;
     document.getElementById('info-z2-risk-cnt').textContent = (z2Skipped + z2Partial).toLocaleString();
     document.getElementById('info-z2-risk-sub').textContent = `กดข้าม ${z2Skipped} · ไม่ครบ ${z2Partial}`;
 
@@ -1161,7 +1175,7 @@ async function loadInfographicPage() {
     document.getElementById('info-z2-gemini-bars').innerHTML = [
       renderMiniBar('ได้รับสิทธิ์และเข้าใช้งานแล้ว', sStf.gemActive + sStu.gemActive, z2Denom, 'bg-[#34D399]'),
       renderMiniBar('กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)', sStf.gemPending + sStu.gemPending, z2Denom, 'bg-[#60A5FA]'),
-      renderMiniBar('กำลังเก็บคะแนนครบ 1,000 (เร่งรัดใช้ DOLE LD ได้ทันที)', sStf.gemCollecting + sStu.gemCollecting, z2Denom, 'bg-[#FBBF24]'),
+      renderMiniBar('สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์', sStf.gemCollecting + sStu.gemCollecting, z2Denom, 'bg-[#FBBF24]'),
       renderMiniBar('ยังไม่ได้รับสิทธิ์', sStf.gemNotReg + sStu.gemNotReg, z2Denom, 'bg-[#F87171]')
     ].join('');
 
@@ -1178,7 +1192,7 @@ async function loadInfographicPage() {
     document.getElementById('info-z3-teacher-sub').textContent = `${chTeacher.toLocaleString()} คน`;
 
     document.getElementById('info-z3-channel-bars').innerHTML = [
-      renderMiniBar('ครู สกร.ตำบล หรือ สกร.อำเภอ แนะนำ/อบรม', chTeacher, pubTotal, 'bg-[#8B5CF6]'),
+      renderMiniBar('ครู ศกร.ระดับตำบล หรือ สกร.ระดับอำเภอ แนะนำ/อบรม', chTeacher, pubTotal, 'bg-[#8B5CF6]'),
       renderMiniBar('ห้องสมุดประชาชน / ศูนย์การเรียนรู้', chLib, pubTotal, 'bg-[#60A5FA]'),
       renderMiniBar('สมัครและเรียนรู้ด้วยตนเองผ่านสื่อประชาสัมพันธ์', chSelf, pubTotal, 'bg-[#34D399]')
     ].join('');
@@ -1298,7 +1312,7 @@ function getGeminiBadgeHtml(st, groupType) {
   const map = {
     active: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC] font-semibold">เข้าใช้งานแล้ว</span>',
     pending_activation: `<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#F0F7FF] text-[#3568A3] border border-[#D4E6FF] font-medium">${pendingTxt}</span>`,
-    collecting_points: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF9EB] text-[#A87010] border border-[#FAE5B4]">กำลังเก็บ 1,000 คะแนน</span>',
+    collecting_points: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF9EB] text-[#A87010] border border-[#FAE5B4]">เก็บครบ 1,000 เพื่อกดรับสิทธิ์</span>',
     under_15_ineligible: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-500">อายุ < 15 ปี</span>',
     not_registered: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ยังไม่ได้รับสิทธิ์</span>'
   };
@@ -1330,7 +1344,7 @@ function getStatusTextThai(kind, val, groupType = 'staff') {
     gemini: {
       active: 'ได้รับสิทธิ์และเข้าใช้งานแล้ว',
       pending_activation: groupType === 'public' ? 'เก็บคะแนนครบ 1,000 คะแนนแล้ว (กดยืนยัน/รอเปิดสิทธิ์)' : 'กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)',
-      collecting_points: 'สมัคร AiPASS แล้ว กำลังเก็บคะแนนครบ 1,000',
+      collecting_points: 'สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์',
       not_registered: 'ยังไม่ได้รับสิทธิ์'
     }
   };
@@ -1426,6 +1440,7 @@ function renderGroupReportTable(groupType) {
         <td class="px-3 py-2.5 text-center">${getGeminiBadgeHtml(r.gemini_ent_status, groupType)}</td>
         <td class="px-3 py-2.5 text-right text-[#4A5550]">
           <span class="font-semibold">${Number(r.aipass_score || 0).toLocaleString()}</span> คะแนน
+          ${Number(r.aipass_score || 0) >= 1000 && (r.gemini_ent_status === 'collecting_points' || !r.gemini_ent_status || r.gemini_ent_status === 'not_registered') ? '<br><span class="inline-block px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#047857] text-[10px] font-semibold">ครบ 1,000 พร้อมกดรับสิทธิ์</span>' : ''}
           <br><span class="text-[10px] text-[#6E7B75]">${Number(r.aipass_lessons || 0).toLocaleString()} บทเรียน</span>
         </td>
       </tr>
@@ -1472,6 +1487,7 @@ function exportGroupReportExcel(groupType) {
     base['สถานะ Google Gemini Enterprise'] = getStatusTextThai('gemini', r.gemini_ent_status || 'not_registered', groupType);
     base['อุปสรรค/ข้อตรวจสอบ'] = flags.length ? flags.map(f => ISSUE_FLAG_LABELS[f] || f).join(' | ') : '-';
     base['คะแนนสะสม AiPass'] = Number(r.aipass_score || 0);
+    base['เกณฑ์ 1,000 คะแนน'] = (Number(r.aipass_score || 0) >= 1000 || ['active', 'pending_activation'].includes(r.gemini_ent_status)) ? 'ครบเกณฑ์ 1,000 คะแนนแล้ว' : 'ยังไม่ครบ 1,000 คะแนน';
     base['จำนวนบทเรียน'] = Number(r.aipass_lessons || 0);
     return base;
   });
@@ -2679,7 +2695,7 @@ async function submitSubdistrictReport(unitId, subId, subName, people, score, ce
     cancelButtonText: 'ยกเลิก',
     preConfirm: () => ({
       name: document.getElementById('sub-cert-name').value.trim() || 'ผู้รายงานตำบล',
-      pos: document.getElementById('sub-cert-pos').value.trim() || 'ครู ศกร.ตำบล'
+      pos: document.getElementById('sub-cert-pos').value.trim() || 'ครู ศกร.ระดับตำบล'
     })
   });
   if (!certifier) return;
@@ -2932,7 +2948,7 @@ async function renderStaffPortfolio() {
   const gemLabel = {
     active: 'ได้รับสิทธิ์และใช้งานแล้ว',
     pending_activation: 'ยืนยันรับสิทธิ์แล้ว (รอเปิดใช้งาน)',
-    collecting_points: 'กำลังสะสมคะแนนครบ 1,000',
+    collecting_points: 'สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์',
     not_registered: 'ยังไม่ได้รับสิทธิ์'
   };
 
@@ -2997,7 +3013,7 @@ async function loadUsersManagement() {
 function renderUsersTable() {
   const kw = (document.getElementById('userSearchInput').value || '').toLowerCase().trim();
   const rf = document.getElementById('userRoleFilter').value;
-  const roleLabel = { super_admin: 'แอดมินจังหวัด', district_admin: 'แอดมินอำเภอ', subdistrict_admin: 'ผู้ดูแล ศกร.ตำบล', staff: 'บุคลากร' };
+  const roleLabel = { super_admin: 'แอดมินจังหวัด', district_admin: 'แอดมินอำเภอ', subdistrict_admin: 'ผู้ดูแล ศกร.ระดับตำบล', staff: 'บุคลากร' };
 
   const filtered = manageUsersList.filter(u => {
     const mKw = (u.username || '').toLowerCase().includes(kw) || (u.full_name || '').toLowerCase().includes(kw);
@@ -3069,11 +3085,11 @@ async function openAddUserModal() {
         </div>
         <div><label class="block text-gray-600 mb-1">ชื่อ-สกุล *</label><input id="au-name" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น นายสมชาย ใจดี"></div>
         <div class="grid grid-cols-2 gap-2">
-          <div><label class="block text-gray-600 mb-1">ตำแหน่ง</label><input id="au-pos" class="w-full px-3 py-2 border rounded-xl" placeholder="ครู ศกร.ตำบล"></div>
+          <div><label class="block text-gray-600 mb-1">ตำแหน่ง</label><input id="au-pos" class="w-full px-3 py-2 border rounded-xl" placeholder="ครู ศกร.ระดับตำบล"></div>
           <div><label class="block text-gray-600 mb-1">บทบาท</label>
             <select id="au-role" class="w-full px-3 py-2 border rounded-xl">
               <option value="staff">บุคลากร</option>
-              <option value="subdistrict_admin">ผู้ดูแล ศกร.ตำบล</option>
+              <option value="subdistrict_admin">ผู้ดูแล ศกร.ระดับตำบล</option>
               ${currentUser.role === 'super_admin' ? '<option value="district_admin">แอดมินอำเภอ</option>' : ''}
             </select>
           </div>
@@ -3573,14 +3589,18 @@ function evaluateDualTrackForm(prefix) {
   const missingBox = document.getElementById(`${prefix}-missing-consent-box`);
   const aipassEl = document.getElementById(`${prefix}_aipass_status`);
   const gemEl = document.getElementById(`${prefix}_gemini_status`);
+  const scoreEl = document.getElementById(`${prefix}_aipass_score`);
   const alertConflict = document.getElementById(`${prefix}-alert-conflict`);
+  const alertAipassMismatch = document.getElementById(`${prefix}-alert-aipass-mismatch`);
   const alert1000 = document.getElementById(`${prefix}-alert-1000`);
+  const alertReady1000 = document.getElementById(`${prefix}-alert-ready1000`);
+  const remainingEl = document.getElementById(`${prefix}-score-remaining`);
   const prevTip = document.getElementById(`${prefix}-dole-prev-tip`);
   const guideBox = document.getElementById(`${prefix}-dole-guide`);
   const issuesBox = document.getElementById(`${prefix}-issues-box`);
   const submitBtn = document.getElementById(`${prefix}-submit-btn`);
 
-  if (!doleEl || !consentEl || !aipassEl || !gemEl) return { hasConflict: false };
+  if (!doleEl || !consentEl || !aipassEl || !gemEl) return { hasConflict: false, score1000Alert: false };
 
   const dole = doleEl.value;
   const hideConsent = dole === 'not_registered' || dole === 'under_15';
@@ -3589,6 +3609,7 @@ function evaluateDualTrackForm(prefix) {
   const consent = hideConsent ? 'NOT_APPLICABLE' : consentEl.value;
   const aipass = aipassEl.value;
   const gem = gemEl.value;
+  const score = parseInt(scoreEl?.value) || 0;
 
   // แสดง Checkbox ย่อยข้อ 1-4 เมื่อเลือกยินยอมไม่ครบทั้ง 4 ข้อ
   if (missingBox) missingBox.classList.toggle('hidden', hideConsent || consent !== 'consented_partial');
@@ -3598,9 +3619,25 @@ function evaluateDualTrackForm(prefix) {
   if (alertConflict) alertConflict.classList.toggle('hidden', !hasConflict);
   if (submitBtn) submitBtn.disabled = hasConflict;
 
-  // Logic 2 (YELLOW QUICK WIN): แท็บบุคลากร/นักศึกษา เลือก ข้อ 3 = กำลังเก็บคะแนนครบ 1,000
-  const show1000Alert = gem === 'collecting_points';
-  if (alert1000) alert1000.classList.toggle('hidden', !show1000Alert);
+  // Logic 1B (CONSISTENCY WARNING): ข้อ 2 = ยังไม่ได้สมัคร TH AI Passport แต่ข้อ 3 ระบุว่าสมัคร Ai Pass / กำลังเก็บคะแนน / รับสิทธิ์แล้ว
+  const hasAipassMismatch = aipass === 'not_registered' && ['collecting_points', 'pending_activation', 'active'].includes(gem);
+  if (alertAipassMismatch) alertAipassMismatch.classList.toggle('hidden', !hasAipassMismatch);
+
+  // Logic 2 (ACCURATE 1,000-POINT TRACKING สำหรับบุคลากรและนักศึกษา)
+  // บุคลากรและผู้เรียน สกร. จำเป็นต้องเก็บสะสมให้ครบ 1,000 คะแนนบน aipass.go.th เพื่อกดรับสิทธิ์ Gemini Enterprise Education
+  const score1000Alert = gem === 'collecting_points' && score >= 1000;
+  const showCollectingGuide = gem === 'collecting_points' && score < 1000;
+  if (alert1000) alert1000.classList.toggle('hidden', !showCollectingGuide);
+  if (alertReady1000) alertReady1000.classList.toggle('hidden', !score1000Alert);
+
+  if (remainingEl) {
+    if (showCollectingGuide && score > 0) {
+      remainingEl.textContent = `คะแนนปัจจุบัน ${score.toLocaleString()} คะแนน · ขาดอีก ${(1000 - score).toLocaleString()} คะแนน จะครบเกณฑ์ 1,000 คะแนนเพื่อกดรับสิทธิ์`;
+      remainingEl.classList.remove('hidden');
+    } else {
+      remainingEl.classList.add('hidden');
+    }
+  }
 
   // คำแนะนำสำหรับผู้สมัครเดิมก่อนหน้านี้
   if (prevTip) prevTip.classList.toggle('hidden', dole !== 'registered_previously');
@@ -3609,12 +3646,28 @@ function evaluateDualTrackForm(prefix) {
   const showGuide = dole === 'not_registered' || consent === 'skipped' || consent === 'consented_partial';
   if (guideBox) guideBox.classList.toggle('hidden', !showGuide);
 
-  // Logic 3 (SMART VISIBILITY ข้อ 4): ซ่อนข้อ 4 อัตโนมัติเมื่อ ข้อ 2 = registered และ ข้อ 3 = active และไม่ติดขัดข้อ 1.1
+  // Logic 3 (SMART VISIBILITY ข้อ 4): ซ่อนข้อ 4 อัตโนมัติเมื่อดำเนินการครบสมบูรณ์แล้ว
   const isAllComplete = (aipass === 'registered' && gem === 'active' && (hideConsent || consent === 'consented_all_4'));
   if (issuesBox) issuesBox.classList.toggle('hidden', isAllComplete);
 
   lucide.createIcons();
-  return { hasConflict };
+  return { hasConflict, score1000Alert, hasAipassMismatch };
+}
+
+function autoUpgradeGroupGeminiStatus(prefix) {
+  const gemEl = document.getElementById(`${prefix}_gemini_status`);
+  if (gemEl) {
+    gemEl.value = 'pending_activation';
+    evaluateDualTrackForm(prefix);
+  }
+}
+
+function autoFixAipassRegistered(prefix) {
+  const aipassEl = document.getElementById(`${prefix}_aipass_status`);
+  if (aipassEl) {
+    aipassEl.value = 'registered';
+    evaluateDualTrackForm(prefix);
+  }
 }
 
 function evaluatePublicTrackForm() {
@@ -3781,6 +3834,21 @@ async function submitMultiReport(event, groupType) {
         confirmButtonColor: '#E07A5F'
       });
       return;
+    }
+    if (check.score1000Alert) {
+      const confirmRes = await Swal.fire({
+        icon: 'warning',
+        title: 'คะแนนถึงเกณฑ์ 1,000 คะแนนแล้ว!',
+        text: 'คะแนนสะสมของคุณถึง 1,000 คะแนนแล้ว ต้องการปรับสถานะข้อ 3 เป็น "กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)" ก่อนบันทึกหรือไม่?',
+        showCancelButton: true,
+        confirmButtonText: 'ปรับเป็นกดยืนยันรับสิทธิ์แล้ว',
+        cancelButtonText: 'บันทึกตามที่เลือกไว้',
+        confirmButtonColor: '#3D7A68'
+      });
+      if (confirmRes.isConfirmed) {
+        autoUpgradeGroupGeminiStatus(groupType);
+        fd.set('gemini_ent_status', 'pending_activation');
+      }
     }
   } else if (groupType === 'public') {
     const checkPub = evaluatePublicTrackForm();

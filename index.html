@@ -276,6 +276,7 @@
               </div>
               <div class="flex flex-wrap gap-1.5 pt-1 border-t border-[#C7E9DA]/80">
                 <span class="px-2.5 py-0.5 rounded-full bg-[#D7F4E6] text-[#1A4738] font-medium">DOLE LD: <strong id="card-stf-dole">0</strong> คน</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#E6F4FF] text-[#1E436B] font-medium">ถึง 1,000 คะแนน: <strong id="card-stf-1000">0</strong> คน</span>
                 <span class="px-2.5 py-0.5 rounded-full bg-[#FFF7DF] text-[#855A18] font-medium">Gemini Ent.: <strong id="card-stf-gemini">0</strong> คน</span>
               </div>
             </div>
@@ -354,6 +355,7 @@
               </div>
               <div class="flex flex-wrap gap-1.5 pt-1 border-t border-[#F5CEC0]/80">
                 <span class="px-2.5 py-0.5 rounded-full bg-[#FCE0D6] text-[#6E3021] font-medium">DOLE LD: <strong id="card-stu-dole">0</strong> คน</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#E6F4FF] text-[#1E436B] font-medium">ถึง 1,000 คะแนน: <strong id="card-stu-1000">0</strong> คน</span>
                 <span class="px-2.5 py-0.5 rounded-full bg-[#FFF7DF] text-[#855A18] font-medium">Gemini Ent.: <strong id="card-stu-gemini">0</strong> คน</span>
               </div>
             </div>
@@ -551,7 +553,7 @@
               <span id="tier-yellow-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#A87010]">0%</span>
             </div>
             <p id="tier-yellow-cnt" class="text-2xl font-bold text-[#754D08] mt-1.5">0 คน</p>
-            <p class="text-[11px] text-[#AD853B] mt-0.5">Quick Win · ยินยอมไม่ครบ / รอเก็บ 1,000</p>
+            <p class="text-[11px] text-[#AD853B] mt-0.5">Quick Win · ยินยอมไม่ครบ / กำลังเก็บครบ 1,000 คะแนน</p>
           </div>
 
           <div class="p-4 rounded-2xl bg-[#FFF2EE] border border-[#F8C8BB]">
@@ -597,6 +599,7 @@
                 <th class="px-3.5 py-2.5 text-center">ผู้รายงาน</th>
                 <th class="px-3.5 py-2.5 text-center text-[#277358]">DOLE LD ครบ 4 ข้อ</th>
                 <th class="px-3.5 py-2.5 text-center text-[#6649AD]">TH AI Passport</th>
+                <th class="px-3.5 py-2.5 text-center text-[#A87010]">ถึง 1,000 คะแนน</th>
                 <th class="px-3.5 py-2.5 text-center text-[#1B4E3C]">🟢 Active</th>
                 <th class="px-3.5 py-2.5 text-center text-[#3568A3]">🔵 Pipeline</th>
                 <th class="px-3.5 py-2.5 text-center text-[#A87010]">🟡 Quick Win</th>
@@ -605,7 +608,7 @@
               </tr>
             </thead>
             <tbody id="dashDoleGeminiGroupBody" class="divide-y divide-[#F2EFE9] bg-white">
-              <tr><td colspan="9" class="text-center py-5 text-[#6E7B75]">กำลังประมวลผลข้อมูล...</td></tr>
+              <tr><td colspan="10" class="text-center py-5 text-[#6E7B75]">กำลังประมวลผลข้อมูล...</td></tr>
             </tbody>
           </table>
         </div>
@@ -742,21 +745,26 @@
               <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC]">ไม่รวมประชาชนในตัวหาร</span>
             </div>
 
-            <!-- DOLE LD Coverage & 4 Consent Breakdown -->
-            <div class="grid grid-cols-3 gap-2.5 text-center">
-              <div class="p-3 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC]">
+            <!-- DOLE LD Coverage, 4 Consent & 1,000-Point Readiness Breakdown -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div class="p-2.5 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC]">
                 <p class="text-[10px] text-[#277358]">สมัคร DOLE LD แล้ว</p>
-                <p id="info-z2-dole-pct" class="text-xl font-bold text-[#1B4E3C] mt-0.5">0%</p>
+                <p id="info-z2-dole-pct" class="text-lg font-bold text-[#1B4E3C] mt-0.5">0%</p>
                 <p class="text-[10px] text-[#558A76]" id="info-z2-dole-sub">0 / 0 คน</p>
               </div>
-              <div class="p-3 rounded-2xl bg-[#F0F7FF] border border-[#D4E6FF]">
+              <div class="p-2.5 rounded-2xl bg-[#F0F7FF] border border-[#D4E6FF]">
                 <p class="text-[10px] text-[#3568A3]">ยินยอมครบ 4 ข้อ</p>
-                <p id="info-z2-c4-pct" class="text-xl font-bold text-[#1E436B] mt-0.5">0%</p>
+                <p id="info-z2-c4-pct" class="text-lg font-bold text-[#1E436B] mt-0.5">0%</p>
                 <p class="text-[10px] text-[#5F81A8]" id="info-z2-c4-sub">0 คน</p>
               </div>
-              <div class="p-3 rounded-2xl bg-[#FFF2EE] border border-[#FBD8CE]">
+              <div class="p-2.5 rounded-2xl bg-[#FFF9EB] border border-[#FAE5B4]">
+                <p class="text-[10px] text-[#A87010]">คะแนนถึง 1,000+</p>
+                <p id="info-z2-1000-pct" class="text-lg font-bold text-[#754D08] mt-0.5">0%</p>
+                <p class="text-[10px] text-[#AD853B]" id="info-z2-1000-sub">0 คน (พร้อมรับสิทธิ์)</p>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-[#FFF2EE] border border-[#FBD8CE]">
                 <p class="text-[10px] text-[#B55039]">กดข้าม / ไม่ครบ 4 ข้อ</p>
-                <p id="info-z2-risk-cnt" class="text-xl font-bold text-[#7A3525] mt-0.5">0</p>
+                <p id="info-z2-risk-cnt" class="text-lg font-bold text-[#7A3525] mt-0.5">0</p>
                 <p class="text-[10px] text-[#AD6B5B]" id="info-z2-risk-sub">กดข้าม 0 · ไม่ครบ 0</p>
               </div>
             </div>
@@ -1809,7 +1817,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 class="text-2xl font-bold text-[#2C5C4E]">จัดการบัญชีผู้ใช้งาน & รีเซ็ตรหัสผ่าน</h2>
-          <p class="text-sm text-[#6E7B75]">ครอบคลุมบัญชีจังหวัด (1), อำเภอ (8), ศกร.ตำบล (51) และบุคลากรในสังกัด</p>
+          <p class="text-sm text-[#6E7B75]">ครอบคลุมบัญชีจังหวัด (1), อำเภอ (8), ศกร.ระดับตำบล (51) และบุคลากรในสังกัด</p>
         </div>
         <button onclick="openAddUserModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
           <i data-lucide="user-plus" class="w-4 h-4"></i> เพิ่มบัญชีผู้ใช้งาน
@@ -1823,7 +1831,7 @@
             <option value="">ทุกบทบาท</option>
             <option value="super_admin">แอดมินจังหวัด</option>
             <option value="district_admin">แอดมินอำเภอ</option>
-            <option value="subdistrict_admin">ผู้ดูแล ศกร.ตำบล</option>
+            <option value="subdistrict_admin">ผู้ดูแล ศกร.ระดับตำบล</option>
             <option value="staff">บุคลากร</option>
           </select>
         </div>
@@ -1869,7 +1877,7 @@
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ตำแหน่ง *</label>
-              <input type="text" name="position" id="staff_position" required placeholder="เช่น ครู ศกร.ตำบล" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
+              <input type="text" name="position" id="staff_position" required placeholder="เช่น ครู ศกร.ระดับตำบล" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ประเภทบุคลากร (ตามระบบภาค) *</label>
@@ -1890,7 +1898,7 @@
               <select name="unit_id" id="staff_unit_id" onchange="populateSubdistricts('staff_unit_id', 'staff_subdistrict_id', false)" required class="unit-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">ตำบล (สำหรับประจำ ศกร.ตำบล)</label>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">ตำบล (สำหรับประจำ ศกร.ระดับตำบล)</label>
               <select name="subdistrict_id" id="staff_subdistrict_id" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
           </div>
@@ -1954,7 +1962,7 @@
                 <select name="gemini_ent_status" id="staff_gemini_status" onchange="evaluateDualTrackForm('staff')" required class="w-full px-3 py-2.5 rounded-xl border border-[#C6ECDC] bg-white text-xs">
                   <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
                   <option value="pending_activation">กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)</option>
-                  <option value="collecting_points">สมัคร AiPASS แล้ว กำลังเก็บคะแนนครบ 1,000</option>
+                  <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
                   <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
                 </select>
               </div>
@@ -1966,10 +1974,28 @@
               <p>การกดปุ่ม <strong>"ข้ามขั้นตอนนี้"</strong> จะไม่ส่งรายชื่อไปจัดสรรสิทธิ์ กรุณาล็อกอิน DOLE LD ใหม่เพื่อกดยินยอมครบ 4 ข้อ หรือปรับตัวเลือกข้อ 2 / ข้อ 3 ให้ตรงกับสถานะจริง</p>
             </div>
 
-            <!-- Smart Alert 2 (YELLOW QUICK WIN): collecting_points on DOLE LD track -->
+            <!-- Smart Alert 1B (ORANGE CONSISTENCY CHECK): ข้อ 2 ยังไม่ได้สมัคร AiPASS แต่ข้อ 3 เลือกว่าสมัคร/กำลังเก็บคะแนน/รับสิทธิ์แล้ว -->
+            <div id="staff-alert-aipass-mismatch" class="hidden p-3.5 rounded-xl bg-[#FFF2EE] border border-[#F8B4A0] text-xs text-[#8C2D19] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p><strong>ตรวจสอบความสอดคล้องข้อ 2 และข้อ 3:</strong> ข้อ 2 เลือกว่า <em>"ยังไม่ได้สมัคร TH AI Passport"</em> แต่ข้อ 3 ระบุว่าสมัคร Ai Pass / กำลังเก็บคะแนน หรือรับสิทธิ์แล้ว หากมีบัญชีแล้วกรุณาปรับข้อ 2 ให้ตรงกัน</p>
+              <button type="button" onclick="autoFixAipassRegistered('staff')" class="px-3 py-1.5 rounded-lg bg-[#E07A5F] text-white font-semibold shrink-0 hover:bg-[#C9644A]">ปรับข้อ 2 เป็นสมัครแล้ว</button>
+            </div>
+
+            <!-- Smart Guide 2A (ACCURATE 1,000-POINT GUIDE): collecting_points & score < 1,000 -->
             <div id="staff-alert-1000" class="hidden p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-xs text-[#92400E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <p><strong>คำแนะนำเร่งรัดสิทธิ์ (Quick Win):</strong> บุคลากรและผู้เรียน สกร. ไม่จำเป็นต้องรอเก็บครบ 1,000 คะแนน สามารถเข้า <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-bold">DOLE LD</a> ด้วย ThaID และกดยินยอมครบ 4 ข้อ เพื่อรับสิทธิ์ได้ทันที</p>
-              <button type="button" onclick="openDoleConsentInfoModal()" class="px-3 py-1 rounded-lg bg-white border border-[#F59E0B] text-[#92400E] font-semibold shrink-0">ดูวิธี 4 ข้อ</button>
+              <div>
+                <p><strong>แนวทางการรับสิทธิ์ Google Gemini Enterprise Education:</strong> บุคลากรและผู้เรียน สกร. จำเป็นต้องเข้าเรียนบน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> (ควบคู่กับการกดยินยอมครบ 4 ข้อบน DOLE LD) จากนั้นไปที่หน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันรับสิทธิ์</p>
+                <p id="staff-score-remaining" class="text-[11px] font-semibold text-[#B45309] mt-1 hidden"></p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <a href="https://aipass.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#D97706] text-white font-semibold hover:bg-[#B45309]">ไปเก็บคะแนน</a>
+                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#F59E0B] text-[#92400E] font-semibold">ดูคู่มือ</button>
+              </div>
+            </div>
+
+            <!-- Smart Alert 2B (READY TO CLAIM): score >= 1,000 but still collecting_points -->
+            <div id="staff-alert-ready1000" class="hidden p-3.5 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] text-xs text-[#065F46] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p><strong>🎉 คะแนนถึงเกณฑ์ 1,000 คะแนนแล้ว!</strong> ท่านสามารถเข้าหน้าโปรไฟล์บน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> เพื่อกดยืนยันรับสิทธิ์ Google Gemini Enterprise Education และปรับสถานะข้อ 3 เป็น <strong>"กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)"</strong> ได้ทันที</p>
+              <button type="button" onclick="autoUpgradeGroupGeminiStatus('staff')" class="px-3 py-1.5 rounded-lg bg-[#059669] text-white font-semibold shrink-0 hover:bg-[#047857]">ปรับสถานะเป็นกดยืนยันแล้ว</button>
             </div>
 
             <!-- Smart Tip: registered_previously -->
@@ -2006,8 +2032,8 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ถ้ามี)</label>
-              <input type="number" name="aipass_score" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ใช้ตรวจเกณฑ์ 1,000 คะแนนอัตโนมัติ)</label>
+              <input type="number" name="aipass_score" id="staff_aipass_score" oninput="evaluateDualTrackForm('staff')" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนบทเรียนสะสม (ถ้ามี)</label>
@@ -2108,7 +2134,7 @@
             <option value="">ทุกสถานะ Gemini Enterprise</option>
             <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
             <option value="pending_activation">กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)</option>
-            <option value="collecting_points">สมัคร AiPASS แล้ว กำลังเก็บครบ 1,000</option>
+            <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
             <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
           </select>
         </div>
@@ -2170,11 +2196,11 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">สังกัด สกร.อำเภอ *</label>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">สังกัด สกร.ระดับอำเภอ *</label>
               <select name="unit_id" id="student_unit_id" onchange="populateSubdistricts('student_unit_id', 'student_subdistrict_id', true)" required class="district-only-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">ศกร.ตำบล / หน่วยจัดการเรียน *</label>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">ศกร.ระดับตำบล / หน่วยจัดการเรียน *</label>
               <select name="subdistrict_id" id="student_subdistrict_id" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
           </div>
@@ -2239,7 +2265,7 @@
                 <select name="gemini_ent_status" id="student_gemini_status" onchange="evaluateDualTrackForm('student')" required class="w-full px-3 py-2.5 rounded-xl border border-[#FBD8CE] bg-white text-xs">
                   <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
                   <option value="pending_activation">กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)</option>
-                  <option value="collecting_points">สมัคร AiPASS แล้ว กำลังเก็บคะแนนครบ 1,000</option>
+                  <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
                   <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
                 </select>
               </div>
@@ -2251,10 +2277,28 @@
               <p>การกดปุ่ม <strong>"ข้ามขั้นตอนนี้"</strong> จะไม่ส่งรายชื่อไปจัดสรรสิทธิ์ กรุณาล็อกอิน DOLE LD ใหม่เพื่อกดยินยอมครบ 4 ข้อ หรือปรับตัวเลือกข้อ 2 / ข้อ 3 ให้ตรงกับสถานะจริง</p>
             </div>
 
-            <!-- Smart Alert 2 (YELLOW QUICK WIN) -->
+            <!-- Smart Alert 1B (ORANGE CONSISTENCY CHECK) -->
+            <div id="student-alert-aipass-mismatch" class="hidden p-3.5 rounded-xl bg-[#FFF2EE] border border-[#F8B4A0] text-xs text-[#8C2D19] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p><strong>ตรวจสอบความสอดคล้องข้อ 2 และข้อ 3:</strong> ข้อ 2 เลือกว่า <em>"ยังไม่ได้สมัคร TH AI Passport"</em> แต่ข้อ 3 ระบุว่าสมัคร Ai Pass / กำลังเก็บคะแนน หรือรับสิทธิ์แล้ว หากมีบัญชีแล้วกรุณาปรับข้อ 2 ให้ตรงกัน</p>
+              <button type="button" onclick="autoFixAipassRegistered('student')" class="px-3 py-1.5 rounded-lg bg-[#E07A5F] text-white font-semibold shrink-0 hover:bg-[#C9644A]">ปรับข้อ 2 เป็นสมัครแล้ว</button>
+            </div>
+
+            <!-- Smart Guide 2A (ACCURATE 1,000-POINT GUIDE): collecting_points & score < 1,000 -->
             <div id="student-alert-1000" class="hidden p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-xs text-[#92400E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <p><strong>คำแนะนำเร่งรัดสิทธิ์ (Quick Win):</strong> บุคลากรและผู้เรียน สกร. ไม่จำเป็นต้องรอเก็บครบ 1,000 คะแนน สามารถเข้า <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-bold">DOLE LD</a> ด้วย ThaID และกดยินยอมครบ 4 ข้อ เพื่อรับสิทธิ์ได้ทันที</p>
-              <button type="button" onclick="openDoleConsentInfoModal()" class="px-3 py-1 rounded-lg bg-white border border-[#F59E0B] text-[#92400E] font-semibold shrink-0">ดูวิธี 4 ข้อ</button>
+              <div>
+                <p><strong>แนวทางการรับสิทธิ์ Google Gemini Enterprise Education:</strong> นักศึกษา สกร. จำเป็นต้องเข้าเรียนบน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> (ควบคู่กับการกดยินยอมครบ 4 ข้อบน DOLE LD) จากนั้นไปที่หน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันรับสิทธิ์</p>
+                <p id="student-score-remaining" class="text-[11px] font-semibold text-[#B45309] mt-1 hidden"></p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <a href="https://aipass.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#D97706] text-white font-semibold hover:bg-[#B45309]">ไปเก็บคะแนน</a>
+                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#F59E0B] text-[#92400E] font-semibold">ดูคู่มือ</button>
+              </div>
+            </div>
+
+            <!-- Smart Alert 2B (READY TO CLAIM): score >= 1,000 but still collecting_points -->
+            <div id="student-alert-ready1000" class="hidden p-3.5 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] text-xs text-[#065F46] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p><strong>🎉 คะแนนถึงเกณฑ์ 1,000 คะแนนแล้ว!</strong> สามารถเข้าหน้าโปรไฟล์บน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> เพื่อกดยืนยันรับสิทธิ์ Google Gemini Enterprise Education และปรับสถานะข้อ 3 เป็น <strong>"กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)"</strong> ได้ทันที</p>
+              <button type="button" onclick="autoUpgradeGroupGeminiStatus('student')" class="px-3 py-1.5 rounded-lg bg-[#059669] text-white font-semibold shrink-0 hover:bg-[#047857]">ปรับสถานะเป็นกดยืนยันแล้ว</button>
             </div>
 
             <!-- Smart Tip: registered_previously -->
@@ -2287,8 +2331,8 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ถ้ามี)</label>
-              <input type="number" name="aipass_score" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ใช้ตรวจเกณฑ์ 1,000 คะแนนอัตโนมัติ)</label>
+              <input type="number" name="aipass_score" id="student_aipass_score" oninput="evaluateDualTrackForm('student')" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนบทเรียนสะสม (ถ้ามี)</label>
@@ -2396,7 +2440,7 @@
             <option value="">ทุกสถานะ Gemini</option>
             <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
             <option value="pending_activation">กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)</option>
-            <option value="collecting_points">กำลังเก็บคะแนนครบ 1,000</option>
+            <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
             <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
           </select>
         </div>
@@ -2501,14 +2545,14 @@
                 <select name="gemini_ent_status" id="public_gemini_status" onchange="evaluatePublicTrackForm()" required class="w-full px-3 py-2.5 rounded-xl border border-[#DFD4FC] bg-white text-xs">
                   <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
                   <option value="pending_activation">เก็บคะแนนครบ 1,000 คะแนนแล้ว (กดยืนยัน/รอเปิดสิทธิ์เข้าใช้งาน)</option>
-                  <option value="collecting_points">สมัคร AiPASS แล้ว กำลังเก็บคะแนนครบ 1,000</option>
+                  <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
                   <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
                 </select>
               </div>
               <div>
                 <label class="block text-xs font-medium text-[#5A4296] mb-1">ข้อ 3: ช่องทางการเข้าร่วมและสนับสนุน *</label>
                 <select name="citizen_channel" required class="w-full px-3 py-2.5 rounded-xl border border-[#DFD4FC] bg-white text-xs">
-                  <option value="teacher_support">ได้รับคำแนะนำ/อบรมจากครู สกร.ตำบล หรือ สกร.อำเภอ</option>
+                  <option value="teacher_support">ได้รับคำแนะนำ/อบรมจากครู ศกร.ระดับตำบล หรือ สกร.ระดับอำเภอ</option>
                   <option value="library_center">เข้าร่วมกิจกรรมผ่านห้องสมุดประชาชน / ศูนย์การเรียนรู้</option>
                   <option value="self_media">สมัครและเรียนรู้ด้วยตนเองผ่านสื่อประชาสัมพันธ์</option>
                 </select>
@@ -2650,7 +2694,7 @@
             <option value="">ทุกสถานะ Gemini Enterprise</option>
             <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
             <option value="pending_activation">เก็บคะแนนครบ 1,000 (รอเปิดสิทธิ์)</option>
-            <option value="collecting_points">กำลังเก็บคะแนนครบ 1,000</option>
+            <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
             <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
           </select>
         </div>
@@ -2697,8 +2741,8 @@
             <li>ติดตั้งและยืนยันตัวตนในแอป <strong>ThaID</strong> และเตรียมอีเมลที่ใช้งานจริง (Gmail / Outlook / .go.th)</li>
             <li>เข้าเว็บไซต์ <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">https://learnerdata.dole.go.th</a> แล้วกด <strong>เข้าสู่ระบบด้วย ThaID</strong></li>
             <li>กรอกอีเมล เลือกสิทธิ์ (เจ้าหน้าที่ / ผู้เรียน) จังหวัดลำพูน และสถานศึกษา/หน่วยงานในสังกัด</li>
-            <li>ติ๊กยินยอม<strong>ครบทั้ง 4 ช่อง</strong> (PDPA + สมัคร TH AI Passport + จัดสรรสิทธิ์ Google Gemini Enterprise Education + รับรองอีเมล)</li>
-            <li>กดปุ่ม <strong>"บันทึกและดำเนินการต่อ"</strong> <span class="text-[#B55941] font-medium">(ห้ามกดข้ามขั้นตอนนี้)</span></li>
+            <li>ติ๊กยินยอม<strong>ครบทั้ง 4 ช่อง</strong> (PDPA + สมัคร TH AI Passport + จัดสรรสิทธิ์ Google Gemini Enterprise Education + รับรองอีเมล) แล้วกด <strong>"บันทึกและดำเนินการต่อ"</strong> <span class="text-[#B55941] font-medium">(ห้ามกดข้ามขั้นตอนนี้)</span></li>
+            <li>เข้าเรียนคอร์สออนไลน์ฟรีบน <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> สะสมคะแนนให้ครบ <strong>1,000 คะแนน</strong> แล้วเข้าหน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันรับสิทธิ์ <strong>Google Gemini Enterprise Education</strong></li>
           </ol>
           <a href="https://learnerdata.dole.go.th" target="_blank" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition">
             ไปที่ระบบ DOLE LD (learnerdata.dole.go.th) <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
