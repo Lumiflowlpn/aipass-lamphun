@@ -527,11 +527,11 @@
           </div>
         </div>
 
-        <!-- 4-Color Status Mapping Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+        <!-- Status Mapping Cards (4 Active Tiers + Gray Ineligible) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-sm">
           <div class="p-4 rounded-2xl bg-[#EEFAF5] border border-[#BFE8D6]">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#1B4E3C] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#22C55E]"></span> สีเขียว · ใช้งานจริงแล้ว</p>
+              <p class="text-xs font-semibold text-[#1B4E3C] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#22C55E]"></span> สีเขียว · ใช้งานจริง</p>
               <span id="tier-green-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#277358]">0%</span>
             </div>
             <p id="tier-green-cnt" class="text-2xl font-bold text-[#1B4E3C] mt-1.5">0 คน</p>
@@ -540,29 +540,38 @@
 
           <div class="p-4 rounded-2xl bg-[#F0F7FF] border border-[#C7E0FF]">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#1E436B] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#3B82F6]"></span> สีฟ้า · รอระบบจัดสรร</p>
+              <p class="text-xs font-semibold text-[#1E436B] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#3B82F6]"></span> สีฟ้า · รอจัดสรร</p>
               <span id="tier-blue-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#3568A3]">0%</span>
             </div>
             <p id="tier-blue-cnt" class="text-2xl font-bold text-[#1E436B] mt-1.5">0 คน</p>
-            <p class="text-[11px] text-[#5F81A8] mt-0.5">In Pipeline · ยินยอมครบ 4 ข้อ / รอเปิดสิทธิ์</p>
+            <p class="text-[11px] text-[#5F81A8] mt-0.5">In Pipeline · รอเปิดบัญชี / รอเปิดสิทธิ์</p>
           </div>
 
           <div class="p-4 rounded-2xl bg-[#FFF9EB] border border-[#F8DF9D]">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#754D08] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span> สีเหลือง · เร่งรัดได้ทันที</p>
+              <p class="text-xs font-semibold text-[#754D08] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span> สีเหลือง · เร่งรัดได้</p>
               <span id="tier-yellow-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#A87010]">0%</span>
             </div>
             <p id="tier-yellow-cnt" class="text-2xl font-bold text-[#754D08] mt-1.5">0 คน</p>
-            <p class="text-[11px] text-[#AD853B] mt-0.5">Quick Win · ยินยอมไม่ครบ / กำลังเก็บครบ 1,000 คะแนน</p>
+            <p class="text-[11px] text-[#AD853B] mt-0.5">Quick Win · ยินยอมไม่ครบ / เก็บครบ 1,000</p>
           </div>
 
           <div class="p-4 rounded-2xl bg-[#FFF2EE] border border-[#F8C8BB]">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#7A3525] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#EF4444]"></span> สีแดง · ตกหล่น / ยังไม่เริ่ม</p>
+              <p class="text-xs font-semibold text-[#7A3525] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#EF4444]"></span> สีแดง · ตกหล่น</p>
               <span id="tier-red-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#B55039]">0%</span>
             </div>
             <p id="tier-red-cnt" class="text-2xl font-bold text-[#7A3525] mt-1.5">0 คน</p>
             <p class="text-[11px] text-[#AD6B5B] mt-0.5">Action Required · กดข้าม / ยังไม่สมัคร</p>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-[#F8FAFC] border border-[#CBD5E1] sm:col-span-2 lg:col-span-1">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-[#334155] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#94A3B8]"></span> ไม่เข้าเกณฑ์สิทธิ์</p>
+              <span id="tier-gray-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white text-[#475569] border border-[#E2E8F0]">0%</span>
+            </div>
+            <p id="tier-gray-cnt" class="text-2xl font-bold text-[#1E293B] mt-1.5">0 คน</p>
+            <p class="text-[11px] text-[#64748B] mt-0.5">นศ. อายุ &lt; 15 ปี / ต่างด้าว (แยกจากสีแดง)</p>
           </div>
         </div>
 
@@ -574,7 +583,7 @@
             <p class="text-[10px] text-[#8C9893]">ไม่นำกลุ่มประชาชนมารวมในตัวหาร DOLE LD</p>
           </div>
           <div>
-            <p class="text-[#6E7B75] font-medium">DOLE LD เรียบร้อย (ครบ 4 ข้อ / สมัครเดิม)</p>
+            <p class="text-[#6E7B75] font-medium">DOLE LD เรียบร้อย (ครบ 4 ข้อ / เดิม / G-Code)</p>
             <p id="stat-dole-ld" class="text-lg font-bold text-[#277358] mt-0.5">0 คน</p>
             <p class="text-[10px] text-[#8C9893]">คิดเป็น <span id="stat-dole-4-pct">0.0%</span> ของกลุ่มเป้าหมาย DOLE LD</p>
           </div>
@@ -604,11 +613,12 @@
                 <th class="px-3.5 py-2.5 text-center text-[#3568A3]">🔵 Pipeline</th>
                 <th class="px-3.5 py-2.5 text-center text-[#A87010]">🟡 Quick Win</th>
                 <th class="px-3.5 py-2.5 text-center text-[#B55039]">🔴 Action</th>
+                <th class="px-3.5 py-2.5 text-center text-[#475569]">⚪ ไม่เข้าเกณฑ์</th>
                 <th class="px-3.5 py-2.5 text-center">ดูรายงาน</th>
               </tr>
             </thead>
             <tbody id="dashDoleGeminiGroupBody" class="divide-y divide-[#F2EFE9] bg-white">
-              <tr><td colspan="10" class="text-center py-5 text-[#6E7B75]">กำลังประมวลผลข้อมูล...</td></tr>
+              <tr><td colspan="11" class="text-center py-5 text-[#6E7B75]">กำลังประมวลผลข้อมูล...</td></tr>
             </tbody>
           </table>
         </div>
@@ -722,13 +732,15 @@
                 <span>🔵 รอจัดสรร <strong id="info-bar-b-txt">0</strong></span>
                 <span>🟡 เร่งรัดได้ <strong id="info-bar-y-txt">0</strong></span>
                 <span>🔴 ตกหล่น/ยังไม่เริ่ม <strong id="info-bar-r-txt">0</strong></span>
+                <span>⚪ ไม่เข้าเกณฑ์ (&lt;15/ต่างด้าว) <strong id="info-bar-gr-txt">0</strong></span>
               </div>
             </div>
             <div class="w-full h-3.5 rounded-full bg-[#F2EFE9] overflow-hidden flex border border-[#EAE4DC]">
-              <div id="info-bar-g" class="h-full bg-[#34D399]" style="width:25%"></div>
-              <div id="info-bar-b" class="h-full bg-[#60A5FA]" style="width:25%"></div>
-              <div id="info-bar-y" class="h-full bg-[#FBBF24]" style="width:25%"></div>
-              <div id="info-bar-r" class="h-full bg-[#F87171]" style="width:25%"></div>
+              <div id="info-bar-g" class="h-full bg-[#34D399]" style="width:20%"></div>
+              <div id="info-bar-b" class="h-full bg-[#60A5FA]" style="width:20%"></div>
+              <div id="info-bar-y" class="h-full bg-[#FBBF24]" style="width:20%"></div>
+              <div id="info-bar-r" class="h-full bg-[#F87171]" style="width:20%"></div>
+              <div id="info-bar-gr" class="h-full bg-[#94A3B8]" style="width:20%"></div>
             </div>
           </div>
         </div>
@@ -777,7 +789,7 @@
 
             <!-- Gemini Enterprise 4-Status Bars (Staff + Student) -->
             <div class="space-y-2 pt-1 border-t border-[#EAE4DC]">
-              <p class="text-xs font-semibold text-[#2C5C4E]">สถานะ Google Gemini Enterprise Education (5 สถานะ)</p>
+              <p class="text-xs font-semibold text-[#2C5C4E]">สถานะ Google Gemini Enterprise Education (แยกกลุ่มไม่เข้าเกณฑ์)</p>
               <div id="info-z2-gemini-bars" class="space-y-2 text-xs"></div>
             </div>
           </div>
@@ -2255,9 +2267,10 @@
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
               <div id="student-dole-wrap">
                 <label class="block text-xs font-medium text-[#8C3E2B] mb-1">ข้อ 1: การสมัคร DOLE LD ผ่าน ThaID (learnerdata.dole.go.th) *</label>
-                <select name="dole_ld_status" id="student_dole_ld_status" onchange="evaluateDualTrackForm('student')" required class="w-full px-3 py-2.5 rounded-xl border border-[#FBD8CE] bg-white text-xs">
+                <select name="dole_ld_status" id="student_dole_ld_status" onchange="onStudentDoleChange()" required class="w-full px-3 py-2.5 rounded-xl border border-[#FBD8CE] bg-white text-xs">
                   <option value="registered_new">สมัคร DOLE LD ใหม่ด้วย ThaID เรียบร้อยแล้ว</option>
                   <option value="registered_previously">สมัคร DOLE LD ไปก่อนหน้านี้เรียบร้อยแล้ว</option>
+                  <option value="registered_gcode_foreign">มีชื่อในระบบ DOLE LD ผ่านสถานศึกษา / รหัส G-Code (คนต่างด้าว / ไม่มีสัญชาติไทย)</option>
                   <option value="not_registered">ยังไม่ได้สมัคร DOLE LD</option>
                 </select>
               </div>
@@ -2293,6 +2306,7 @@
                   <option value="via_dole_ld">ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)</option>
                   <option value="not_registered">ยังไม่ได้สมัคร TH AI Passport</option>
                   <option value="under_15">อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์การสมัคร)</option>
+                  <option value="foreign_ineligible">คนต่างด้าว / ไม่มีสัญชาติไทย (ไม่เข้าเกณฑ์การสมัคร)</option>
                 </select>
               </div>
               <div id="student-gemini-wrap">
@@ -2308,14 +2322,24 @@
                   <option value="waiting_aipass_account" hidden>ไม่สามารถตอบได้ (ต้องเปิดบัญชีเข้าใช้งาน Ai Pass ก่อน)</option>
                   <option value="no_aipass_account" hidden>ไม่สามารถรับสิทธิ์ได้ (ยังไม่ได้สมัคร TH AI Passport)</option>
                   <option value="under_15_ineligible" hidden>ไม่สามารถรับสิทธิ์ได้ (อายุต่ำกว่า 15 ปี ไม่เข้าเกณฑ์การสมัคร)</option>
+                  <option value="foreign_ineligible" hidden>ไม่สามารถรับสิทธิ์ได้ (คนต่างด้าว / ไม่มีสัญชาติไทย ไม่เข้าเกณฑ์การสมัคร)</option>
                 </select>
               </div>
             </div>
 
-            <!-- Smart Notice: Q2 = under_15 -> Q3, Score, Lessons, Courses & Usage Locked (เหมือนยังไม่ได้สมัคร) -->
-            <div id="student-alert-under15" class="hidden p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#334155] space-y-1">
-              <p class="font-bold flex items-center gap-1.5 text-[#1E293B]"><i data-lucide="lock" class="w-4 h-4 shrink-0 text-[#64748B]"></i> ผู้เรียนอายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์การสมัคร TH AI Passport)</p>
-              <p class="text-[11px] text-[#475569]">เนื่องจากผู้เรียนอายุต่ำกว่า 15 ปี จึงยังไม่เข้าเกณฑ์รับสิทธิ์สมัคร <strong>TH AI Passport</strong> และ <strong>Google Gemini Enterprise Education</strong> ระบบได้ล็อกคำถามข้อ 3 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ให้อัตโนมัติ (สามารถเลือกอุปสรรคในข้อ 4 และกดบันทึกสถานะได้ทันที)</p>
+            <!-- Smart Notice: Q2 = under_15 -> Q3, Score, Lessons, Courses & Usage Locked -->
+            <div id="student-alert-under15" class="hidden p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#334155] space-y-1.5">
+              <p class="font-bold flex items-center gap-1.5 text-[#1E293B]"><i data-lucide="lock" class="w-4 h-4 shrink-0 text-[#64748B]"></i> ผู้เรียนอายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์รับสิทธิ์ TH AI Passport และ Google Gemini)</p>
+              <p class="text-[11px] text-[#475569]">• เด็กสัญชาติไทยอายุ <strong>7–14 ปี</strong> สามารถสมัครแอป <strong>ThaID</strong> เพื่อยืนยันตัวตนเบื้องต้น/สมัครเรียนบน <strong>DOLE LD</strong> ได้ (เด็กต่ำกว่า 7 ปีเปิด ThaID เองไม่ได้)<br>• อย่างไรก็ตาม โครงการ <strong>TH AI Passport (AiPASS)</strong> และ <strong>Google Gemini Enterprise Education</strong> กำหนดเฉพาะผู้มี<strong>สัญชาติไทยและอายุ 15 ปีบริบูรณ์ขึ้นไป</strong> ระบบจึงล็อกข้อ 3 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ให้อัตโนมัติ (สามารถเลือกอุปสรรคในข้อ 4 และกดบันทึกสถานะได้ทันที)</p>
+            </div>
+
+            <!-- Smart Notice: Q2 = foreign_ineligible -> Q3, Score, Lessons, Courses & Usage Locked -->
+            <div id="student-alert-foreign" class="hidden p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#334155] flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+              <div class="space-y-1.5">
+                <p class="font-bold flex items-center gap-1.5 text-[#1E293B]"><i data-lucide="globe" class="w-4 h-4 shrink-0 text-[#475569]"></i> นักศึกษาต่างด้าว / ไม่มีสัญชาติไทย (ไม่เข้าเกณฑ์รับสิทธิ์ TH AI Passport และ Google Gemini)</p>
+                <p class="text-[11px] text-[#475569]">• <strong>ระบบ DOLE LD:</strong> รองรับกลุ่ม <em>แรงงานต่างด้าว (16 ปีขึ้นไป)</em> และ <em>เด็กไม่มีสัญชาติไทย (8–15 ปี)</em> โดยติดต่อครู/สถานศึกษา สกร.ตำบล หรือ สกร.อำเภอ เพื่อตรวจสอบเลข 13 หลักขึ้นต้น <code>0/6/7</code> หรือออกรหัสประจำตัวผู้เรียน <strong>G-Code</strong> และนำเข้าข้อมูลให้<br>• <strong>สิทธิ์ AiPASS &amp; Gemini:</strong> โครงการจำกัดเฉพาะผู้มี<strong>สัญชาติไทยและอายุ 15 ปีบริบูรณ์ขึ้นไป</strong> จึงไม่สามารถสมัครข้อ 2 และรับสิทธิ์ข้อ 3 ได้ ระบบได้ล็อกข้อ 3 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ให้อัตโนมัติ (ไม่นับเป็นกลุ่มตกหล่นสีแดง)</p>
+              </div>
+              <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#334155] font-semibold shrink-0 hover:bg-[#F1F5F9]">ดูคู่มือต่างด้าว</button>
             </div>
 
             <!-- Smart Notice: Q2 = not_registered -> Q3, Score, Lessons, Courses & Usage Locked -->
@@ -2382,12 +2406,12 @@
             </div>
 
             <div id="student-dole-guide" class="hidden p-3.5 rounded-xl bg-white border border-[#FBD8CE] text-xs space-y-2">
-              <p class="font-semibold text-[#2C5C4E]">ขั้นตอนรับสิทธิ์ TH AI Passport และ Google Gemini Enterprise Education สำหรับนักศึกษา (อายุ 15 ปีขึ้นไป):</p>
+              <p class="font-semibold text-[#2C5C4E]">แนวทางการสมัคร DOLE LD และรับสิทธิ์สำหรับนักศึกษา สกร.:</p>
               <ol class="list-decimal list-inside space-y-1 text-[#4A5550]">
-                <li>เข้า <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> ติ๊กยินยอมครบ 4 ข้อ แล้วกด <strong>"บันทึกและดำเนินการต่อ"</strong> (ห้ามกดข้ามขั้นตอนนี้)</li>
-                <li>เมื่อเปิดบัญชีเข้าใช้งาน <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> เรียบร้อยแล้ว ให้เข้าเรียนสะสมครบ <strong>1,000 คะแนน</strong> เพื่อกดเปิดสิทธิ์ใช้งาน <strong>Google Gemini Enterprise Education</strong></li>
+                <li><strong>นักศึกษาสัญชาติไทย (อายุ 15 ปีขึ้นไป):</strong> เข้า <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> ติ๊กยินยอมครบ 4 ข้อ แล้วกด <strong>"บันทึกและดำเนินการต่อ"</strong> (ห้ามกดข้าม) จากนั้นเปิดบัญชี <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> เก็บสะสมครบ <strong>1,000 คะแนน</strong> เพื่อรับสิทธิ์ Gemini</li>
+                <li><strong>นักศึกษาต่างด้าว / ไม่มีสัญชาติไทย:</strong> สมัครเองหน้าเว็บด้วย ThaID ไม่ได้ ให้ติดต่อครู/เจ้าหน้าที่ สกร.ตำบล หรือ สกร.อำเภอ พร้อมเอกสารประจำตัว (บัตร 0/6/7, บัตรชมพู, พาสปอร์ต ฯลฯ) เพื่อออกรหัส <strong>G-Code</strong> เข้าสู่ระบบ DOLE LD (ไม่ได้รับสิทธิ์ AiPASS/Gemini)</li>
               </ol>
-              <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4E6DF]">ดูคลิปวิดีโอสอนสมัครทีละขั้นตอน →</button>
+              <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4E6DF]">อ่านคู่มือหลักเกณฑ์ต่างด้าว &amp; ช่วงอายุ ThaID →</button>
             </div>
 
             <!-- Conditional ข้อ 4: Email validity & Issue Flags (Student) -->
@@ -2399,6 +2423,7 @@
                 <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="issue_flags" value="no_thaid_or_device" class="mt-0.5 rounded accent-[#E07A5F]"><span>ยังไม่ได้ยืนยันตัวตนในแอป ThaID / ไม่มีอุปกรณ์รองรับ</span></label>
                 <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="issue_flags" value="skipped_need_help" class="mt-0.5 rounded accent-[#E07A5F]"><span>เผลอกด "ข้ามขั้นตอนนี้" และต้องการคำแนะนำวิธีกดยินยอมใหม่</span></label>
                 <label class="flex items-start gap-2 cursor-pointer sm:col-span-2"><input type="checkbox" name="issue_flags" value="skipped_under_15" class="mt-0.5 rounded accent-[#E07A5F]"><span>กดปุ่ม "ข้ามขั้นตอนนี้" เนื่องจากผู้เรียนอายุต่ำกว่า 15 ปี ไม่ได้รับสิทธิ์สมัคร TH AI Passport</span></label>
+                <label class="flex items-start gap-2 cursor-pointer sm:col-span-2"><input type="checkbox" name="issue_flags" value="foreign_no_thaid" class="mt-0.5 rounded accent-[#64748B]"><span>เป็นนักศึกษาต่างด้าว / ไม่มีสัญชาติไทย (ใช้รหัส G-Code หรือบัตรเลข 0/6/7 — ไม่ได้รับสิทธิ์สมัคร TH AI Passport และ Google Gemini)</span></label>
                 <label class="flex items-start gap-2 cursor-pointer sm:col-span-2"><input type="checkbox" name="issue_flags" value="privacy_concern_c3" class="mt-0.5 rounded accent-[#E07A5F]"><span>กังวลเรื่องการส่งต่อข้อมูลไปต่างประเทศ (ยังไม่กดยินยอมข้อ 3)</span></label>
               </div>
             </div>
@@ -2507,11 +2532,12 @@
             <option value="ปวช.">ปวช.</option>
           </select>
           <select id="rep-student-tier" onchange="renderGroupReportTable('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
-            <option value="">ทุกกลุ่มสถานะ 4 สี</option>
+            <option value="">ทุกกลุ่มสถานะ</option>
             <option value="green_active">🟢 สีเขียว: ใช้งานจริงแล้ว</option>
             <option value="blue_pipeline">🔵 สีฟ้า: รอระบบจัดสรร</option>
             <option value="yellow_quick_win">🟡 สีเหลือง: เร่งรัดได้ทันที</option>
             <option value="red_action">🔴 สีแดง: ตกหล่น/ยังไม่เริ่ม</option>
+            <option value="gray_ineligible">⚪ ไม่เข้าเกณฑ์รับสิทธิ์ (&lt;15 ปี / ต่างด้าว)</option>
           </select>
           <select id="rep-student-gem" onchange="renderGroupReportTable('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
             <option value="">ทุกสถานะ Gemini</option>
@@ -2520,6 +2546,7 @@
             <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
             <option value="waiting_aipass_account">รอเปิดบัญชี TH AI Passport (ยังไม่สามารถรับสิทธิ์ได้)</option>
             <option value="under_15_ineligible">อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์รับสิทธิ์)</option>
+            <option value="foreign_ineligible">คนต่างด้าว / ไม่มีสัญชาติไทย (ไม่เข้าเกณฑ์รับสิทธิ์)</option>
             <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
           </select>
         </div>
@@ -2562,7 +2589,7 @@
           </a>
         </div>
         <div class="mb-5 p-3 rounded-xl bg-[#F5F1FF]/80 border border-[#DFD4FC] text-xs text-[#52398F]">
-          <strong>ประกาศ PDPA:</strong> ข้อมูลที่กรอกใช้เพื่อสรุปสถิติการส่งเสริมการเรียนรู้ดิจิทัลและพัฒนาหลักสูตรในจังหวัดลำพูนเท่านั้น ไม่เก็บเลขบัตรประชาชนหรือเบอร์โทรศัพท์ (กลุ่มประชาชนใช้เส้นทางตรง aipass.go.th โดยไม่ต้องสมัคร DOLE LD)
+          <strong>ประกาศ PDPA &amp; ขอบเขตการเก็บข้อมูล:</strong> แบบฟอร์มนี้เก็บข้อมูล<strong>เฉพาะประชาชนที่สมัครบัญชี TH AI Passport (aipass.go.th) แล้วเท่านั้น</strong> (สัญชาติไทย อายุ 15 ปีขึ้นไป ใช้เส้นทางตรงโดยไม่ต้องสมัคร DOLE LD) ไม่เก็บเลขบัตรประชาชนหรือเบอร์โทรศัพท์
         </div>
 
         <form id="publicReportForm" onsubmit="submitMultiReport(event, 'public')" class="space-y-5">
@@ -2612,17 +2639,16 @@
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
               <div>
-                <label class="block text-xs font-medium text-[#5A4296] mb-1">ข้อ 1: การสมัคร TH AI Passport (aipass.go.th) *</label>
+                <label class="block text-xs font-medium text-[#5A4296] mb-1">ข้อ 1: สถานะบัญชี TH AI Passport (เฉพาะผู้สมัครแล้ว) *</label>
                 <select name="aipass_status" id="public_aipass_status" onchange="evaluatePublicTrackForm()" required class="w-full px-3 py-2.5 rounded-xl border border-[#DFD4FC] bg-white text-xs">
                   <option value="registered">สมัครและยืนยันตัวตน TH AI Passport แล้ว</option>
                   <option value="account_unverified">สมัครบัญชีแล้ว แต่ยังไม่ได้ยืนยันตัวตน / ยังไม่เริ่มเรียน</option>
-                  <option value="not_registered">ยังไม่ได้สมัคร TH AI Passport</option>
                 </select>
               </div>
               <div id="public-gemini-wrap">
                 <label class="block text-xs font-medium text-[#5A4296] mb-1 flex flex-wrap items-center gap-1.5">
                   <span>ข้อ 2: การรับสิทธิ์ Google Gemini Enterprise Education *</span>
-                  <span id="public-gemini-lock-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FEE2E2] text-[#B91C1C] border border-[#FCA5A5]">🔒 ยังไม่สมัคร Ai Pass</span>
+                  <span id="public-gemini-lock-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E0EEFF] text-[#265A94] border border-[#BDD8FA]">🔒 รอยืนยันตัวตน / ยังไม่เริ่มเรียน</span>
                 </label>
                 <select name="gemini_ent_status" id="public_gemini_status" onchange="evaluatePublicTrackForm()" required class="w-full px-3 py-2.5 rounded-xl border border-[#DFD4FC] bg-white text-xs disabled:bg-[#F3F5F4] disabled:text-[#6E7B75] disabled:cursor-not-allowed">
                   <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
@@ -2630,7 +2656,6 @@
                   <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
                   <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
                   <option value="unverified_aipass_account" hidden>ไม่สามารถรับสิทธิ์ได้ (ต้องยืนยันตัวตนและเริ่มเรียนก่อน)</option>
-                  <option value="no_aipass_account" hidden>ไม่สามารถรับสิทธิ์ได้ (ยังไม่ได้สมัคร TH AI Passport)</option>
                 </select>
               </div>
               <div>
@@ -2640,18 +2665,6 @@
                   <option value="library_center">เข้าร่วมกิจกรรมผ่านห้องสมุดประชาชน / ศูนย์การเรียนรู้</option>
                   <option value="self_media">สมัครและเรียนรู้ด้วยตนเองผ่านสื่อประชาสัมพันธ์</option>
                 </select>
-              </div>
-            </div>
-
-            <!-- Smart Notice: Public Q1 = not_registered -> Lock Q2, Score, Lessons, Courses & Usage -->
-            <div id="public-alert-no-aipass" class="hidden p-3.5 rounded-xl bg-[#FFF2EE] border border-[#F8C4B4] text-xs text-[#9A3412] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div class="space-y-1">
-                <p class="font-bold flex items-center gap-1.5"><i data-lucide="lock" class="w-4 h-4 shrink-0 text-[#DC2626]"></i> ไม่สามารถรับสิทธิ์ข้อ 2 และยังไม่สามารถบันทึกคะแนน บทเรียน หลักสูตร หรือการนำไปใช้ประโยชน์ได้</p>
-                <p class="text-[11px] text-[#7C2D12]">เนื่องจากยังไม่ได้สมัครและยืนยันตัวตนบน <strong>TH AI Passport (<a href="https://aipass.go.th" target="_blank" class="underline font-semibold text-[#B91C1C]">aipass.go.th</a>)</strong> กรุณาสมัครและยืนยันตัวตนผ่านแอป <strong>ทางรัฐ</strong> หรือ <strong>ThaID</strong> ให้เรียบร้อยก่อน จึงจะเข้าเรียนสะสมครบ <strong>1,000 คะแนน</strong> เพื่อกดเปิดสิทธิ์ใช้งาน <strong>Google Gemini Enterprise Education</strong> ได้</p>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <a href="https://aipass.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#DC2626] text-white font-semibold hover:bg-[#B91C1C]">สมัคร aipass.go.th</a>
-                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#FCA5A5] text-[#9A3412] font-semibold">ดูคู่มือ</button>
               </div>
             </div>
 
@@ -2851,7 +2864,7 @@
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-2xl bg-[#EBF4F0] text-[#3D7A68] flex items-center justify-center"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
             <div>
-              <h3 class="text-base font-bold text-[#2C5C4E]">สำหรับบุคลากร และนักศึกษา สกร. (อายุ 15 ปีขึ้นไป)</h3>
+              <h3 class="text-base font-bold text-[#2C5C4E]">สำหรับบุคลากร และนักศึกษา สกร. (สัญชาติไทย อายุ 15 ปีบริบูรณ์ขึ้นไป)</h3>
               <p class="text-xs text-[#6E7B75]">สมัครผ่าน DOLE LD ด้วย ThaID รับสิทธิ์ครบทั้ง 2 ระบบ</p>
             </div>
           </div>
@@ -2872,7 +2885,7 @@
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-2xl bg-[#F4F0FA] text-[#7A5EA8] flex items-center justify-center"><i data-lucide="sparkles" class="w-5 h-5"></i></div>
             <div>
-              <h3 class="text-base font-bold text-[#644891]">สำหรับประชาชนทั่วไป และผู้เรียน (อายุ 15 ปีขึ้นไป)</h3>
+              <h3 class="text-base font-bold text-[#644891]">สำหรับประชาชนทั่วไป (สัญชาติไทย อายุ 15 ปีบริบูรณ์ขึ้นไป)</h3>
               <p class="text-xs text-[#6E7B75]">สมัครผ่าน AiPASS ด้วยทางรัฐ / ThaID ฟรี 100%</p>
             </div>
           </div>
@@ -2888,6 +2901,55 @@
               เปิดหน้าสมัคร AiPASS <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
             </a>
             <span class="inline-flex items-center px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] text-xs text-[#6E7B75]">Call Center: 02-021-0300</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Special Eligibility Guide: Foreign Students (DOLE LD / G-Code) & ThaID vs AiPASS Age Rules -->
+      <div class="soft-card p-6 space-y-5 border-2 border-[#D4E6DF] bg-gradient-to-br from-white via-[#FAFDFC] to-[#F8FAFC]">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0"><i data-lucide="globe" class="w-5 h-5"></i></div>
+            <div>
+              <h3 class="text-base font-bold text-[#1E3A8A]">หลักเกณฑ์นักศึกษา สกร. กลุ่มพิเศษ: คนต่างด้าว / ไม่มีสัญชาติไทย และช่วงอายุ ThaID – AiPASS</h3>
+              <p class="text-xs text-[#64748B]">แนวทางปฏิบัติสำหรับครู สกร. และเจ้าหน้าที่ในการบันทึกข้อมูล DOLE LD (รหัส G-Code) และอธิบายสิทธิ์รับ TH AI Passport / Gemini</p>
+            </div>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-[#F1F5F9] border border-[#CBD5E1] text-[11px] font-semibold text-[#334155] self-start sm:self-auto">ข้อมูลอ้างอิง สกร. &amp; กรมการปกครอง</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+          <!-- Column 1: Foreign Students on DOLE LD -->
+          <div class="p-4 rounded-2xl bg-white border border-[#E2E8F0] space-y-2.5">
+            <p class="font-bold text-[#1E3A8A] text-sm">1. สิทธิ์เรียนและระบบ DOLE LD สำหรับคนต่างด้าว</p>
+            <ul class="space-y-1.5 text-[#475569] list-disc list-inside">
+              <li><strong>รองรับกลุ่มเป้าหมายต่างด้าว:</strong> ระบบ DOLE Learner Data (LD) จำแนกกลุ่ม <strong>"แรงงานต่างด้าว (อายุ 16 ปีขึ้นไป)"</strong> และ <strong>"เด็กไม่มีสัญชาติไทย (อายุ 8–15 ปี)"</strong> ไว้อย่างชัดเจน</li>
+              <li><strong>การออกรหัส G-Code:</strong> ตามประกาศ ศธ. สถานศึกษา สกร. สามารถรับผู้ที่ไม่มีหลักฐานทะเบียนราษฎร/ไม่มีสัญชาติไทยเข้าเรียน และออกรหัสประจำตัวผู้เรียน <strong>(G-Code)</strong> ให้ในระบบ LD ได้</li>
+              <li><strong>ข้อจำกัดหน้าเว็บออนไลน์:</strong> หน้าลงทะเบียน DOLE LD ด้วยตนเองบังคับใช้เลขบัตรประชาชนไทย 13 หลักและแอป <strong>ThaID</strong> ดังนั้นคนต่างด้าว<strong>ต้องสมัครผ่านสถานศึกษา (สกร.ตำบล/อำเภอ) โดยตรง</strong></li>
+            </ul>
+          </div>
+
+          <!-- Column 2: Registration Documents for Foreign Students -->
+          <div class="p-4 rounded-2xl bg-white border border-[#E2E8F0] space-y-2.5">
+            <p class="font-bold text-[#2C5C4E] text-sm">2. แนวทางสมัครและเอกสารสำหรับคนต่างด้าว</p>
+            <ul class="space-y-1.5 text-[#475569] list-disc list-inside">
+              <li><strong>มีบัตรประจำตัวคนไม่มีสัญชาติไทย (เลข 13 หลักขึ้นต้น 0, 6 หรือ 7):</strong> นำเลข 13 หลักติดต่อครู/เจ้าหน้าที่ สกร. ในพื้นที่เพื่อตรวจสอบหรือให้เจ้าหน้าที่นำเข้าข้อมูลในระบบ LD</li>
+              <li><strong>มีเฉพาะพาสปอร์ต ใบอนุญาตทำงาน บัตรสีชมพู หรือไม่มีเอกสารทะเบียนราษฎร:</strong> เตรียมเอกสารที่มี (พาสปอร์ตพร้อมวีซ่า, ใบอนุญาตทำงาน, บัตรสีชมพู หรือบันทึกแจ้งประวัติบุคคล) และวุฒิการศึกษาเดิม (ถ้ามี) ติดต่อ สกร.ตำบล หรือ สกร.อำเภอใกล้บ้าน เพื่อออกรหัส <strong>G-Code</strong> และบันทึกเข้าระบบ LD</li>
+              <li><strong>การรายงานในระบบนี้:</strong> เลือกข้อ 1 เป็น <em>"มีชื่อในระบบ DOLE LD ผ่านสถานศึกษา / รหัส G-Code"</em> และข้อ 2 เป็น <em>"คนต่างด้าว / ไม่มีสัญชาติไทย"</em></li>
+            </ul>
+          </div>
+
+          <!-- Column 3: ThaID vs AiPASS Age & Nationality Rules -->
+          <div class="p-4 rounded-2xl bg-white border border-[#E2E8F0] space-y-2.5">
+            <p class="font-bold text-[#9A3412] text-sm">3. ช่วงอายุ ThaID vs สิทธิ์ AiPASS &amp; Gemini</p>
+            <ul class="space-y-1.5 text-[#475569] list-disc list-inside">
+              <li><strong>ThaID อายุต่ำกว่า 7 ปี:</strong> ยังไม่มีบัตรประชาชน เปิดบัญชี ThaID ของตนเองไม่ได้</li>
+              <li><strong>ThaID อายุ 7–14 ปี (สัญชาติไทย):</strong> มีบัตรประชาชนแล้ว เปิด ThaID ยืนยันตัวตนเบื้องต้น/สมัครเรียนได้ แต่ยังทำธุรกรรมแจ้งย้ายทะเบียนบ้านออนไลน์เองไม่ได้</li>
+              <li><strong>ThaID อายุ 15 ปีบริบูรณ์ขึ้นไป (สัญชาติไทย):</strong> ทำธุรกรรมทางทะเบียนออนไลน์ได้มากขึ้น</li>
+              <li class="p-2 rounded-xl bg-[#FFF2EE] border border-[#FBD8CE] text-[#7C2D12] list-none">
+                <strong>⚠ เกณฑ์ TH AI Passport &amp; Google Gemini:</strong> โครงการของกระทรวง DE กำหนดเฉพาะผู้มี <strong>สัญชาติไทยและอายุ 15 ปีบริบูรณ์ขึ้นไป</strong> เท่านั้น → <strong>นักศึกษาต่างด้าว/ไม่มีสัญชาติไทย</strong> และ <strong>นักศึกษาอายุต่ำกว่า 15 ปี</strong> จึงไม่ได้รับสิทธิ์ในข้อ 2 และข้อ 3 (ระบบแยกเป็นกลุ่ม <em>ไม่เข้าเกณฑ์รับสิทธิ์</em> ไม่นับเป็นกลุ่มตกหล่นสีแดง)
+              </li>
+            </ul>
           </div>
         </div>
       </div>

@@ -445,6 +445,7 @@ const ISSUE_FLAG_LABELS = {
   no_thaid_or_device: 'ยังไม่ได้ยืนยันตัวตนในแอป ThaID / ไม่มีอุปกรณ์รองรับ',
   skipped_need_help: 'เผลอกด "ข้ามขั้นตอนนี้" และต้องการคำแนะนำวิธีกดยินยอมใหม่',
   skipped_under_15: 'กดปุ่ม "ข้ามขั้นตอนนี้" เนื่องจากผู้เรียนอายุต่ำกว่า 15 ปี ไม่ได้รับสิทธิ์สมัคร TH AI Passport',
+  foreign_no_thaid: 'เป็นนักศึกษาต่างด้าว / ไม่มีสัญชาติไทย (ใช้รหัส G-Code หรือบัตรเลข 0/6/7 — ไม่ได้รับสิทธิ์สมัคร TH AI Passport และ Google Gemini)',
   privacy_concern_c3: 'กังวลเรื่องการส่งต่อข้อมูลไปต่างประเทศ (ยังไม่กดยินยอมข้อ 3)',
   pub_no_email: 'ไม่มีอีเมลส่วนตัว หรือจำรหัสผ่านอีเมลไม่ได้',
   pub_aipass_verify: 'ติดขั้นตอนการสมัครและยืนยันตัวตนบนเว็บไซต์ aipass.go.th',
@@ -475,7 +476,7 @@ function getEffectiveDoleStatus(row, groupType) {
 function getEffectiveDoleConsent(row, groupType) {
   if (groupType === 'public') return 'NOT_APPLICABLE';
   const rawDole = row?.dole_ld_status || 'not_registered';
-  if (rawDole === 'not_registered' || rawDole === 'under_15' || rawDole === 'registered_previously') return 'NOT_APPLICABLE';
+  if (['not_registered', 'under_15', 'registered_previously', 'registered_gcode_foreign'].includes(rawDole)) return 'NOT_APPLICABLE';
   if (row?.dole_consent_status && row.dole_consent_status !== 'NOT_APPLICABLE') return row.dole_consent_status;
   if (rawDole === 'registered_consented') return 'consented_all_4';
   if (rawDole === 'registered_skipped') return 'skipped';
@@ -490,13 +491,14 @@ function getEffectiveAipassStatus(row) {
 function isDoleRegistered(row, groupType) {
   if (groupType === 'public') return false;
   const st = getEffectiveDoleStatus(row, groupType);
-  return st === 'registered_new' || st === 'registered_previously';
+  return st === 'registered_new' || st === 'registered_previously' || st === 'registered_gcode_foreign';
 }
 
 function getEffectiveGeminiStatus(row, groupType) {
   const aipass = getEffectiveAipassStatus(row);
   if (groupType !== 'public' && aipass === 'via_dole_ld') return 'waiting_aipass_account';
   if (groupType === 'student' && aipass === 'under_15') return 'under_15_ineligible';
+  if (groupType === 'student' && aipass === 'foreign_ineligible') return 'foreign_ineligible';
   if (aipass === 'not_registered') return 'not_registered';
   if (groupType === 'public' && aipass === 'account_unverified') return 'not_registered';
   return row?.gemini_ent_status || 'not_registered';
@@ -522,6 +524,11 @@ function classifyRecordStatus4Color(row, groupType) {
   const aipass = getEffectiveAipassStatus(row);
   const gem = getEffectiveGeminiStatus(row, groupType);
 
+  // สีเทา (Ineligible — กลุ่มนักศึกษาไม่เข้าเกณฑ์รับสิทธิ์ AiPASS/Gemini: อายุ < 15 ปี หรือ คนต่างด้าว/ไม่มีสัญชาติไทย)
+  if (groupType === 'student' && (aipass === 'under_15' || aipass === 'foreign_ineligible' || dole === 'under_15' || dole === 'registered_gcode_foreign')) {
+    return 'gray_ineligible';
+  }
+
   // สีเขียว (Active)
   if (aipass === 'registered' && gem === 'active') {
     if (groupType !== 'public' && consent === 'skipped') return 'red_action';
@@ -532,7 +539,7 @@ function classifyRecordStatus4Color(row, groupType) {
   if (groupType !== 'public') {
     if (consent === 'skipped' || dole === 'not_registered') return 'red_action';
   }
-  if (aipass === 'not_registered' || (groupType === 'student' && aipass === 'under_15')) return 'red_action';
+  if (aipass === 'not_registered') return 'red_action';
 
   // สีเหลือง (Quick Win — กลุ่มเร่งรัดได้ทันที)
   if (groupType !== 'public') {
@@ -555,7 +562,8 @@ function getTierBadgeHtml(tier) {
     green_active: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EEFAF5] text-[#1B4E3C] border border-[#BFE8D6]">🟢 ใช้งานจริง</span>',
     blue_pipeline: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0F7FF] text-[#1E436B] border border-[#C7E0FF]">🔵 รอจัดสรร</span>',
     yellow_quick_win: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF9EB] text-[#754D08] border border-[#F8DF9D]">🟡 เร่งรัดได้</span>',
-    red_action: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF2EE] text-[#7A3525] border border-[#F8C8BB]">🔴 ตกหล่น/ยังไม่เริ่ม</span>'
+    red_action: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF2EE] text-[#7A3525] border border-[#F8C8BB]">🔴 ตกหล่น/ยังไม่เริ่ม</span>',
+    gray_ineligible: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">⚪ ไม่เข้าเกณฑ์สิทธิ์</span>'
   };
   return map[tier] || map.red_action;
 }
@@ -565,7 +573,8 @@ function getTierTextThai(tier) {
     green_active: 'สีเขียว (ใช้งานจริงแล้ว — Active)',
     blue_pipeline: 'สีฟ้า (รอระบบจัดสรร — In Pipeline)',
     yellow_quick_win: 'สีเหลือง (เร่งรัดได้ทันที — Quick Win)',
-    red_action: 'สีแดง (ตกหล่น/ยังไม่เริ่ม — Action Required)'
+    red_action: 'สีแดง (ตกหล่น/ยังไม่เริ่ม — Action Required)',
+    gray_ineligible: 'สีเทา (ไม่เข้าเกณฑ์รับสิทธิ์ — อายุต่ำกว่า 15 ปี / คนต่างด้าว)'
   };
   return map[tier] || '-';
 }
@@ -584,6 +593,7 @@ function calcGroupUnifiedStats(rows, groupType) {
     doleReg: 0,
     dolePrev: 0,
     doleNew: 0,
+    doleGcode: 0,
     doleConsented4: 0,
     doleReady: 0,
     dolePartial: 0,
@@ -592,12 +602,14 @@ function calcGroupUnifiedStats(rows, groupType) {
     aipassVerified: 0,
     aipassViaDole: 0,
     aipassUnverified: 0,
+    aipassIneligible: 0,
     aipassNotReg: 0,
     aipassAnyReg: 0,
     gemActive: 0,
     gemPending: 0,
     gemCollecting: 0,
     gemWaitingAccount: 0,
+    gemIneligible: 0,
     gemNotReg: 0,
     gemYes: 0,
     score1000Plus: 0,
@@ -605,7 +617,8 @@ function calcGroupUnifiedStats(rows, groupType) {
     tierGreen: 0,
     tierBlue: 0,
     tierYellow: 0,
-    tierRed: 0
+    tierRed: 0,
+    tierGray: 0
   };
 
   rows.forEach(r => {
@@ -619,6 +632,7 @@ function calcGroupUnifiedStats(rows, groupType) {
     if (groupType !== 'public') {
       if (dole === 'registered_new') { stats.doleReg++; stats.doleNew++; }
       else if (dole === 'registered_previously') { stats.doleReg++; stats.dolePrev++; stats.doleReady++; }
+      else if (dole === 'registered_gcode_foreign') { stats.doleReg++; stats.doleGcode++; stats.doleReady++; }
 
       if (consent === 'consented_all_4') { stats.doleConsented4++; stats.doleReady++; }
       else if (consent === 'consented_partial') stats.dolePartial++;
@@ -629,15 +643,17 @@ function calcGroupUnifiedStats(rows, groupType) {
     if (aipass === 'registered') { stats.aipassVerified++; stats.aipassAnyReg++; }
     else if (aipass === 'via_dole_ld') { stats.aipassViaDole++; stats.aipassAnyReg++; }
     else if (aipass === 'account_unverified') { stats.aipassUnverified++; }
+    else if (aipass === 'under_15' || aipass === 'foreign_ineligible') { stats.aipassIneligible++; }
     else { stats.aipassNotReg++; }
 
     if (gem === 'active') { stats.gemActive++; stats.gemYes++; }
     else if (gem === 'pending_activation') { stats.gemPending++; stats.gemYes++; }
     else if (gem === 'collecting_points') stats.gemCollecting++;
     else if (gem === 'waiting_aipass_account') stats.gemWaitingAccount++;
+    else if (gem === 'under_15_ineligible' || gem === 'foreign_ineligible') stats.gemIneligible++;
     else stats.gemNotReg++;
 
-    if (aipass === 'registered' && gem !== 'waiting_aipass_account') {
+    if (aipass === 'registered' && !['waiting_aipass_account', 'under_15_ineligible', 'foreign_ineligible'].includes(gem)) {
       if (score >= 1000 || gem === 'pending_activation' || gem === 'active') stats.score1000Plus++;
       if (score >= 1000 && (gem === 'collecting_points' || gem === 'not_registered')) stats.readyToClaim1000++;
     }
@@ -645,6 +661,7 @@ function calcGroupUnifiedStats(rows, groupType) {
     if (tier === 'green_active') stats.tierGreen++;
     else if (tier === 'blue_pipeline') stats.tierBlue++;
     else if (tier === 'yellow_quick_win') stats.tierYellow++;
+    else if (tier === 'gray_ineligible') stats.tierGray++;
     else stats.tierRed++;
   });
   return stats;
@@ -733,12 +750,13 @@ function renderDashboard4ColorTiers() {
     targetList = targetList.concat(dashUnifiedRows.public.map(r => ({ row: r, g: 'public' })));
   }
 
-  let g = 0, b = 0, y = 0, rd = 0;
+  let g = 0, b = 0, y = 0, rd = 0, gr = 0;
   targetList.forEach(item => {
     const t = classifyRecordStatus4Color(item.row, item.g);
     if (t === 'green_active') g++;
     else if (t === 'blue_pipeline') b++;
     else if (t === 'yellow_quick_win') y++;
+    else if (t === 'gray_ineligible') gr++;
     else rd++;
   });
   const total = targetList.length;
@@ -748,6 +766,10 @@ function renderDashboard4ColorTiers() {
   document.getElementById('tier-blue-cnt').textContent = `${b.toLocaleString()} คน`;
   document.getElementById('tier-yellow-cnt').textContent = `${y.toLocaleString()} คน`;
   document.getElementById('tier-red-cnt').textContent = `${rd.toLocaleString()} คน`;
+  const grayCntEl = document.getElementById('tier-gray-cnt');
+  const grayPctEl = document.getElementById('tier-gray-pct');
+  if (grayCntEl) grayCntEl.textContent = `${gr.toLocaleString()} คน`;
+  if (grayPctEl) grayPctEl.textContent = pct(gr);
   document.getElementById('tier-green-pct').textContent = pct(g);
   document.getElementById('tier-blue-pct').textContent = pct(b);
   document.getElementById('tier-yellow-pct').textContent = pct(y);
@@ -954,6 +976,7 @@ async function loadDashboardData() {
     const sumTierB = dgStf.tierBlue + dgStu.tierBlue + dgPub.tierBlue;
     const sumTierY = dgStf.tierYellow + dgStu.tierYellow + dgPub.tierYellow;
     const sumTierR = dgStf.tierRed + dgStu.tierRed + dgPub.tierRed;
+    const sumTierGray = dgStf.tierGray + dgStu.tierGray + dgPub.tierGray;
     const sumScore1000 = dgStf.score1000Plus + dgStu.score1000Plus + dgPub.score1000Plus;
 
     document.getElementById('dashDoleGeminiGroupBody').innerHTML = dgRowsMeta.map(m => `
@@ -967,6 +990,7 @@ async function loadDashboardData() {
         <td class="px-3.5 py-2.5 text-center font-semibold text-[#3568A3]">${m.stats.tierBlue.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center font-semibold text-[#A87010]">${m.stats.tierYellow.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center font-semibold text-[#B55039]">${m.stats.tierRed.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center font-medium text-[#475569]">${m.stats.tierGray.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center">
           <button onclick="switchPage('${m.page}')" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC] text-[#2C5C4E] font-medium hover:bg-[#EBF4F0]">ดูรายการ →</button>
         </td>
@@ -982,6 +1006,7 @@ async function loadDashboardData() {
         <td class="px-3.5 py-2.5 text-center text-[#3568A3]">${sumTierB.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#A87010]">${sumTierY.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#B55039]">${sumTierR.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center text-[#475569]">${sumTierGray.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[11px] font-normal text-[#6E7B75]">ครบ 3 กลุ่ม</td>
       </tr>
     `;
@@ -1000,6 +1025,7 @@ async function loadDashboardData() {
       const uBlue = uStf.tierBlue + uStu.tierBlue + uPub.tierBlue;
       const uYellow = uStf.tierYellow + uStu.tierYellow + uPub.tierYellow;
       const uRed = uStf.tierRed + uStu.tierRed + uPub.tierRed;
+      const uGray = uStf.tierGray + uStu.tierGray + uPub.tierGray;
       const uReadyClaim = uStf.readyToClaim1000 + uStu.readyToClaim1000 + uPub.readyToClaim1000;
       const uCollectingAll = uStf.gemCollecting + uStu.gemCollecting + uPub.gemCollecting;
       const uWaitingAipass = uStf.gemWaitingAccount + uStu.gemWaitingAccount;
@@ -1010,12 +1036,13 @@ async function loadDashboardData() {
       if (uReadyClaim > 0) hints.push(`ครบ 1,000 รอกดรับสิทธิ์ ${uReadyClaim} คน`);
       if (uCollectingAll > 0) hints.push(`กำลังเก็บครบ 1,000 คะแนน (${uCollectingAll} คน)`);
       if ((uStf.dolePartial + uStu.dolePartial) > 0) hints.push(`ยินยอมไม่ครบ 4 ข้อ ${uStf.dolePartial + uStu.dolePartial} คน`);
+      if (uGray > 0) hints.push(`ไม่เข้าเกณฑ์ (<15/ต่างด้าว) ${uGray} คน`);
       if (hints.length === 0) hints.push(uYellow + uRed === 0 ? '✓ สถานะปกติ' : 'ติดตามการยืนยันตัวตน/รับสิทธิ์');
 
       return {
         unit_id: u.unit_id, unit_code: u.unit_code, unit_name: u.unit_name,
         doleDenom: uDoleDenom, doleC4: uDoleC4, dolePct: uDolePct, doleSkipped: uDoleSkipped,
-        green: uGreen, blue: uBlue, yellow: uYellow, red: uRed,
+        green: uGreen, blue: uBlue, yellow: uYellow, red: uRed, gray: uGray,
         priorityScore: uYellow + uRed,
         hintText: hints.join(' · ')
       };
@@ -1052,7 +1079,9 @@ async function loadDashboardData() {
       'สีเขียว (Active)': m.stats.tierGreen,
       'สีฟ้า (In Pipeline)': m.stats.tierBlue,
       'สีเหลือง (Quick Win)': m.stats.tierYellow,
-      'สีแดง (Action Required)': m.stats.tierRed
+      'สีแดง (Action Required)': m.stats.tierRed,
+      'ไม่เข้าเกณฑ์ (<15 ปี/ต่างด้าว)': m.stats.tierGray,
+      'DOLE LD รหัส G-Code (ต่างด้าว)': m.isPublic ? 'NOT_APPLICABLE' : m.stats.doleGcode
     }));
     dashSummaryCache.doleGeminiUnits = sortedAction.map(u => ({
       'รหัส': u.unit_code, 'หน่วยงาน': u.unit_name,
@@ -1060,7 +1089,7 @@ async function loadDashboardData() {
       'DOLE LD เรียบร้อย (ครบ 4 ข้อ/สมัครเดิม)': u.doleC4,
       'ร้อยละ DOLE LD เรียบร้อย (%)': u.dolePct,
       'กลุ่มกดข้ามขั้นตอนนี้': u.doleSkipped,
-      'สีเขียว Active': u.green, 'สีฟ้า In Pipeline': u.blue, 'สีเหลือง Quick Win': u.yellow, 'สีแดง Action': u.red,
+      'สีเขียว Active': u.green, 'สีฟ้า In Pipeline': u.blue, 'สีเหลือง Quick Win': u.yellow, 'สีแดง Action': u.red, 'ไม่เข้าเกณฑ์ (<15/ต่างด้าว)': u.gray,
       'ประเด็นเร่งรัด': u.hintText
     }));
     dashSummaryCache.units = areaRows.map(r => {
@@ -1134,11 +1163,13 @@ async function loadInfographicPage() {
     const tB = sStf.tierBlue + sStu.tierBlue + sPub.tierBlue;
     const tY = sStf.tierYellow + sStu.tierYellow + sPub.tierYellow;
     const tR = sStf.tierRed + sStu.tierRed + sPub.tierRed;
+    const tGr = sStf.tierGray + sStu.tierGray + sPub.tierGray;
+    const eligibleAll = Math.max(0, totalAll - tGr);
 
     // Header & Zone 1
     document.getElementById('info-updated-at').textContent = new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
     document.getElementById('info-hero-total').textContent = totalAll.toLocaleString();
-    document.getElementById('info-hero-active-pct').textContent = totalAll > 0 ? `${((tG / totalAll) * 100).toFixed(1)}%` : '0.0%';
+    document.getElementById('info-hero-active-pct').textContent = eligibleAll > 0 ? `${((tG / eligibleAll) * 100).toFixed(1)}%` : '0.0%';
     document.getElementById('info-z1-aipass').textContent = `${(sStf.aipassAnyReg + sStu.aipassAnyReg + sPub.aipassAnyReg).toLocaleString()} คน`;
     document.getElementById('info-z1-gemini').textContent = `${(sStf.gemYes + sStu.gemYes + sPub.gemYes).toLocaleString()} คน`;
     document.getElementById('info-z1-score').textContent = formatScoreShort(totalScore);
@@ -1149,11 +1180,15 @@ async function loadInfographicPage() {
     document.getElementById('info-bar-b-txt').textContent = `${tB} (${totalAll ? ((tB / totalAll) * 100).toFixed(0) : 0}%)`;
     document.getElementById('info-bar-y-txt').textContent = `${tY} (${totalAll ? ((tY / totalAll) * 100).toFixed(0) : 0}%)`;
     document.getElementById('info-bar-r-txt').textContent = `${tR} (${totalAll ? ((tR / totalAll) * 100).toFixed(0) : 0}%)`;
+    const barGrTxt = document.getElementById('info-bar-gr-txt');
+    const barGrEl = document.getElementById('info-bar-gr');
+    if (barGrTxt) barGrTxt.textContent = `${tGr} (${totalAll ? ((tGr / totalAll) * 100).toFixed(0) : 0}%)`;
     if (totalAll > 0) {
       document.getElementById('info-bar-g').style.width = `${(tG / totalAll) * 100}%`;
       document.getElementById('info-bar-b').style.width = `${(tB / totalAll) * 100}%`;
       document.getElementById('info-bar-y').style.width = `${(tY / totalAll) * 100}%`;
       document.getElementById('info-bar-r').style.width = `${(tR / totalAll) * 100}%`;
+      if (barGrEl) barGrEl.style.width = `${(tGr / totalAll) * 100}%`;
     }
 
     // Zone 2: Staff + Student (DOLE LD Track — Denominator EXCLUDES Public!)
@@ -1186,7 +1221,8 @@ async function loadInfographicPage() {
     document.getElementById('info-z2-aipass-bars').innerHTML = [
       renderMiniBar('สมัครและยืนยันตัวตน TH AI Passport แล้ว', sStf.aipassVerified + sStu.aipassVerified, z2Denom, 'bg-[#34D399]'),
       renderMiniBar('ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)', sStf.aipassViaDole + sStu.aipassViaDole, z2Denom, 'bg-[#60A5FA]'),
-      renderMiniBar('ยังไม่ได้สมัคร TH AI Passport', sStf.aipassNotReg + sStu.aipassNotReg, z2Denom, 'bg-[#F87171]')
+      renderMiniBar('ยังไม่ได้สมัคร TH AI Passport', sStf.aipassNotReg + sStu.aipassNotReg, z2Denom, 'bg-[#F87171]'),
+      renderMiniBar('ไม่เข้าเกณฑ์สมัคร (อายุต่ำกว่า 15 ปี / คนต่างด้าว)', sStf.aipassIneligible + sStu.aipassIneligible, z2Denom, 'bg-[#94A3B8]')
     ].join('');
 
     document.getElementById('info-z2-gemini-bars').innerHTML = [
@@ -1194,7 +1230,8 @@ async function loadInfographicPage() {
       renderMiniBar('กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)', sStf.gemPending + sStu.gemPending, z2Denom, 'bg-[#60A5FA]'),
       renderMiniBar('สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์', sStf.gemCollecting + sStu.gemCollecting, z2Denom, 'bg-[#FBBF24]'),
       renderMiniBar('รอเปิดบัญชี TH AI Passport (ยังไม่สามารถเก็บคะแนน/รับสิทธิ์ได้)', sStf.gemWaitingAccount + sStu.gemWaitingAccount, z2Denom, 'bg-[#38BDF8]'),
-      renderMiniBar('ยังไม่ได้รับสิทธิ์', sStf.gemNotReg + sStu.gemNotReg, z2Denom, 'bg-[#F87171]')
+      renderMiniBar('ยังไม่ได้รับสิทธิ์', sStf.gemNotReg + sStu.gemNotReg, z2Denom, 'bg-[#F87171]'),
+      renderMiniBar('ไม่เข้าเกณฑ์รับสิทธิ์ (อายุต่ำกว่า 15 ปี / คนต่างด้าว)', sStf.gemIneligible + sStu.gemIneligible, z2Denom, 'bg-[#94A3B8]')
     ].join('');
 
     // Zone 3: Public Track (Direct AiPASS)
@@ -1300,6 +1337,7 @@ function getDoleCombinedBadgeHtml(row, groupType) {
   if (dole === 'not_registered') return '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ยังไม่สมัคร DOLE LD</span>';
   if (dole === 'under_15') return '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-500">อายุ < 15 ปี</span>';
   if (dole === 'registered_previously') return '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC] font-medium">สมัคร DOLE LD เดิมแล้ว</span>';
+  if (dole === 'registered_gcode_foreign') return '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] font-medium">DOLE LD · G-Code (ต่างด้าว)</span>';
 
   const dTag = 'ThaID ใหม่';
   if (consent === 'consented_all_4') {
@@ -1322,7 +1360,8 @@ function getAipassBadgeHtml(row) {
     via_dole_ld: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#F0F7FF] text-[#3568A3] border border-[#D4E6FF]">รอเปิดผ่าน DOLE LD</span>',
     account_unverified: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF9EB] text-[#A87010] border border-[#FAE5B4]">สมัครแล้ว รอยืนยัน</span>',
     not_registered: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ยังไม่สมัคร</span>',
-    under_15: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-600 border border-gray-200">อายุ < 15 ปี (ไม่เข้าเกณฑ์)</span>'
+    under_15: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-600 border border-gray-200">อายุ < 15 ปี (ไม่เข้าเกณฑ์)</span>',
+    foreign_ineligible: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-600 border border-gray-200">คนต่างด้าว (ไม่เข้าเกณฑ์)</span>'
   };
   return map[st] || map.not_registered;
 }
@@ -1335,6 +1374,7 @@ function getGeminiBadgeHtml(st, groupType) {
     collecting_points: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF9EB] text-[#A87010] border border-[#FAE5B4]">เก็บครบ 1,000 เพื่อกดรับสิทธิ์</span>',
     waiting_aipass_account: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]">🔒 รอเปิดบัญชี AiPASS ก่อน</span>',
     under_15_ineligible: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-600 border border-gray-200">อายุ < 15 ปี (ไม่ได้รับสิทธิ์)</span>',
+    foreign_ineligible: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-600 border border-gray-200">คนต่างด้าว (ไม่ได้รับสิทธิ์)</span>',
     not_registered: '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ยังไม่ได้รับสิทธิ์</span>'
   };
   return map[st] || map.not_registered;
@@ -1346,6 +1386,7 @@ function getStatusTextThai(kind, val, groupType = 'staff') {
       NOT_APPLICABLE: 'NOT_APPLICABLE (กลุ่มประชาชนไม่เข้าข่าย DOLE LD)',
       registered_new: 'สมัคร DOLE LD ใหม่ด้วย ThaID เรียบร้อยแล้ว',
       registered_previously: 'สมัคร DOLE LD ไปก่อนหน้านี้เรียบร้อยแล้ว',
+      registered_gcode_foreign: 'มีชื่อในระบบ DOLE LD ผ่านสถานศึกษา / รหัส G-Code (คนต่างด้าว / ไม่มีสัญชาติไทย)',
       under_15: 'อายุต่ำกว่า 15 ปี',
       not_registered: 'ยังไม่ได้สมัคร DOLE LD'
     },
@@ -1361,7 +1402,8 @@ function getStatusTextThai(kind, val, groupType = 'staff') {
       via_dole_ld: 'ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)',
       account_unverified: 'สมัครบัญชีแล้ว แต่ยังไม่ได้ยืนยันตัวตน / ยังไม่เริ่มเรียน',
       not_registered: 'ยังไม่ได้สมัคร TH AI Passport',
-      under_15: 'อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์การสมัคร)'
+      under_15: 'อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์การสมัคร)',
+      foreign_ineligible: 'คนต่างด้าว / ไม่มีสัญชาติไทย (ไม่เข้าเกณฑ์การสมัคร)'
     },
     gemini: {
       active: 'ได้รับสิทธิ์และเข้าใช้งานแล้ว',
@@ -1369,6 +1411,7 @@ function getStatusTextThai(kind, val, groupType = 'staff') {
       collecting_points: 'สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์',
       waiting_aipass_account: 'รอเปิดบัญชี TH AI Passport ก่อน (ยังไม่สามารถเก็บคะแนน/รับสิทธิ์ได้)',
       under_15_ineligible: 'ไม่ได้รับสิทธิ์ (อายุต่ำกว่า 15 ปี ไม่เข้าเกณฑ์การสมัคร)',
+      foreign_ineligible: 'ไม่ได้รับสิทธิ์ (คนต่างด้าว / ไม่มีสัญชาติไทย ไม่เข้าเกณฑ์การสมัคร)',
       not_registered: 'ยังไม่ได้รับสิทธิ์'
     }
   };
@@ -1505,7 +1548,7 @@ function exportGroupReportExcel(groupType) {
     base['ตำบล/หน่วยย่อย'] = sub ? sub.subdistrict_name : '-';
     base['ระดับสถานะ 4 สี'] = getTierTextThai(tier);
     base['การสมัคร DOLE LD'] = getStatusTextThai('dole', dole, groupType);
-    base['สถานะยินยอม 4 ข้อ DOLE LD'] = dole === 'registered_previously' ? 'ไม่ต้องตอบ (สมัคร DOLE LD เดิมแล้ว)' : getStatusTextThai('consent', consent, groupType);
+    base['สถานะยินยอม 4 ข้อ DOLE LD'] = dole === 'registered_previously' ? 'ไม่ต้องตอบ (สมัคร DOLE LD เดิมแล้ว)' : (dole === 'registered_gcode_foreign' ? 'ไม่ต้องตอบ (รหัส G-Code คนต่างด้าว)' : getStatusTextThai('consent', consent, groupType));
     if (groupType !== 'public') base['ข้อที่ยังไม่ได้ยินยอม'] = missing.length ? `ข้อ ${missing.join(', ')}` : '-';
     base['สถานะ TH AI Passport'] = getStatusTextThai('aipass', getEffectiveAipassStatus(r), groupType);
     const effGem = getEffectiveGeminiStatus(r, groupType);
@@ -1515,13 +1558,15 @@ function exportGroupReportExcel(groupType) {
     const effAip = getEffectiveAipassStatus(r);
     base['เกณฑ์ 1,000 คะแนน'] = effGem === 'waiting_aipass_account'
       ? 'รอเปิดบัญชี AiPASS ก่อน'
-      : (effAip === 'under_15'
-          ? 'อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์)'
-          : (effAip === 'not_registered'
-              ? 'ยังไม่สมัคร AiPASS'
-              : (effAip === 'account_unverified'
-                  ? 'รอยืนยันตัวตน / ยังไม่เริ่มเรียน'
-                  : ((Number(r.aipass_score || 0) >= 1000 || ['active', 'pending_activation'].includes(effGem)) ? 'ครบเกณฑ์ 1,000 คะแนนแล้ว' : 'ยังไม่ครบ 1,000 คะแนน'))));
+      : (effAip === 'foreign_ineligible'
+          ? 'คนต่างด้าว / ไม่มีสัญชาติไทย (ไม่เข้าเกณฑ์)'
+          : (effAip === 'under_15'
+              ? 'อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์)'
+              : (effAip === 'not_registered'
+                  ? 'ยังไม่สมัคร AiPASS'
+                  : (effAip === 'account_unverified'
+                      ? 'รอยืนยันตัวตน / ยังไม่เริ่มเรียน'
+                      : ((Number(r.aipass_score || 0) >= 1000 || ['active', 'pending_activation'].includes(effGem)) ? 'ครบเกณฑ์ 1,000 คะแนนแล้ว' : 'ยังไม่ครบ 1,000 คะแนน')))));
     base['จำนวนบทเรียน'] = Number(r.aipass_lessons || 0);
     return base;
   });
@@ -3878,6 +3923,15 @@ async function openCourseModal(courseId = null) {
 const selectedCoursesMap = { staff: new Set(), student: new Set(), public: new Set() };
 
 // ======================== SMART VALIDATION & DUAL-TRACK FORM LOGIC ========================
+function onStudentDoleChange() {
+  const doleEl = document.getElementById('student_dole_ld_status');
+  const aipassEl = document.getElementById('student_aipass_status');
+  if (doleEl && aipassEl && doleEl.value === 'registered_gcode_foreign') {
+    aipassEl.value = 'foreign_ineligible';
+  }
+  evaluateDualTrackForm('student');
+}
+
 function evaluateDualTrackForm(prefix) {
   const formEl = document.getElementById(`${prefix}ReportForm`);
   const doleEl = document.getElementById(`${prefix}_dole_ld_status`);
@@ -3892,6 +3946,7 @@ function evaluateDualTrackForm(prefix) {
   const alertWaitAipass = document.getElementById(`${prefix}-alert-wait-aipass`);
   const alertNoAipass = document.getElementById(`${prefix}-alert-no-aipass`);
   const alertUnder15 = document.getElementById(`${prefix}-alert-under15`);
+  const alertForeign = document.getElementById(`${prefix}-alert-foreign`);
   const scoreEl = document.getElementById(`${prefix}_aipass_score`);
   const lessonsEl = document.getElementById(`${prefix}_aipass_lessons`);
   const scoreLockNote = document.getElementById(`${prefix}-score-lock-note`);
@@ -3918,7 +3973,7 @@ function evaluateDualTrackForm(prefix) {
   }
 
   const dole = doleEl.value;
-  const hideConsent = dole === 'not_registered' || dole === 'under_15' || dole === 'registered_previously';
+  const hideConsent = ['not_registered', 'under_15', 'registered_previously', 'registered_gcode_foreign'].includes(dole);
   if (consentWrap) consentWrap.classList.toggle('hidden', hideConsent);
   if (doleWrap) doleWrap.classList.toggle('lg:col-span-2', hideConsent);
 
@@ -3927,14 +3982,17 @@ function evaluateDualTrackForm(prefix) {
   const isWaitingAipass = aipass === 'via_dole_ld';
   const isNotRegAipass = aipass === 'not_registered';
   const isUnder15Aipass = prefix === 'student' && aipass === 'under_15';
-  const isNoAipassAccount = isWaitingAipass || isNotRegAipass || isUnder15Aipass;
+  const isForeignAipass = prefix === 'student' && aipass === 'foreign_ineligible';
+  const isNoAipassAccount = isWaitingAipass || isNotRegAipass || isUnder15Aipass || isForeignAipass;
 
-  // Logic 0 (LOCK Q3, SCORE, LESSONS, COURSES & USAGE WHEN Q2 = via_dole_ld OR not_registered OR student under_15)
+  // Logic 0 (LOCK Q3, SCORE, LESSONS, COURSES & USAGE WHEN Q2 = via_dole_ld OR not_registered OR student under_15 / foreign_ineligible)
   if (isNoAipassAccount) {
-    if (gemEl.value && !['waiting_aipass_account', 'no_aipass_account', 'under_15_ineligible'].includes(gemEl.value)) {
+    if (gemEl.value && !['waiting_aipass_account', 'no_aipass_account', 'under_15_ineligible', 'foreign_ineligible'].includes(gemEl.value)) {
       gemEl.dataset.prevVal = gemEl.value;
     }
-    gemEl.value = isWaitingAipass ? 'waiting_aipass_account' : (isUnder15Aipass ? 'under_15_ineligible' : 'no_aipass_account');
+    gemEl.value = isWaitingAipass
+      ? 'waiting_aipass_account'
+      : (isForeignAipass ? 'foreign_ineligible' : (isUnder15Aipass ? 'under_15_ineligible' : 'no_aipass_account'));
     gemEl.disabled = true;
 
     if (gemLockBadge) {
@@ -3942,6 +4000,9 @@ function evaluateDualTrackForm(prefix) {
       if (isWaitingAipass) {
         gemLockBadge.textContent = '🔒 รอเปิดบัญชี Ai Pass';
         gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E0EEFF] text-[#265A94] border border-[#BDD8FA]';
+      } else if (isForeignAipass) {
+        gemLockBadge.textContent = '🔒 คนต่างด้าว (ไม่เข้าเกณฑ์)';
+        gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]';
       } else if (isUnder15Aipass) {
         gemLockBadge.textContent = '🔒 อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์)';
         gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]';
@@ -3954,6 +4015,7 @@ function evaluateDualTrackForm(prefix) {
     if (alertWaitAipass) alertWaitAipass.classList.toggle('hidden', !isWaitingAipass);
     if (alertNoAipass) alertNoAipass.classList.toggle('hidden', !isNotRegAipass);
     if (alertUnder15) alertUnder15.classList.toggle('hidden', !isUnder15Aipass);
+    if (alertForeign) alertForeign.classList.toggle('hidden', !isForeignAipass);
 
     // ล็อกคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์
     if (scoreEl) { scoreEl.value = 0; scoreEl.disabled = true; }
@@ -3963,6 +4025,9 @@ function evaluateDualTrackForm(prefix) {
       if (isWaitingAipass) {
         scoreLockNote.className = '-mt-3 text-[11px] text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 rounded-xl';
         scoreLockNote.textContent = '🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากอยู่ระหว่างรอเปิดบัญชี TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)';
+      } else if (isForeignAipass) {
+        scoreLockNote.className = '-mt-3 text-[11px] text-[#475569] bg-[#F8FAFC] border border-[#CBD5E1] px-3 py-1.5 rounded-xl';
+        scoreLockNote.textContent = '🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากนักศึกษาเป็นคนต่างด้าว/ไม่มีสัญชาติไทย ไม่เข้าเกณฑ์รับสิทธิ์ TH AI Passport และ Google Gemini (ระบบจะบันทึกเฉพาะสถานะให้อัตโนมัติ)';
       } else if (isUnder15Aipass) {
         scoreLockNote.className = '-mt-3 text-[11px] text-[#475569] bg-[#F8FAFC] border border-[#CBD5E1] px-3 py-1.5 rounded-xl';
         scoreLockNote.textContent = '🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากผู้เรียนอายุต่ำกว่า 15 ปี ไม่เข้าเกณฑ์การสมัคร TH AI Passport (ระบบจะบันทึกเฉพาะสถานะให้อัตโนมัติ)';
@@ -3980,13 +4045,14 @@ function evaluateDualTrackForm(prefix) {
     if (futureWrap) futureWrap.classList.add('sm:col-span-2');
   } else {
     gemEl.disabled = false;
-    if (['waiting_aipass_account', 'no_aipass_account', 'under_15_ineligible'].includes(gemEl.value)) {
+    if (['waiting_aipass_account', 'no_aipass_account', 'under_15_ineligible', 'foreign_ineligible'].includes(gemEl.value)) {
       gemEl.value = gemEl.dataset.prevVal || 'not_registered';
     }
     if (gemLockBadge) gemLockBadge.classList.add('hidden');
     if (alertWaitAipass) alertWaitAipass.classList.add('hidden');
     if (alertNoAipass) alertNoAipass.classList.add('hidden');
     if (alertUnder15) alertUnder15.classList.add('hidden');
+    if (alertForeign) alertForeign.classList.add('hidden');
 
     if (scoreEl) scoreEl.disabled = false;
     if (lessonsEl) lessonsEl.disabled = false;
@@ -4001,7 +4067,9 @@ function evaluateDualTrackForm(prefix) {
     if (futureWrap) futureWrap.classList.remove('sm:col-span-2');
   }
 
-  const gem = isWaitingAipass ? 'waiting_aipass_account' : (isUnder15Aipass ? 'under_15_ineligible' : (isNotRegAipass ? 'not_registered' : gemEl.value));
+  const gem = isWaitingAipass
+    ? 'waiting_aipass_account'
+    : (isForeignAipass ? 'foreign_ineligible' : (isUnder15Aipass ? 'under_15_ineligible' : (isNotRegAipass ? 'not_registered' : gemEl.value)));
   const score = isNoAipassAccount ? 0 : (parseInt(scoreEl?.value) || 0);
 
   // แสดง Checkbox ย่อยข้อ 1-4 เมื่อเลือกยินยอมไม่ครบทั้ง 4 ข้อ พร้อมตรวจว่าติ๊กอย่างน้อย 1 ข้อหรือยัง
@@ -4017,11 +4085,14 @@ function evaluateDualTrackForm(prefix) {
   // Logic 1 (HARD BLOCK): ข้อมูลขัดแย้งกันระหว่างข้อ 1 / 1.1 กับข้อ 2 / 3
   const skippedConflict = (!hideConsent && consent === 'skipped') && (aipass === 'via_dole_ld' || (!isNoAipassAccount && gem === 'pending_activation'));
   const notRegDoleConflict = (dole === 'not_registered' || dole === 'under_15') && aipass === 'via_dole_ld';
+  const foreignDoleConflict = (dole === 'registered_gcode_foreign') && ['registered', 'via_dole_ld'].includes(aipass);
   const missingConsent2Conflict = isPartialConsent && checkedMissing.includes('2') && aipass === 'via_dole_ld';
-  const hasConflict = skippedConflict || notRegDoleConflict || missingConsent2Conflict;
+  const hasConflict = skippedConflict || notRegDoleConflict || foreignDoleConflict || missingConsent2Conflict;
 
   let conflictMsg = '';
-  if (notRegDoleConflict) {
+  if (foreignDoleConflict) {
+    conflictMsg = 'ข้อ 1 ระบุว่า <strong>เป็นคนต่างด้าว / ไม่มีสัญชาติไทย (รหัส G-Code)</strong> ซึ่งโครงการ TH AI Passport จำกัดเฉพาะผู้มี<strong>สัญชาติไทยและอายุ 15 ปีขึ้นไป</strong>เท่านั้น กรุณาปรับข้อ 2 เป็น <strong>"คนต่างด้าว / ไม่มีสัญชาติไทย (ไม่เข้าเกณฑ์การสมัคร)"</strong>';
+  } else if (notRegDoleConflict) {
     conflictMsg = 'ข้อ 1 ระบุว่า <strong>ยังไม่ได้สมัคร DOLE LD / ยังไม่เข้าเกณฑ์</strong> จึงไม่สามารถเลือกข้อ 2 เป็น <strong>"ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)"</strong> ได้ กรุณาปรับข้อ 1 หรือข้อ 2 ให้ตรงกับสถานะจริง';
   } else if (missingConsent2Conflict) {
     conflictMsg = 'ข้อ 1.1 ระบุว่า <strong>ยังไม่ได้กดยินยอมข้อ 2 (สมัคร TH AI Passport)</strong> จึงไม่สามารถเลือกข้อ 2 เป็น <strong>"ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)"</strong> ได้ กรุณาแก้ไขให้สอดคล้องกัน';
@@ -4066,7 +4137,7 @@ function evaluateDualTrackForm(prefix) {
   if (prevTip) prevTip.classList.toggle('hidden', dole !== 'registered_previously');
 
   // คำแนะนำวิธีสมัคร DOLE LD เมื่อยังไม่สมัครหรือกดข้าม
-  const showGuide = dole === 'not_registered' || (!isUnder15Aipass && (consent === 'skipped' || consent === 'consented_partial'));
+  const showGuide = (dole === 'not_registered' && !isForeignAipass) || (!(isUnder15Aipass || isForeignAipass) && (consent === 'skipped' || consent === 'consented_partial'));
   if (guideBox) guideBox.classList.toggle('hidden', !showGuide);
 
   // Logic 3 (SMART VISIBILITY ข้อ 4): ซ่อนข้อ 4 อัตโนมัติเมื่อดำเนินการครบสมบูรณ์แล้ว
@@ -4121,26 +4192,21 @@ function evaluatePublicTrackForm() {
   const isUnverifiedAipass = aipass === 'account_unverified';
   const isNoAipassAccount = isNotRegAipass || isUnverifiedAipass;
 
-  // ล็อกข้อ 2 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เมื่อยังไม่ได้สมัครหรือยังไม่ได้ยืนยันตัวตน/เริ่มเรียน
+  // ล็อกข้อ 2 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เมื่อยังไม่ได้ยืนยันตัวตน/ยังไม่เริ่มเรียน
   if (isNoAipassAccount) {
     if (gemEl.value && !['no_aipass_account', 'unverified_aipass_account'].includes(gemEl.value)) {
       gemEl.dataset.prevVal = gemEl.value;
     }
-    gemEl.value = isNotRegAipass ? 'no_aipass_account' : 'unverified_aipass_account';
+    gemEl.value = 'unverified_aipass_account';
     gemEl.disabled = true;
 
     if (gemLockBadge) {
       gemLockBadge.classList.remove('hidden');
-      if (isNotRegAipass) {
-        gemLockBadge.textContent = '🔒 ยังไม่สมัคร Ai Pass';
-        gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FEE2E2] text-[#B91C1C] border border-[#FCA5A5]';
-      } else {
-        gemLockBadge.textContent = '🔒 รอยืนยันตัวตน / ยังไม่เริ่มเรียน';
-        gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E0EEFF] text-[#265A94] border border-[#BDD8FA]';
-      }
+      gemLockBadge.textContent = '🔒 รอยืนยันตัวตน / ยังไม่เริ่มเรียน';
+      gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E0EEFF] text-[#265A94] border border-[#BDD8FA]';
     }
 
-    if (alertNoAipass) alertNoAipass.classList.toggle('hidden', !isNotRegAipass);
+    if (alertNoAipass) alertNoAipass.classList.add('hidden');
     if (alertUnverified) alertUnverified.classList.toggle('hidden', !isUnverifiedAipass);
 
     if (scoreEl) { scoreEl.value = 0; scoreEl.disabled = true; }
@@ -4338,7 +4404,7 @@ async function submitMultiReport(event, groupType) {
   const isNoAipassAccount = groupType === 'public'
     ? ['not_registered', 'account_unverified'].includes(fd.get('aipass_status'))
     : (groupType === 'student'
-        ? ['via_dole_ld', 'not_registered', 'under_15'].includes(fd.get('aipass_status'))
+        ? ['via_dole_ld', 'not_registered', 'under_15', 'foreign_ineligible'].includes(fd.get('aipass_status'))
         : ['via_dole_ld', 'not_registered'].includes(fd.get('aipass_status')));
   const isRegOnly = fd.get('reg_only') === 'on' || isNoAipassAccount;
   const selectedIds = isNoAipassAccount ? [] : Array.from(selectedCoursesMap[groupType]);
@@ -4489,13 +4555,15 @@ async function submitMultiReport(event, groupType) {
       const enumMap = { 'ประถม': 'student_primary', 'ม.ต้น': 'student_junior', 'ม.ปลาย': 'student_senior', 'ปวช.': 'student_vocational' };
       learnerTypeEnum = enumMap[eduLevel] || 'student_primary';
       const doleStatus = fd.get('dole_ld_status') || 'not_registered';
-      const consentStatus = (doleStatus === 'not_registered' || doleStatus === 'under_15' || doleStatus === 'registered_previously') ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
+      const consentStatus = ['not_registered', 'under_15', 'registered_previously', 'registered_gcode_foreign'].includes(doleStatus) ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
       const aipassStatus = fd.get('aipass_status') || 'registered';
       const gemStatus = aipassStatus === 'via_dole_ld'
         ? 'waiting_aipass_account'
-        : (aipassStatus === 'under_15'
-            ? 'under_15_ineligible'
-            : (aipassStatus === 'not_registered' ? 'not_registered' : (fd.get('gemini_ent_status') || 'not_registered')));
+        : (aipassStatus === 'foreign_ineligible'
+            ? 'foreign_ineligible'
+            : (aipassStatus === 'under_15'
+                ? 'under_15_ineligible'
+                : (aipassStatus === 'not_registered' ? 'not_registered' : (fd.get('gemini_ent_status') || 'not_registered'))));
       const isAipassReg = aipassStatus === 'registered';
 
       const stuPayload = {
@@ -4513,7 +4581,7 @@ async function submitMultiReport(event, groupType) {
         dole_missing_consents: consentStatus === 'consented_partial' ? missingConsents : [],
         issue_flags: issueFlags,
         gemini_ent_status: gemStatus,
-        gemini_ent_source: ['registered_new', 'registered_previously'].includes(doleStatus) ? 'dole_ld' : 'aipass_1000'
+        gemini_ent_source: ['under_15', 'foreign_ineligible'].includes(aipassStatus) ? 'not_eligible' : (['registered_new', 'registered_previously'].includes(doleStatus) ? 'dole_ld' : 'aipass_1000')
       };
       let { data: stuData, error: stuErr } = await db.from('learners_students').insert([stuPayload]).select('student_id').single();
       if (stuErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status)/i.test(stuErr.message)) {
