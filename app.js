@@ -495,7 +495,8 @@ function isDoleRegistered(row, groupType) {
 function getEffectiveGeminiStatus(row, groupType) {
   const aipass = getEffectiveAipassStatus(row);
   if (groupType !== 'public' && aipass === 'via_dole_ld') return 'waiting_aipass_account';
-  if (groupType !== 'public' && aipass === 'not_registered') return 'not_registered';
+  if (aipass === 'not_registered') return 'not_registered';
+  if (groupType === 'public' && aipass === 'account_unverified') return 'not_registered';
   return row?.gemini_ent_status || 'not_registered';
 }
 
@@ -634,7 +635,7 @@ function calcGroupUnifiedStats(rows, groupType) {
     else if (gem === 'waiting_aipass_account') stats.gemWaitingAccount++;
     else stats.gemNotReg++;
 
-    if (gem !== 'waiting_aipass_account' && !(groupType !== 'public' && aipass === 'not_registered')) {
+    if (aipass === 'registered' && gem !== 'waiting_aipass_account') {
       if (score >= 1000 || gem === 'pending_activation' || gem === 'active') stats.score1000Plus++;
       if (score >= 1000 && (gem === 'collecting_points' || gem === 'not_registered')) stats.readyToClaim1000++;
     }
@@ -1506,7 +1507,14 @@ function exportGroupReportExcel(groupType) {
     base['สถานะ Google Gemini Enterprise'] = getStatusTextThai('gemini', effGem, groupType);
     base['อุปสรรค/ข้อตรวจสอบ'] = flags.length ? flags.map(f => ISSUE_FLAG_LABELS[f] || f).join(' | ') : '-';
     base['คะแนนสะสม AiPass'] = Number(r.aipass_score || 0);
-    base['เกณฑ์ 1,000 คะแนน'] = effGem === 'waiting_aipass_account' ? 'รอเปิดบัญชี AiPASS ก่อน' : (getEffectiveAipassStatus(r) === 'not_registered' ? 'ยังไม่สมัคร AiPASS' : ((Number(r.aipass_score || 0) >= 1000 || ['active', 'pending_activation'].includes(effGem)) ? 'ครบเกณฑ์ 1,000 คะแนนแล้ว' : 'ยังไม่ครบ 1,000 คะแนน'));
+    const effAip = getEffectiveAipassStatus(r);
+    base['เกณฑ์ 1,000 คะแนน'] = effGem === 'waiting_aipass_account'
+      ? 'รอเปิดบัญชี AiPASS ก่อน'
+      : (effAip === 'not_registered'
+          ? 'ยังไม่สมัคร AiPASS'
+          : (effAip === 'account_unverified'
+              ? 'รอยืนยันตัวตน / ยังไม่เริ่มเรียน'
+              : ((Number(r.aipass_score || 0) >= 1000 || ['active', 'pending_activation'].includes(effGem)) ? 'ครบเกณฑ์ 1,000 คะแนนแล้ว' : 'ยังไม่ครบ 1,000 คะแนน')));
     base['จำนวนบทเรียน'] = Number(r.aipass_lessons || 0);
     return base;
   });
@@ -4071,20 +4079,111 @@ function autoFixAipassRegistered(prefix) {
 function evaluatePublicTrackForm() {
   const aipassEl = document.getElementById('public_aipass_status');
   const gemEl = document.getElementById('public_gemini_status');
+  const gemLockBadge = document.getElementById('public-gemini-lock-badge');
+  const alertNoAipass = document.getElementById('public-alert-no-aipass');
+  const alertUnverified = document.getElementById('public-alert-unverified');
   const scoreEl = document.getElementById('public_aipass_score');
+  const lessonsEl = document.getElementById('public_aipass_lessons');
+  const scoreLockNote = document.getElementById('public-score-lock-note');
+  const courseSection = document.getElementById('public-course-section');
+  const certUploadBox = document.getElementById('public-cert-upload-box');
+  const usageWrap = document.getElementById('public-usage-wrap');
+  const usageChoiceEl = document.getElementById('public_usage_choice');
+  const usageCustomEl = document.getElementById('public_usage_custom');
+  const futureWrap = document.getElementById('public-future-wrap');
+  const alertCollecting = document.getElementById('public-alert-collecting');
+  const remainingEl = document.getElementById('public-score-remaining');
   const alert1000 = document.getElementById('public-alert-score1000');
   const guideBox = document.getElementById('public-ai-guide');
   const issuesBox = document.getElementById('public-issues-box');
 
-  if (!aipassEl || !gemEl) return { score1000Alert: false };
+  if (!aipassEl || !gemEl) return { score1000Alert: false, isNoAipassAccount: false };
 
   const aipass = aipassEl.value;
-  const gem = gemEl.value;
-  const score = parseInt(scoreEl?.value) || 0;
+  const isNotRegAipass = aipass === 'not_registered';
+  const isUnverifiedAipass = aipass === 'account_unverified';
+  const isNoAipassAccount = isNotRegAipass || isUnverifiedAipass;
 
-  // Smart Alert สำหรับประชาชน: คะแนน >= 1,000 แต่ยังเลือก "กำลังเก็บคะแนนครบ 1,000"
-  const score1000Alert = score >= 1000 && gem === 'collecting_points';
+  // ล็อกข้อ 2 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เมื่อยังไม่ได้สมัครหรือยังไม่ได้ยืนยันตัวตน/เริ่มเรียน
+  if (isNoAipassAccount) {
+    if (gemEl.value && !['no_aipass_account', 'unverified_aipass_account'].includes(gemEl.value)) {
+      gemEl.dataset.prevVal = gemEl.value;
+    }
+    gemEl.value = isNotRegAipass ? 'no_aipass_account' : 'unverified_aipass_account';
+    gemEl.disabled = true;
+
+    if (gemLockBadge) {
+      gemLockBadge.classList.remove('hidden');
+      if (isNotRegAipass) {
+        gemLockBadge.textContent = '🔒 ยังไม่สมัคร Ai Pass';
+        gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FEE2E2] text-[#B91C1C] border border-[#FCA5A5]';
+      } else {
+        gemLockBadge.textContent = '🔒 รอยืนยันตัวตน / ยังไม่เริ่มเรียน';
+        gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E0EEFF] text-[#265A94] border border-[#BDD8FA]';
+      }
+    }
+
+    if (alertNoAipass) alertNoAipass.classList.toggle('hidden', !isNotRegAipass);
+    if (alertUnverified) alertUnverified.classList.toggle('hidden', !isUnverifiedAipass);
+
+    if (scoreEl) { scoreEl.value = 0; scoreEl.disabled = true; }
+    if (lessonsEl) { lessonsEl.value = 0; lessonsEl.disabled = true; }
+    if (scoreLockNote) {
+      scoreLockNote.classList.remove('hidden');
+      if (isNotRegAipass) {
+        scoreLockNote.className = 'text-[11px] text-[#9A3412] bg-[#FFF2EE] border border-[#F8C4B4] px-3 py-1.5 rounded-xl';
+        scoreLockNote.textContent = '🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากยังไม่ได้สมัคร TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)';
+      } else {
+        scoreLockNote.className = 'text-[11px] text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 rounded-xl';
+        scoreLockNote.textContent = '🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากยังไม่ได้ยืนยันตัวตน / ยังไม่เริ่มเรียนบน TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)';
+      }
+    }
+    if (courseSection) courseSection.classList.add('hidden');
+    if (certUploadBox) certUploadBox.classList.add('hidden');
+
+    if (usageWrap) usageWrap.classList.add('hidden');
+    if (usageChoiceEl) { usageChoiceEl.disabled = true; usageChoiceEl.required = false; }
+    if (usageCustomEl) { usageCustomEl.value = ''; usageCustomEl.disabled = true; }
+    if (futureWrap) futureWrap.classList.add('sm:col-span-2');
+  } else {
+    gemEl.disabled = false;
+    if (['no_aipass_account', 'unverified_aipass_account'].includes(gemEl.value)) {
+      gemEl.value = gemEl.dataset.prevVal || 'not_registered';
+    }
+    if (gemLockBadge) gemLockBadge.classList.add('hidden');
+    if (alertNoAipass) alertNoAipass.classList.add('hidden');
+    if (alertUnverified) alertUnverified.classList.add('hidden');
+
+    if (scoreEl) scoreEl.disabled = false;
+    if (lessonsEl) lessonsEl.disabled = false;
+    if (scoreLockNote) scoreLockNote.classList.add('hidden');
+    if (courseSection) courseSection.classList.remove('hidden');
+    const regOnlyEl = document.getElementById('public_reg_only');
+    if (regOnlyEl && !regOnlyEl.checked) updateCertUploadVisibility('public');
+
+    if (usageWrap) usageWrap.classList.remove('hidden');
+    if (usageChoiceEl) { usageChoiceEl.disabled = false; usageChoiceEl.required = true; }
+    if (usageCustomEl) usageCustomEl.disabled = false;
+    if (futureWrap) futureWrap.classList.remove('sm:col-span-2');
+  }
+
+  const gem = isNoAipassAccount ? 'not_registered' : gemEl.value;
+  const score = isNoAipassAccount ? 0 : (parseInt(scoreEl?.value) || 0);
+
+  // Smart Alert สำหรับประชาชน: เฉพาะเมื่อยืนยันตัวตน Ai Pass แล้ว
+  const score1000Alert = !isNoAipassAccount && score >= 1000 && gem === 'collecting_points';
+  const showCollectingGuide = !isNoAipassAccount && score < 1000 && gem === 'collecting_points';
   if (alert1000) alert1000.classList.toggle('hidden', !score1000Alert);
+  if (alertCollecting) alertCollecting.classList.toggle('hidden', !showCollectingGuide);
+
+  if (remainingEl) {
+    if (showCollectingGuide && score > 0) {
+      remainingEl.textContent = `คะแนนปัจจุบัน ${score.toLocaleString()} คะแนน · ขาดอีก ${(1000 - score).toLocaleString()} คะแนน จะครบเกณฑ์ 1,000 คะแนนเพื่อกดรับสิทธิ์`;
+      remainingEl.classList.remove('hidden');
+    } else {
+      remainingEl.classList.add('hidden');
+    }
+  }
 
   // แสดงคู่มือเมื่อยังไม่สมัครหรือยังไม่รับสิทธิ์
   const needGuide = aipass !== 'registered' || gem === 'not_registered' || gem === 'collecting_points';
@@ -4094,7 +4193,8 @@ function evaluatePublicTrackForm() {
   const isComplete = aipass === 'registered' && gem === 'active';
   if (issuesBox) issuesBox.classList.toggle('hidden', isComplete);
 
-  return { score1000Alert };
+  lucide.createIcons();
+  return { score1000Alert, isNoAipassAccount, isNotRegAipass, isUnverifiedAipass };
 }
 
 function autoUpgradePublicGeminiStatus() {
@@ -4218,7 +4318,9 @@ async function submitMultiReport(event, groupType) {
   event.preventDefault();
   const form = event.target;
   const fd = new FormData(form);
-  const isNoAipassAccount = (groupType === 'staff' || groupType === 'student') && ['via_dole_ld', 'not_registered'].includes(fd.get('aipass_status'));
+  const isNoAipassAccount = groupType === 'public'
+    ? ['not_registered', 'account_unverified'].includes(fd.get('aipass_status'))
+    : ['via_dole_ld', 'not_registered'].includes(fd.get('aipass_status'));
   const isRegOnly = fd.get('reg_only') === 'on' || isNoAipassAccount;
   const selectedIds = isNoAipassAccount ? [] : Array.from(selectedCoursesMap[groupType]);
 
@@ -4404,6 +4506,7 @@ async function submitMultiReport(event, groupType) {
       learnerTypeEnum = 'public';
       const aipassStatus = fd.get('aipass_status') || 'registered';
       const isAipassReg = ['registered', 'account_unverified'].includes(aipassStatus);
+      const gemStatus = isNoAipassAccount ? 'not_registered' : (fd.get('gemini_ent_status') || 'not_registered');
       const pubPayload = {
         full_name: fullName,
         gender: fd.get('gender'),
@@ -4419,9 +4522,9 @@ async function submitMultiReport(event, groupType) {
         dole_missing_consents: [],
         citizen_channel: fd.get('citizen_channel') || 'teacher_support',
         issue_flags: issueFlags,
-        aipass_score: parseInt(fd.get('aipass_score')) || 0,
-        aipass_lessons: parseInt(fd.get('aipass_lessons')) || 0,
-        gemini_ent_status: fd.get('gemini_ent_status'),
+        aipass_score: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_score')) || 0),
+        aipass_lessons: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_lessons')) || 0),
+        gemini_ent_status: gemStatus,
         gemini_ent_source: 'aipass_1000'
       };
       let { data: pubData, error: pubErr } = await db.from('learners_public').insert([pubPayload]).select('public_id').single();

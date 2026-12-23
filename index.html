@@ -2610,13 +2610,18 @@
                   <option value="not_registered">ยังไม่ได้สมัคร TH AI Passport</option>
                 </select>
               </div>
-              <div>
-                <label class="block text-xs font-medium text-[#5A4296] mb-1">ข้อ 2: การรับสิทธิ์ Google Gemini Enterprise Education *</label>
-                <select name="gemini_ent_status" id="public_gemini_status" onchange="evaluatePublicTrackForm()" required class="w-full px-3 py-2.5 rounded-xl border border-[#DFD4FC] bg-white text-xs">
+              <div id="public-gemini-wrap">
+                <label class="block text-xs font-medium text-[#5A4296] mb-1 flex flex-wrap items-center gap-1.5">
+                  <span>ข้อ 2: การรับสิทธิ์ Google Gemini Enterprise Education *</span>
+                  <span id="public-gemini-lock-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FEE2E2] text-[#B91C1C] border border-[#FCA5A5]">🔒 ยังไม่สมัคร Ai Pass</span>
+                </label>
+                <select name="gemini_ent_status" id="public_gemini_status" onchange="evaluatePublicTrackForm()" required class="w-full px-3 py-2.5 rounded-xl border border-[#DFD4FC] bg-white text-xs disabled:bg-[#F3F5F4] disabled:text-[#6E7B75] disabled:cursor-not-allowed">
                   <option value="active">ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
                   <option value="pending_activation">เก็บคะแนนครบ 1,000 คะแนนแล้ว (กดยืนยัน/รอเปิดสิทธิ์เข้าใช้งาน)</option>
                   <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
                   <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
+                  <option value="unverified_aipass_account" hidden>ไม่สามารถรับสิทธิ์ได้ (ต้องยืนยันตัวตนและเริ่มเรียนก่อน)</option>
+                  <option value="no_aipass_account" hidden>ไม่สามารถรับสิทธิ์ได้ (ยังไม่ได้สมัคร TH AI Passport)</option>
                 </select>
               </div>
               <div>
@@ -2629,22 +2634,56 @@
               </div>
             </div>
 
+            <!-- Smart Notice: Public Q1 = not_registered -> Lock Q2, Score, Lessons, Courses & Usage -->
+            <div id="public-alert-no-aipass" class="hidden p-3.5 rounded-xl bg-[#FFF2EE] border border-[#F8C4B4] text-xs text-[#9A3412] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="space-y-1">
+                <p class="font-bold flex items-center gap-1.5"><i data-lucide="lock" class="w-4 h-4 shrink-0 text-[#DC2626]"></i> ไม่สามารถรับสิทธิ์ข้อ 2 และยังไม่สามารถบันทึกคะแนน บทเรียน หลักสูตร หรือการนำไปใช้ประโยชน์ได้</p>
+                <p class="text-[11px] text-[#7C2D12]">เนื่องจากยังไม่ได้สมัครและยืนยันตัวตนบน <strong>TH AI Passport (<a href="https://aipass.go.th" target="_blank" class="underline font-semibold text-[#B91C1C]">aipass.go.th</a>)</strong> กรุณาสมัครและยืนยันตัวตนผ่านแอป <strong>ทางรัฐ</strong> หรือ <strong>ThaID</strong> ให้เรียบร้อยก่อน จึงจะเข้าเรียนสะสมครบ <strong>1,000 คะแนน</strong> เพื่อกดเปิดสิทธิ์ใช้งาน <strong>Google Gemini Enterprise Education</strong> ได้</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <a href="https://aipass.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#DC2626] text-white font-semibold hover:bg-[#B91C1C]">สมัคร aipass.go.th</a>
+                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#FCA5A5] text-[#9A3412] font-semibold">ดูคู่มือ</button>
+              </div>
+            </div>
+
+            <!-- Smart Notice: Public Q1 = account_unverified -> Lock Q2, Score, Lessons, Courses & Usage -->
+            <div id="public-alert-unverified" class="hidden p-3.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#1E40AF] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="space-y-1">
+                <p class="font-bold flex items-center gap-1.5"><i data-lucide="lock" class="w-4 h-4 shrink-0 text-[#2563EB]"></i> ยังไม่สามารถรับสิทธิ์ข้อ 2 หรือบันทึกคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ได้</p>
+                <p class="text-[11px] text-[#334155]">กรุณายืนยันตัวตนผ่านแอป <strong>ทางรัฐ</strong> หรือ <strong>ThaID</strong> และเริ่มเข้าเรียนบน <a href="https://aipass.go.th" target="_blank" class="underline font-semibold text-[#1D4ED8]">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> ก่อน จึงจะสามารถกดเปิดสิทธิ์ใช้งาน <strong>Google Gemini Enterprise Education</strong> ได้</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <a href="https://aipass.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#2563EB] text-white font-semibold hover:bg-[#1D4ED8]">ไปที่ aipass.go.th</a>
+                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#93C5FD] text-[#1E40AF] font-semibold">ดูคู่มือ</button>
+              </div>
+            </div>
+
             <!-- Score & Lessons linked directly to 1,000-point Smart Alert -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
               <div>
                 <label class="block text-xs font-medium text-[#5A4296] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ใช้ตรวจเกณฑ์ 1,000 คะแนนอัตโนมัติ)</label>
-                <input type="number" name="aipass_score" id="public_aipass_score" oninput="evaluatePublicTrackForm()" min="0" value="0" class="w-full px-3.5 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm" />
+                <input type="number" name="aipass_score" id="public_aipass_score" oninput="evaluatePublicTrackForm()" min="0" value="0" class="w-full px-3.5 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
               </div>
               <div>
                 <label class="block text-xs font-medium text-[#5A4296] mb-1">จำนวนบทเรียนสะสม (ถ้ามี)</label>
-                <input type="number" name="aipass_lessons" min="0" value="0" class="w-full px-3.5 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm" />
+                <input type="number" name="aipass_lessons" id="public_aipass_lessons" min="0" value="0" class="w-full px-3.5 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
               </div>
+            </div>
+            <p id="public-score-lock-note" class="hidden text-[11px] text-[#9A3412] bg-[#FFF2EE] border border-[#F8C4B4] px-3 py-1.5 rounded-xl">🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากยังไม่ได้สมัคร TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)</p>
+
+            <!-- Smart Guide: Public collecting_points & score < 1,000 -->
+            <div id="public-alert-collecting" class="hidden p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-xs text-[#92400E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p><strong>แนวทางการรับสิทธิ์ Google Gemini Enterprise Education:</strong> เข้าเรียนคอร์สฟรีบน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> จากนั้นไปที่หน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันรับสิทธิ์ใช้งานฟรี</p>
+                <p id="public-score-remaining" class="text-[11px] font-semibold text-[#B45309] mt-1 hidden"></p>
+              </div>
+              <a href="https://aipass.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#D97706] text-white font-semibold shrink-0 hover:bg-[#B45309]">ไปเก็บคะแนน</a>
             </div>
 
             <!-- Smart Alert: Score >= 1,000 but still collecting_points -->
-            <div id="public-alert-score1000" class="hidden p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-xs text-[#92400E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div id="public-alert-score1000" class="hidden p-3.5 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] text-xs text-[#065F46] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <p><strong>🎉 คะแนนถึงเกณฑ์ 1,000 คะแนนแล้ว!</strong> กรุณาอัปเดตสถานะข้อ 2 เป็น <strong>"เก็บคะแนนครบ 1,000 คะแนนแล้ว (รอเปิดสิทธิ์)"</strong> หรือเข้ากดยืนยันรับสิทธิ์ Google Gemini ที่หน้าโปรไฟล์ aipass.go.th</p>
-              <button type="button" onclick="autoUpgradePublicGeminiStatus()" class="px-3 py-1.5 rounded-lg bg-[#D97706] text-white font-semibold shrink-0 hover:bg-[#B45309]">ปรับสถานะเป็นครบ 1,000 ทันที</button>
+              <button type="button" onclick="autoUpgradePublicGeminiStatus()" class="px-3 py-1.5 rounded-lg bg-[#059669] text-white font-semibold shrink-0 hover:bg-[#047857]">ปรับสถานะเป็นครบ 1,000 ทันที</button>
             </div>
 
             <!-- Onboarding Guide for Public -->
@@ -2671,11 +2710,11 @@
             </div>
           </div>
 
-          <div class="space-y-2">
+          <div id="public-course-section" class="space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <label class="text-xs font-semibold text-[#2C5C4E]">เลือกหลักสูตรที่เรียนจบ (ติ๊กได้หลายหลักสูตร)</label>
               <label class="inline-flex items-center gap-2 text-xs text-[#6E7B75] cursor-pointer">
-                <input type="checkbox" name="reg_only" onchange="toggleCoursePicker('public', this.checked)" class="rounded accent-[#7A5EA8]" />
+                <input type="checkbox" name="reg_only" id="public_reg_only" onchange="toggleCoursePicker('public', this.checked)" class="rounded accent-[#7A5EA8]" />
                 <span>บันทึกเฉพาะสถานะการสมัคร (ยังไม่ได้เรียนจบหลักสูตร)</span>
               </label>
             </div>
@@ -2699,18 +2738,18 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div id="public-usage-wrap">
               <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ *</label>
-              <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
-              <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
+              <select name="usage_choice" id="public_usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"></select>
+              <input type="text" name="usage_custom" id="public_usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
             </div>
-            <div>
+            <div id="public-future-wrap">
               <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
               <textarea name="future_interest" rows="3" placeholder="ระบุหัวข้อที่สนใจ..." class="w-full px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></textarea>
             </div>
           </div>
 
-          <button type="submit" class="w-full py-3 rounded-xl bg-[#7A5EA8] text-white font-medium text-sm hover:bg-[#644891] transition shadow-sm flex items-center justify-center gap-2">
+          <button type="submit" id="public-submit-btn" class="w-full py-3 rounded-xl bg-[#7A5EA8] text-white font-medium text-sm hover:bg-[#644891] disabled:bg-gray-300 disabled:text-gray-500 disabled:hover:bg-gray-300 disabled:shadow-none disabled:cursor-not-allowed transition shadow-sm flex items-center justify-center gap-2">
             <i data-lucide="send" class="w-4 h-4"></i> บันทึกข้อมูลประชาชน
           </button>
         </form>
@@ -2830,7 +2869,7 @@
           </div>
           <ol class="list-decimal list-inside space-y-2 text-sm text-[#4A5550]">
             <li>เตรียมแอป <strong>ทางรัฐ</strong> หรือ <strong>ThaID</strong> และบัญชีอีเมล (Google / Microsoft / Apple)</li>
-            <li>เข้า <a href="https://aipass.go.th" target="_blank" class="text-[#7A5EA8] underline font-semibold">https://aipass.go.th</a> หรือแอป <strong>AiPASS</strong> กดสมัครสมาชิกและยืนยันตัวตน</li>
+            <li>เข้า <a href="https://aipass.go.th" target="_blank" class="text-[#7A5EA8] underline font-semibold">https://aipass.go.th</a> หรือแอป <strong>AiPASS</strong> กดสมัครสมาชิกและยืนยันตัวตนให้เรียบร้อย <span class="text-[#6649AD] font-medium">(หากยังไม่ได้สมัครหรือยังไม่ได้ยืนยันตัวตน จะไม่สามารถเข้าเรียนเก็บคะแนน บันทึกหลักสูตร หรือรับสิทธิ์ Gemini ได้)</span></li>
             <li>เลือกเรียนคอร์สความรู้ด้าน AI ฟรีในระบบ เพื่อสะสมให้ครบ <strong>1,000 คะแนน</strong></li>
             <li>เข้าหน้า <strong>โปรไฟล์ (Profile)</strong> กดปุ่ม <strong>รับสิทธิ์ใช้งาน Gemini Enterprise</strong> และยืนยันเงื่อนไข</li>
             <li>เมื่อถึงวันเปิดสิทธิ์ กดเริ่มใช้งานจากหน้าโปรไฟล์ (หากเข้าครั้งแรกไม่ติด ให้ลองกดซ้ำ 2–3 รอบ)</li>
