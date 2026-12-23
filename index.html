@@ -2259,7 +2259,6 @@
                   <option value="registered_new">สมัคร DOLE LD ใหม่ด้วย ThaID เรียบร้อยแล้ว</option>
                   <option value="registered_previously">สมัคร DOLE LD ไปก่อนหน้านี้เรียบร้อยแล้ว</option>
                   <option value="not_registered">ยังไม่ได้สมัคร DOLE LD</option>
-                  <option value="under_15">อายุต่ำกว่า 15 ปี (ยังไม่เข้าเกณฑ์สมัคร)</option>
                 </select>
               </div>
               <div id="student-consent-wrap">
@@ -2293,6 +2292,7 @@
                   <option value="registered">สมัครและยืนยันตัวตน TH AI Passport แล้ว</option>
                   <option value="via_dole_ld">ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)</option>
                   <option value="not_registered">ยังไม่ได้สมัคร TH AI Passport</option>
+                  <option value="under_15">อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์การสมัคร)</option>
                 </select>
               </div>
               <div id="student-gemini-wrap">
@@ -2307,8 +2307,15 @@
                   <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
                   <option value="waiting_aipass_account" hidden>ไม่สามารถตอบได้ (ต้องเปิดบัญชีเข้าใช้งาน Ai Pass ก่อน)</option>
                   <option value="no_aipass_account" hidden>ไม่สามารถรับสิทธิ์ได้ (ยังไม่ได้สมัคร TH AI Passport)</option>
+                  <option value="under_15_ineligible" hidden>ไม่สามารถรับสิทธิ์ได้ (อายุต่ำกว่า 15 ปี ไม่เข้าเกณฑ์การสมัคร)</option>
                 </select>
               </div>
+            </div>
+
+            <!-- Smart Notice: Q2 = under_15 -> Q3, Score, Lessons, Courses & Usage Locked (เหมือนยังไม่ได้สมัคร) -->
+            <div id="student-alert-under15" class="hidden p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#334155] space-y-1">
+              <p class="font-bold flex items-center gap-1.5 text-[#1E293B]"><i data-lucide="lock" class="w-4 h-4 shrink-0 text-[#64748B]"></i> ผู้เรียนอายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์การสมัคร TH AI Passport)</p>
+              <p class="text-[11px] text-[#475569]">เนื่องจากผู้เรียนอายุต่ำกว่า 15 ปี จึงยังไม่เข้าเกณฑ์รับสิทธิ์สมัคร <strong>TH AI Passport</strong> และ <strong>Google Gemini Enterprise Education</strong> ระบบได้ล็อกคำถามข้อ 3 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ให้อัตโนมัติ (สามารถเลือกอุปสรรคในข้อ 4 และกดบันทึกสถานะได้ทันที)</p>
             </div>
 
             <!-- Smart Notice: Q2 = not_registered -> Q3, Score, Lessons, Courses & Usage Locked -->
@@ -2391,6 +2398,7 @@
                 <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="issue_flags" value="no_email_or_pwd" class="mt-0.5 rounded accent-[#E07A5F]"><span>ยังไม่มีอีเมล / จำรหัสผ่านอีเมลไม่ได้</span></label>
                 <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="issue_flags" value="no_thaid_or_device" class="mt-0.5 rounded accent-[#E07A5F]"><span>ยังไม่ได้ยืนยันตัวตนในแอป ThaID / ไม่มีอุปกรณ์รองรับ</span></label>
                 <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="issue_flags" value="skipped_need_help" class="mt-0.5 rounded accent-[#E07A5F]"><span>เผลอกด "ข้ามขั้นตอนนี้" และต้องการคำแนะนำวิธีกดยินยอมใหม่</span></label>
+                <label class="flex items-start gap-2 cursor-pointer sm:col-span-2"><input type="checkbox" name="issue_flags" value="skipped_under_15" class="mt-0.5 rounded accent-[#E07A5F]"><span>กดปุ่ม "ข้ามขั้นตอนนี้" เนื่องจากผู้เรียนอายุต่ำกว่า 15 ปี ไม่ได้รับสิทธิ์สมัคร TH AI Passport</span></label>
                 <label class="flex items-start gap-2 cursor-pointer sm:col-span-2"><input type="checkbox" name="issue_flags" value="privacy_concern_c3" class="mt-0.5 rounded accent-[#E07A5F]"><span>กังวลเรื่องการส่งต่อข้อมูลไปต่างประเทศ (ยังไม่กดยินยอมข้อ 3)</span></label>
               </div>
             </div>
@@ -2511,6 +2519,7 @@
             <option value="pending_activation">กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)</option>
             <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
             <option value="waiting_aipass_account">รอเปิดบัญชี TH AI Passport (ยังไม่สามารถรับสิทธิ์ได้)</option>
+            <option value="under_15_ineligible">อายุต่ำกว่า 15 ปี (ไม่เข้าเกณฑ์รับสิทธิ์)</option>
             <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
           </select>
         </div>
