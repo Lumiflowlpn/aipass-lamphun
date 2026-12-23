@@ -495,6 +495,7 @@ function isDoleRegistered(row, groupType) {
 function getEffectiveGeminiStatus(row, groupType) {
   const aipass = getEffectiveAipassStatus(row);
   if (groupType !== 'public' && aipass === 'via_dole_ld') return 'waiting_aipass_account';
+  if (groupType !== 'public' && aipass === 'not_registered') return 'not_registered';
   return row?.gemini_ent_status || 'not_registered';
 }
 
@@ -633,7 +634,7 @@ function calcGroupUnifiedStats(rows, groupType) {
     else if (gem === 'waiting_aipass_account') stats.gemWaitingAccount++;
     else stats.gemNotReg++;
 
-    if (gem !== 'waiting_aipass_account') {
+    if (gem !== 'waiting_aipass_account' && !(groupType !== 'public' && aipass === 'not_registered')) {
       if (score >= 1000 || gem === 'pending_activation' || gem === 'active') stats.score1000Plus++;
       if (score >= 1000 && (gem === 'collecting_points' || gem === 'not_registered')) stats.readyToClaim1000++;
     }
@@ -1457,7 +1458,7 @@ function renderGroupReportTable(groupType) {
         <td class="px-3 py-2.5 text-center">${getGeminiBadgeHtml(getEffectiveGeminiStatus(r, groupType), groupType)}</td>
         <td class="px-3 py-2.5 text-right text-[#4A5550]">
           <span class="font-semibold">${Number(r.aipass_score || 0).toLocaleString()}</span> คะแนน
-          ${getEffectiveGeminiStatus(r, groupType) !== 'waiting_aipass_account' && Number(r.aipass_score || 0) >= 1000 && ['collecting_points', 'not_registered'].includes(getEffectiveGeminiStatus(r, groupType)) ? '<br><span class="inline-block px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#047857] text-[10px] font-semibold">ครบ 1,000 พร้อมกดรับสิทธิ์</span>' : ''}
+          ${getEffectiveAipassStatus(r) === 'registered' && Number(r.aipass_score || 0) >= 1000 && ['collecting_points', 'not_registered'].includes(getEffectiveGeminiStatus(r, groupType)) ? '<br><span class="inline-block px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#047857] text-[10px] font-semibold">ครบ 1,000 พร้อมกดรับสิทธิ์</span>' : ''}
           <br><span class="text-[10px] text-[#6E7B75]">${Number(r.aipass_lessons || 0).toLocaleString()} บทเรียน</span>
         </td>
       </tr>
@@ -1505,7 +1506,7 @@ function exportGroupReportExcel(groupType) {
     base['สถานะ Google Gemini Enterprise'] = getStatusTextThai('gemini', effGem, groupType);
     base['อุปสรรค/ข้อตรวจสอบ'] = flags.length ? flags.map(f => ISSUE_FLAG_LABELS[f] || f).join(' | ') : '-';
     base['คะแนนสะสม AiPass'] = Number(r.aipass_score || 0);
-    base['เกณฑ์ 1,000 คะแนน'] = effGem === 'waiting_aipass_account' ? 'รอเปิดบัญชี AiPASS ก่อน' : ((Number(r.aipass_score || 0) >= 1000 || ['active', 'pending_activation'].includes(effGem)) ? 'ครบเกณฑ์ 1,000 คะแนนแล้ว' : 'ยังไม่ครบ 1,000 คะแนน');
+    base['เกณฑ์ 1,000 คะแนน'] = effGem === 'waiting_aipass_account' ? 'รอเปิดบัญชี AiPASS ก่อน' : (getEffectiveAipassStatus(r) === 'not_registered' ? 'ยังไม่สมัคร AiPASS' : ((Number(r.aipass_score || 0) >= 1000 || ['active', 'pending_activation'].includes(effGem)) ? 'ครบเกณฑ์ 1,000 คะแนนแล้ว' : 'ยังไม่ครบ 1,000 คะแนน'));
     base['จำนวนบทเรียน'] = Number(r.aipass_lessons || 0);
     return base;
   });
@@ -3863,20 +3864,27 @@ const selectedCoursesMap = { staff: new Set(), student: new Set(), public: new S
 
 // ======================== SMART VALIDATION & DUAL-TRACK FORM LOGIC ========================
 function evaluateDualTrackForm(prefix) {
+  const formEl = document.getElementById(`${prefix}ReportForm`);
   const doleEl = document.getElementById(`${prefix}_dole_ld_status`);
   const doleWrap = document.getElementById(`${prefix}-dole-wrap`);
   const consentWrap = document.getElementById(`${prefix}-consent-wrap`);
   const consentEl = document.getElementById(`${prefix}_dole_consent_status`);
   const missingBox = document.getElementById(`${prefix}-missing-consent-box`);
+  const missingWarn = document.getElementById(`${prefix}-missing-consent-warn`);
   const aipassEl = document.getElementById(`${prefix}_aipass_status`);
   const gemEl = document.getElementById(`${prefix}_gemini_status`);
   const gemLockBadge = document.getElementById(`${prefix}-gemini-lock-badge`);
   const alertWaitAipass = document.getElementById(`${prefix}-alert-wait-aipass`);
+  const alertNoAipass = document.getElementById(`${prefix}-alert-no-aipass`);
   const scoreEl = document.getElementById(`${prefix}_aipass_score`);
   const lessonsEl = document.getElementById(`${prefix}_aipass_lessons`);
   const scoreLockNote = document.getElementById(`${prefix}-score-lock-note`);
   const courseSection = document.getElementById(`${prefix}-course-section`);
   const certUploadBox = document.getElementById(`${prefix}-cert-upload-box`);
+  const usageWrap = document.getElementById(`${prefix}-usage-wrap`);
+  const usageChoiceEl = document.getElementById(`${prefix}_usage_choice`);
+  const usageCustomEl = document.getElementById(`${prefix}_usage_custom`);
+  const futureWrap = document.getElementById(`${prefix}-future-wrap`);
   const alertConflict = document.getElementById(`${prefix}-alert-conflict`);
   const alertConflictMsg = document.getElementById(`${prefix}-alert-conflict-msg`);
   const alertAipassMismatch = document.getElementById(`${prefix}-alert-aipass-mismatch`);
@@ -3886,9 +3894,12 @@ function evaluateDualTrackForm(prefix) {
   const prevTip = document.getElementById(`${prefix}-dole-prev-tip`);
   const guideBox = document.getElementById(`${prefix}-dole-guide`);
   const issuesBox = document.getElementById(`${prefix}-issues-box`);
+  const submitBlockNote = document.getElementById(`${prefix}-submit-block-note`);
   const submitBtn = document.getElementById(`${prefix}-submit-btn`);
 
-  if (!doleEl || !consentEl || !aipassEl || !gemEl) return { hasConflict: false, score1000Alert: false, isWaitingAipass: false };
+  if (!doleEl || !consentEl || !aipassEl || !gemEl) {
+    return { hasConflict: false, shouldBlockSubmit: false, score1000Alert: false, isWaitingAipass: false, isNotRegAipass: false, isNoAipassAccount: false };
+  }
 
   const dole = doleEl.value;
   const hideConsent = dole === 'not_registered' || dole === 'under_15' || dole === 'registered_previously';
@@ -3898,29 +3909,59 @@ function evaluateDualTrackForm(prefix) {
   const consent = hideConsent ? 'NOT_APPLICABLE' : consentEl.value;
   const aipass = aipassEl.value;
   const isWaitingAipass = aipass === 'via_dole_ld';
+  const isNotRegAipass = aipass === 'not_registered';
+  const isNoAipassAccount = isWaitingAipass || isNotRegAipass;
 
-  // Logic 0 (LOCK Q3 WHEN Q2 = via_dole_ld): ต้องเปิดบัญชีเข้าใช้งาน TH AI Passport ก่อนจึงจะเก็บคะแนนและตอบข้อ 3 ได้
-  if (isWaitingAipass) {
-    if (gemEl.value && gemEl.value !== 'waiting_aipass_account') {
+  // Logic 0 (LOCK Q3, SCORE, LESSONS, COURSES & USAGE WHEN Q2 = via_dole_ld OR not_registered)
+  if (isNoAipassAccount) {
+    if (gemEl.value && !['waiting_aipass_account', 'no_aipass_account'].includes(gemEl.value)) {
       gemEl.dataset.prevVal = gemEl.value;
     }
-    gemEl.value = 'waiting_aipass_account';
+    gemEl.value = isWaitingAipass ? 'waiting_aipass_account' : 'no_aipass_account';
     gemEl.disabled = true;
-    if (gemLockBadge) gemLockBadge.classList.remove('hidden');
-    if (alertWaitAipass) alertWaitAipass.classList.remove('hidden');
 
+    if (gemLockBadge) {
+      gemLockBadge.classList.remove('hidden');
+      if (isWaitingAipass) {
+        gemLockBadge.textContent = '🔒 รอเปิดบัญชี Ai Pass';
+        gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E0EEFF] text-[#265A94] border border-[#BDD8FA]';
+      } else {
+        gemLockBadge.textContent = '🔒 ยังไม่สมัคร Ai Pass';
+        gemLockBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FEE2E2] text-[#B91C1C] border border-[#FCA5A5]';
+      }
+    }
+
+    if (alertWaitAipass) alertWaitAipass.classList.toggle('hidden', !isWaitingAipass);
+    if (alertNoAipass) alertNoAipass.classList.toggle('hidden', !isNotRegAipass);
+
+    // ล็อกคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์
     if (scoreEl) { scoreEl.value = 0; scoreEl.disabled = true; }
     if (lessonsEl) { lessonsEl.value = 0; lessonsEl.disabled = true; }
-    if (scoreLockNote) scoreLockNote.classList.remove('hidden');
+    if (scoreLockNote) {
+      scoreLockNote.classList.remove('hidden');
+      if (isWaitingAipass) {
+        scoreLockNote.className = '-mt-3 text-[11px] text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 rounded-xl';
+        scoreLockNote.textContent = '🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากอยู่ระหว่างรอเปิดบัญชี TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)';
+      } else {
+        scoreLockNote.className = '-mt-3 text-[11px] text-[#9A3412] bg-[#FFF2EE] border border-[#F8C4B4] px-3 py-1.5 rounded-xl';
+        scoreLockNote.textContent = '🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากยังไม่ได้สมัคร TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)';
+      }
+    }
     if (courseSection) courseSection.classList.add('hidden');
     if (certUploadBox) certUploadBox.classList.add('hidden');
+
+    if (usageWrap) usageWrap.classList.add('hidden');
+    if (usageChoiceEl) { usageChoiceEl.disabled = true; usageChoiceEl.required = false; }
+    if (usageCustomEl) { usageCustomEl.value = ''; usageCustomEl.disabled = true; }
+    if (futureWrap) futureWrap.classList.add('sm:col-span-2');
   } else {
     gemEl.disabled = false;
-    if (gemEl.value === 'waiting_aipass_account') {
+    if (['waiting_aipass_account', 'no_aipass_account'].includes(gemEl.value)) {
       gemEl.value = gemEl.dataset.prevVal || 'not_registered';
     }
     if (gemLockBadge) gemLockBadge.classList.add('hidden');
     if (alertWaitAipass) alertWaitAipass.classList.add('hidden');
+    if (alertNoAipass) alertNoAipass.classList.add('hidden');
 
     if (scoreEl) scoreEl.disabled = false;
     if (lessonsEl) lessonsEl.disabled = false;
@@ -3928,35 +3969,62 @@ function evaluateDualTrackForm(prefix) {
     if (courseSection) courseSection.classList.remove('hidden');
     const regOnlyEl = document.getElementById(`${prefix}_reg_only`);
     if (regOnlyEl && !regOnlyEl.checked) updateCertUploadVisibility(prefix);
+
+    if (usageWrap) usageWrap.classList.remove('hidden');
+    if (usageChoiceEl) { usageChoiceEl.disabled = false; usageChoiceEl.required = true; }
+    if (usageCustomEl) usageCustomEl.disabled = false;
+    if (futureWrap) futureWrap.classList.remove('sm:col-span-2');
   }
 
-  const gem = isWaitingAipass ? 'waiting_aipass_account' : gemEl.value;
-  const score = isWaitingAipass ? 0 : (parseInt(scoreEl?.value) || 0);
+  const gem = isWaitingAipass ? 'waiting_aipass_account' : (isNotRegAipass ? 'not_registered' : gemEl.value);
+  const score = isNoAipassAccount ? 0 : (parseInt(scoreEl?.value) || 0);
 
-  // แสดง Checkbox ย่อยข้อ 1-4 เมื่อเลือกยินยอมไม่ครบทั้ง 4 ข้อ
-  if (missingBox) missingBox.classList.toggle('hidden', hideConsent || consent !== 'consented_partial');
+  // แสดง Checkbox ย่อยข้อ 1-4 เมื่อเลือกยินยอมไม่ครบทั้ง 4 ข้อ พร้อมตรวจว่าติ๊กอย่างน้อย 1 ข้อหรือยัง
+  const isPartialConsent = !hideConsent && consent === 'consented_partial';
+  if (missingBox) missingBox.classList.toggle('hidden', !isPartialConsent);
+
+  const checkedMissing = formEl
+    ? Array.from(formEl.querySelectorAll('input[name="missing_consent"]:checked')).map(el => el.value)
+    : [];
+  const missingConsentEmpty = isPartialConsent && checkedMissing.length === 0;
+  if (missingWarn) missingWarn.classList.toggle('hidden', !missingConsentEmpty);
 
   // Logic 1 (HARD BLOCK): ข้อมูลขัดแย้งกันระหว่างข้อ 1 / 1.1 กับข้อ 2 / 3
-  const skippedConflict = (!hideConsent && consent === 'skipped') && (aipass === 'via_dole_ld' || (!isWaitingAipass && gem === 'pending_activation'));
+  const skippedConflict = (!hideConsent && consent === 'skipped') && (aipass === 'via_dole_ld' || (!isNoAipassAccount && gem === 'pending_activation'));
   const notRegDoleConflict = (dole === 'not_registered' || dole === 'under_15') && aipass === 'via_dole_ld';
-  const hasConflict = skippedConflict || notRegDoleConflict;
+  const missingConsent2Conflict = isPartialConsent && checkedMissing.includes('2') && aipass === 'via_dole_ld';
+  const hasConflict = skippedConflict || notRegDoleConflict || missingConsent2Conflict;
+
   let conflictMsg = '';
   if (notRegDoleConflict) {
     conflictMsg = 'ข้อ 1 ระบุว่า <strong>ยังไม่ได้สมัคร DOLE LD / ยังไม่เข้าเกณฑ์</strong> จึงไม่สามารถเลือกข้อ 2 เป็น <strong>"ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)"</strong> ได้ กรุณาปรับข้อ 1 หรือข้อ 2 ให้ตรงกับสถานะจริง';
+  } else if (missingConsent2Conflict) {
+    conflictMsg = 'ข้อ 1.1 ระบุว่า <strong>ยังไม่ได้กดยินยอมข้อ 2 (สมัคร TH AI Passport)</strong> จึงไม่สามารถเลือกข้อ 2 เป็น <strong>"ยินยอมสมัครผ่าน DOLE LD แล้ว (รอเปิดบัญชี)"</strong> ได้ กรุณาแก้ไขให้สอดคล้องกัน';
   } else if (skippedConflict) {
     conflictMsg = 'การกดปุ่ม <strong>"ข้ามขั้นตอนนี้"</strong> จะไม่ส่งรายชื่อไปเปิดบัญชี TH AI Passport กรุณาล็อกอิน DOLE LD ใหม่เพื่อกดยินยอมครบ 4 ข้อ หรือปรับตัวเลือกข้อ 2 / ข้อ 3 ให้ตรงกับสถานะจริง';
   }
   if (alertConflictMsg && conflictMsg) alertConflictMsg.innerHTML = conflictMsg;
   if (alertConflict) alertConflict.classList.toggle('hidden', !hasConflict);
-  if (submitBtn) submitBtn.disabled = hasConflict;
 
-  // Logic 1B (CONSISTENCY WARNING): ข้อ 2 = ยังไม่ได้สมัคร TH AI Passport แต่ข้อ 3 ระบุว่าสมัคร Ai Pass / กำลังเก็บคะแนน / รับสิทธิ์แล้ว
-  const hasAipassMismatch = !isWaitingAipass && aipass === 'not_registered' && ['collecting_points', 'pending_activation', 'active'].includes(gem);
+  // Logic 1B (CONSISTENCY WARNING - Fail-safe): ข้อ 2 ยังไม่ได้สมัคร AiPASS แต่ข้อ 3 ระบุว่ารับสิทธิ์/กำลังเก็บคะแนนแล้ว
+  const hasAipassMismatch = !isNoAipassAccount && aipass === 'not_registered' && ['collecting_points', 'pending_activation', 'active'].includes(gem);
   if (alertAipassMismatch) alertAipassMismatch.classList.toggle('hidden', !hasAipassMismatch);
 
+  // ปิดปุ่มบันทึกข้อมูลทันทีหากมีการแจ้งเตือนตรวจสอบความสอดคล้อง ข้อมูลขัดแย้ง หรือต้องแก้ไข
+  const shouldBlockSubmit = hasConflict || hasAipassMismatch || missingConsentEmpty;
+  if (submitBtn) submitBtn.disabled = shouldBlockSubmit;
+  if (submitBlockNote) {
+    submitBlockNote.classList.toggle('hidden', !shouldBlockSubmit);
+    if (shouldBlockSubmit) {
+      submitBlockNote.textContent = missingConsentEmpty && !hasConflict && !hasAipassMismatch
+        ? '⛔ ปุ่มบันทึกข้อมูลถูกปิดใช้งานชั่วคราว กรุณาติ๊กระบุข้อที่ยังไม่ได้กดยินยอมบน DOLE LD อย่างน้อย 1 ข้อก่อนบันทึก'
+        : '⛔ ปุ่มบันทึกข้อมูลถูกปิดใช้งานชั่วคราว กรุณาตรวจสอบความสอดคล้องและแก้ไขข้อมูลตามคำแจ้งเตือนด้านบนให้ถูกต้องก่อนบันทึก';
+    }
+  }
+
   // Logic 2 (ACCURATE 1,000-POINT TRACKING สำหรับบุคลากรและนักศึกษา — เฉพาะเมื่อเปิดบัญชี Ai Pass แล้ว)
-  const score1000Alert = !isWaitingAipass && aipass === 'registered' && gem === 'collecting_points' && score >= 1000;
-  const showCollectingGuide = !isWaitingAipass && aipass === 'registered' && gem === 'collecting_points' && score < 1000;
+  const score1000Alert = !isNoAipassAccount && aipass === 'registered' && gem === 'collecting_points' && score >= 1000;
+  const showCollectingGuide = !isNoAipassAccount && aipass === 'registered' && gem === 'collecting_points' && score < 1000;
   if (alert1000) alert1000.classList.toggle('hidden', !showCollectingGuide);
   if (alertReady1000) alertReady1000.classList.toggle('hidden', !score1000Alert);
 
@@ -3981,7 +4049,7 @@ function evaluateDualTrackForm(prefix) {
   if (issuesBox) issuesBox.classList.toggle('hidden', isAllComplete);
 
   lucide.createIcons();
-  return { hasConflict, conflictMsg, score1000Alert, hasAipassMismatch, isWaitingAipass };
+  return { hasConflict, conflictMsg, score1000Alert, hasAipassMismatch, missingConsentEmpty, shouldBlockSubmit, isWaitingAipass, isNotRegAipass, isNoAipassAccount };
 }
 
 function autoUpgradeGroupGeminiStatus(prefix) {
@@ -4150,18 +4218,23 @@ async function submitMultiReport(event, groupType) {
   event.preventDefault();
   const form = event.target;
   const fd = new FormData(form);
-  const isWaitingAipass = (groupType === 'staff' || groupType === 'student') && (fd.get('aipass_status') === 'via_dole_ld');
-  const isRegOnly = fd.get('reg_only') === 'on' || isWaitingAipass;
-  const selectedIds = isWaitingAipass ? [] : Array.from(selectedCoursesMap[groupType]);
+  const isNoAipassAccount = (groupType === 'staff' || groupType === 'student') && ['via_dole_ld', 'not_registered'].includes(fd.get('aipass_status'));
+  const isRegOnly = fd.get('reg_only') === 'on' || isNoAipassAccount;
+  const selectedIds = isNoAipassAccount ? [] : Array.from(selectedCoursesMap[groupType]);
 
   // ตรวจสอบ Smart Validation ก่อนบันทึก
   if (groupType === 'staff' || groupType === 'student') {
     const check = evaluateDualTrackForm(groupType);
-    if (check.hasConflict) {
+    if (check.shouldBlockSubmit) {
+      const errHtml = check.hasConflict
+        ? (check.conflictMsg || 'กรุณาตรวจสอบตัวเลือกข้อ 1, ข้อ 2 และข้อ 3 ให้สอดคล้องกัน')
+        : (check.missingConsentEmpty
+            ? 'กรุณาติ๊กระบุข้อที่ยังไม่ได้กดยินยอมบน DOLE LD อย่างน้อย 1 ข้อก่อนบันทึก'
+            : 'กรุณาตรวจสอบความสอดคล้องข้อ 2 และข้อ 3 ให้ถูกต้องก่อนบันทึกข้อมูล');
       Swal.fire({
         icon: 'error',
-        title: 'ไม่สามารถบันทึกได้: ข้อมูลขัดแย้งกัน',
-        html: `<div class="text-xs text-left">${check.conflictMsg || 'กรุณาตรวจสอบตัวเลือกข้อ 1, ข้อ 2 และข้อ 3 ให้สอดคล้องกัน'}</div>`,
+        title: 'ไม่สามารถบันทึกข้อมูลได้',
+        html: `<div class="text-xs text-left">${errHtml}</div>`,
         confirmButtonColor: '#E07A5F'
       });
       return;
@@ -4249,7 +4322,9 @@ async function submitMultiReport(event, groupType) {
       const doleStatus = fd.get('dole_ld_status') || 'not_registered';
       const consentStatus = (doleStatus === 'not_registered' || doleStatus === 'registered_previously') ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
       const aipassStatus = fd.get('aipass_status') || 'registered';
-      const gemStatus = aipassStatus === 'via_dole_ld' ? 'waiting_aipass_account' : (fd.get('gemini_ent_status') || 'not_registered');
+      const gemStatus = aipassStatus === 'via_dole_ld'
+        ? 'waiting_aipass_account'
+        : (aipassStatus === 'not_registered' ? 'not_registered' : (fd.get('gemini_ent_status') || 'not_registered'));
       const isAipassReg = aipassStatus === 'registered';
 
       const staffPayload = {
@@ -4260,8 +4335,8 @@ async function submitMultiReport(event, groupType) {
         subdistrict_id: subdistrictId,
         aipass_registered: isAipassReg,
         aipass_status: aipassStatus,
-        aipass_score: aipassStatus === 'via_dole_ld' ? 0 : (parseInt(fd.get('aipass_score')) || 0),
-        aipass_lessons: aipassStatus === 'via_dole_ld' ? 0 : (parseInt(fd.get('aipass_lessons')) || 0),
+        aipass_score: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_score')) || 0),
+        aipass_lessons: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_lessons')) || 0),
         dole_ld_status: doleStatus,
         dole_consent_status: consentStatus,
         dole_missing_consents: consentStatus === 'consented_partial' ? missingConsents : [],
@@ -4295,7 +4370,9 @@ async function submitMultiReport(event, groupType) {
       const doleStatus = fd.get('dole_ld_status') || 'not_registered';
       const consentStatus = (doleStatus === 'not_registered' || doleStatus === 'under_15' || doleStatus === 'registered_previously') ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
       const aipassStatus = fd.get('aipass_status') || 'registered';
-      const gemStatus = aipassStatus === 'via_dole_ld' ? 'waiting_aipass_account' : (fd.get('gemini_ent_status') || 'not_registered');
+      const gemStatus = aipassStatus === 'via_dole_ld'
+        ? 'waiting_aipass_account'
+        : (aipassStatus === 'not_registered' ? 'not_registered' : (fd.get('gemini_ent_status') || 'not_registered'));
       const isAipassReg = aipassStatus === 'registered';
 
       const stuPayload = {
@@ -4306,8 +4383,8 @@ async function submitMultiReport(event, groupType) {
         subdistrict_id: subdistrictId,
         aipass_registered: isAipassReg,
         aipass_status: aipassStatus,
-        aipass_score: aipassStatus === 'via_dole_ld' ? 0 : (parseInt(fd.get('aipass_score')) || 0),
-        aipass_lessons: aipassStatus === 'via_dole_ld' ? 0 : (parseInt(fd.get('aipass_lessons')) || 0),
+        aipass_score: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_score')) || 0),
+        aipass_lessons: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_lessons')) || 0),
         dole_ld_status: doleStatus,
         dole_consent_status: consentStatus,
         dole_missing_consents: consentStatus === 'consented_partial' ? missingConsents : [],
@@ -4358,6 +4435,9 @@ async function submitMultiReport(event, groupType) {
       learnerRefId = pubData.public_id;
     }
 
+    const usageChoiceVal = isNoAipassAccount ? null : (fd.get('usage_choice') || null);
+    const usageCustomVal = isNoAipassAccount ? null : (fd.get('usage_custom') || null);
+
     const recordsToInsert = isRegOnly
       ? [{
           round_id: activeRoundId,
@@ -4369,8 +4449,8 @@ async function submitMultiReport(event, groupType) {
           course_id: null,
           record_mode: 'registration_only',
           cert_drive_url: null,
-          usage_choice: fd.get('usage_choice'),
-          usage_custom: fd.get('usage_custom') || null,
+          usage_choice: usageChoiceVal,
+          usage_custom: usageCustomVal,
           future_interest: fd.get('future_interest') || null
         }]
       : selectedIds.map(cid => ({
@@ -4383,12 +4463,16 @@ async function submitMultiReport(event, groupType) {
           course_id: cid,
           record_mode: 'course_completed',
           cert_drive_url: certUrl,
-          usage_choice: fd.get('usage_choice'),
-          usage_custom: fd.get('usage_custom') || null,
+          usage_choice: usageChoiceVal,
+          usage_custom: usageCustomVal,
           future_interest: fd.get('future_interest') || null
         }));
 
-    const { error: recErr } = await db.from('learning_records').insert(recordsToInsert);
+    let { error: recErr } = await db.from('learning_records').insert(recordsToInsert);
+    if (recErr && /usage_choice/i.test(recErr.message)) {
+      const fallbackRecs = recordsToInsert.map(r => ({ ...r, usage_choice: r.usage_choice || '-' }));
+      ({ error: recErr } = await db.from('learning_records').insert(fallbackRecs));
+    }
     if (recErr) throw recErr;
 
     Swal.fire({

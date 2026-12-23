@@ -1938,13 +1938,14 @@
 
             <!-- Conditional: Missing Consent Checkboxes (ข้อ 1–4) when ข้อ 1.1 = consented_partial -->
             <div id="staff-missing-consent-box" class="hidden p-3.5 rounded-xl bg-white border border-[#F8DF9D] space-y-2 text-xs">
-              <p class="font-semibold text-[#855A18]">กรุณาติ๊กระบุข้อที่ยังไม่ได้กดยินยอมบน DOLE LD:</p>
+              <p class="font-semibold text-[#855A18]">กรุณาติ๊กระบุข้อที่ยังไม่ได้กดยินยอมบน DOLE LD: *</p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[#4A5550]">
-                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="1" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 1: รับทราบประกาศความเป็นส่วนตัว (PDPA)</span></label>
-                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="2" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 2: เปิดเผยข้อมูลแก่ สดช. เพื่อสมัคร TH AI Passport</span></label>
-                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="3" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 3: เปิดเผยข้อมูลแก่ Google เพื่อจัดสรรสิทธิ์ Gemini (โอนข้อมูล ตปท.)</span></label>
-                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="4" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 4: รับรองความถูกต้องของอีเมลและข้อมูล</span></label>
+                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="1" onchange="evaluateDualTrackForm('staff')" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 1: รับทราบประกาศความเป็นส่วนตัว (PDPA)</span></label>
+                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="2" onchange="evaluateDualTrackForm('staff')" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 2: เปิดเผยข้อมูลแก่ สดช. เพื่อสมัคร TH AI Passport</span></label>
+                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="3" onchange="evaluateDualTrackForm('staff')" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 3: เปิดเผยข้อมูลแก่ Google เพื่อจัดสรรสิทธิ์ Gemini (โอนข้อมูล ตปท.)</span></label>
+                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="4" onchange="evaluateDualTrackForm('staff')" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 4: รับรองความถูกต้องของอีเมลและข้อมูล</span></label>
               </div>
+              <p id="staff-missing-consent-warn" class="hidden text-[11px] font-semibold text-[#B91C1C]">⚠ กรุณาติ๊กระบุข้อที่ยังไม่ได้กดยินยอมอย่างน้อย 1 ข้อก่อนบันทึกข้อมูล</p>
             </div>
 
             <!-- Row 2: ข้อ 2 & ข้อ 3 -->
@@ -1968,7 +1969,20 @@
                   <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
                   <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
                   <option value="waiting_aipass_account" hidden>ไม่สามารถตอบได้ (ต้องเปิดบัญชีเข้าใช้งาน Ai Pass ก่อน)</option>
+                  <option value="no_aipass_account" hidden>ไม่สามารถรับสิทธิ์ได้ (ยังไม่ได้สมัคร TH AI Passport)</option>
                 </select>
+              </div>
+            </div>
+
+            <!-- Smart Notice: Q2 = not_registered -> Q3, Score, Lessons, Courses & Usage Locked -->
+            <div id="staff-alert-no-aipass" class="hidden p-3.5 rounded-xl bg-[#FFF2EE] border border-[#F8C4B4] text-xs text-[#9A3412] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="space-y-1">
+                <p class="font-bold flex items-center gap-1.5"><i data-lucide="lock" class="w-4 h-4 shrink-0 text-[#DC2626]"></i> ไม่สามารถรับสิทธิ์ข้อ 3 และยังไม่สามารถบันทึกคะแนน บทเรียน หลักสูตร หรือการนำไปใช้ประโยชน์ได้</p>
+                <p class="text-[11px] text-[#7C2D12]">เนื่องจากยังไม่ได้สมัครและเปิดบัญชีเข้าใช้งาน <strong>TH AI Passport (<a href="https://aipass.go.th" target="_blank" class="underline font-semibold text-[#B91C1C]">aipass.go.th</a>)</strong> กรุณาสมัครเปิดบัญชีให้เรียบร้อยก่อน จึงจะสามารถเข้าเรียนสะสมครบ <strong>1,000 คะแนน</strong> เพื่อกดเปิดสิทธิ์ใช้งาน <strong>Google Gemini Enterprise Education</strong> ได้</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <a href="https://aipass.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#DC2626] text-white font-semibold hover:bg-[#B91C1C]">สมัคร aipass.go.th</a>
+                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#FCA5A5] text-[#9A3412] font-semibold">ดูคู่มือ</button>
               </div>
             </div>
 
@@ -2087,18 +2101,19 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div id="staff-usage-wrap">
               <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ (ตอบครั้งเดียวต่อรอบ) *</label>
-              <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
-              <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
+              <select name="usage_choice" id="staff_usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"></select>
+              <input type="text" name="usage_custom" id="staff_usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
             </div>
-            <div>
+            <div id="staff-future-wrap">
               <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
               <textarea name="future_interest" rows="3" placeholder="ระบุหัวข้อหรือเครื่องมือ AI ที่สนใจ..." class="w-full px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></textarea>
             </div>
           </div>
 
-          <button type="submit" id="staff-submit-btn" class="w-full py-3 rounded-xl bg-[#3D7A68] text-white font-medium text-sm hover:bg-[#2C5C4E] disabled:bg-gray-300 disabled:cursor-not-allowed transition shadow-sm flex items-center justify-center gap-2">
+          <p id="staff-submit-block-note" class="hidden p-3 rounded-xl bg-[#FEE2E2] border border-[#FCA5A5] text-xs font-semibold text-[#991B1B] text-center">⛔ ปุ่มบันทึกข้อมูลถูกปิดใช้งานชั่วคราว กรุณาตรวจสอบความสอดคล้องและแก้ไขข้อมูลตามคำแจ้งเตือนด้านบนให้ถูกต้องก่อนบันทึก</p>
+          <button type="submit" id="staff-submit-btn" class="w-full py-3 rounded-xl bg-[#3D7A68] text-white font-medium text-sm hover:bg-[#2C5C4E] disabled:bg-gray-300 disabled:text-gray-500 disabled:hover:bg-gray-300 disabled:shadow-none disabled:cursor-not-allowed transition shadow-sm flex items-center justify-center gap-2">
             <i data-lucide="send" class="w-4 h-4"></i> บันทึกข้อมูลรายงานบุคลากร
           </button>
         </form>
@@ -2260,13 +2275,14 @@
 
             <!-- Conditional: Missing Consent Checkboxes (ข้อ 1–4) -->
             <div id="student-missing-consent-box" class="hidden p-3.5 rounded-xl bg-white border border-[#F8DF9D] space-y-2 text-xs">
-              <p class="font-semibold text-[#855A18]">กรุณาติ๊กระบุข้อที่ยังไม่ได้กดยินยอมบน DOLE LD:</p>
+              <p class="font-semibold text-[#855A18]">กรุณาติ๊กระบุข้อที่ยังไม่ได้กดยินยอมบน DOLE LD: *</p>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[#4A5550]">
-                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="1" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 1: รับทราบประกาศความเป็นส่วนตัว (PDPA)</span></label>
-                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="2" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 2: เปิดเผยข้อมูลแก่ สดช. เพื่อสมัคร TH AI Passport</span></label>
-                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="3" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 3: เปิดเผยข้อมูลแก่ Google เพื่อจัดสรรสิทธิ์ Gemini (โอนข้อมูล ตปท.)</span></label>
-                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="4" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 4: รับรองความถูกต้องของอีเมลและข้อมูล</span></label>
+                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="1" onchange="evaluateDualTrackForm('student')" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 1: รับทราบประกาศความเป็นส่วนตัว (PDPA)</span></label>
+                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="2" onchange="evaluateDualTrackForm('student')" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 2: เปิดเผยข้อมูลแก่ สดช. เพื่อสมัคร TH AI Passport</span></label>
+                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="3" onchange="evaluateDualTrackForm('student')" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 3: เปิดเผยข้อมูลแก่ Google เพื่อจัดสรรสิทธิ์ Gemini (โอนข้อมูล ตปท.)</span></label>
+                <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="missing_consent" value="4" onchange="evaluateDualTrackForm('student')" class="mt-0.5 rounded accent-[#C98A2B]"><span>ข้อ 4: รับรองความถูกต้องของอีเมลและข้อมูล</span></label>
               </div>
+              <p id="student-missing-consent-warn" class="hidden text-[11px] font-semibold text-[#B91C1C]">⚠ กรุณาติ๊กระบุข้อที่ยังไม่ได้กดยินยอมอย่างน้อย 1 ข้อก่อนบันทึกข้อมูล</p>
             </div>
 
             <!-- Row 2: ข้อ 2 & ข้อ 3 -->
@@ -2290,7 +2306,20 @@
                   <option value="collecting_points">สมัคร Ai Pass แล้ว กำลังเก็บคะแนนครบ 1,000 คะแนน เพื่อกดรับสิทธิ์</option>
                   <option value="not_registered">ยังไม่ได้รับสิทธิ์</option>
                   <option value="waiting_aipass_account" hidden>ไม่สามารถตอบได้ (ต้องเปิดบัญชีเข้าใช้งาน Ai Pass ก่อน)</option>
+                  <option value="no_aipass_account" hidden>ไม่สามารถรับสิทธิ์ได้ (ยังไม่ได้สมัคร TH AI Passport)</option>
                 </select>
+              </div>
+            </div>
+
+            <!-- Smart Notice: Q2 = not_registered -> Q3, Score, Lessons, Courses & Usage Locked -->
+            <div id="student-alert-no-aipass" class="hidden p-3.5 rounded-xl bg-[#FFF2EE] border border-[#F8C4B4] text-xs text-[#9A3412] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div class="space-y-1">
+                <p class="font-bold flex items-center gap-1.5"><i data-lucide="lock" class="w-4 h-4 shrink-0 text-[#DC2626]"></i> ไม่สามารถรับสิทธิ์ข้อ 3 และยังไม่สามารถบันทึกคะแนน บทเรียน หลักสูตร หรือการนำไปใช้ประโยชน์ได้</p>
+                <p class="text-[11px] text-[#7C2D12]">เนื่องจากนักศึกษายังไม่ได้สมัครและเปิดบัญชีเข้าใช้งาน <strong>TH AI Passport (<a href="https://aipass.go.th" target="_blank" class="underline font-semibold text-[#B91C1C]">aipass.go.th</a>)</strong> กรุณาสมัครเปิดบัญชีให้เรียบร้อยก่อน จึงจะสามารถเข้าเรียนสะสมครบ <strong>1,000 คะแนน</strong> เพื่อกดเปิดสิทธิ์ใช้งาน <strong>Google Gemini Enterprise Education</strong> ได้</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <a href="https://aipass.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#DC2626] text-white font-semibold hover:bg-[#B91C1C]">สมัคร aipass.go.th</a>
+                <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#FCA5A5] text-[#9A3412] font-semibold">ดูคู่มือ</button>
               </div>
             </div>
 
@@ -2407,18 +2436,19 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div id="student-usage-wrap">
               <label class="block text-xs font-medium text-[#4A5550] mb-1">การนำไปใช้ประโยชน์ *</label>
-              <select name="usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
-              <input type="text" name="usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
+              <select name="usage_choice" id="student_usage_choice" required class="usage-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"></select>
+              <input type="text" name="usage_custom" id="student_usage_custom" placeholder="หรือพิมพ์ระบุเพิ่มเติม..." class="w-full mt-2 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
             </div>
-            <div>
+            <div id="student-future-wrap">
               <label class="block text-xs font-medium text-[#4A5550] mb-1">อยากเรียนเกี่ยวกับอะไรเพิ่มเติม (ถ้ามี)</label>
               <textarea name="future_interest" rows="3" placeholder="ระบุหัวข้อที่สนใจ..." class="w-full px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></textarea>
             </div>
           </div>
 
-          <button type="submit" id="student-submit-btn" class="w-full py-3 rounded-xl bg-[#E07A5F] text-white font-medium text-sm hover:bg-[#C9644A] disabled:bg-gray-300 disabled:cursor-not-allowed transition shadow-sm flex items-center justify-center gap-2">
+          <p id="student-submit-block-note" class="hidden p-3 rounded-xl bg-[#FEE2E2] border border-[#FCA5A5] text-xs font-semibold text-[#991B1B] text-center">⛔ ปุ่มบันทึกข้อมูลถูกปิดใช้งานชั่วคราว กรุณาตรวจสอบความสอดคล้องและแก้ไขข้อมูลตามคำแจ้งเตือนด้านบนให้ถูกต้องก่อนบันทึก</p>
+          <button type="submit" id="student-submit-btn" class="w-full py-3 rounded-xl bg-[#E07A5F] text-white font-medium text-sm hover:bg-[#C9644A] disabled:bg-gray-300 disabled:text-gray-500 disabled:hover:bg-gray-300 disabled:shadow-none disabled:cursor-not-allowed transition shadow-sm flex items-center justify-center gap-2">
             <i data-lucide="send" class="w-4 h-4"></i> บันทึกข้อมูลนักศึกษา
           </button>
         </form>
@@ -2782,7 +2812,7 @@
             <li>เข้าเว็บไซต์ <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">https://learnerdata.dole.go.th</a> แล้วกด <strong>เข้าสู่ระบบด้วย ThaID</strong></li>
             <li>กรอกอีเมล เลือกสิทธิ์ (เจ้าหน้าที่ / ผู้เรียน) จังหวัดลำพูน และสถานศึกษา/หน่วยงานในสังกัด</li>
             <li>ติ๊กยินยอม<strong>ครบทั้ง 4 ช่อง</strong> (PDPA + สมัคร TH AI Passport + จัดสรรสิทธิ์ Google Gemini Enterprise Education + รับรองอีเมล) แล้วกด <strong>"บันทึกและดำเนินการต่อ"</strong> <span class="text-[#B55941] font-medium">(ห้ามกดข้ามขั้นตอนนี้)</span></li>
-            <li><strong>เปิดบัญชีและยืนยันตัวตนเข้าใช้งาน TH AI Passport</strong> บน <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> ให้เรียบร้อย <span class="text-[#2563EB] font-medium">(ต้องเปิดบัญชีเข้าใช้งานได้แล้วเท่านั้น จึงจะสามารถเข้าเรียนเก็บคะแนนได้)</span></li>
+            <li><strong>สมัครและเปิดบัญชีเข้าใช้งาน TH AI Passport</strong> บน <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> ให้เรียบร้อย <span class="text-[#2563EB] font-medium">(หากยังไม่ได้สมัครหรือยังไม่ได้เปิดบัญชีเข้าใช้งาน จะไม่สามารถเข้าเรียนเก็บคะแนน บันทึกหลักสูตร หรือรับสิทธิ์ Google Gemini Enterprise Education ได้)</span></li>
             <li>เข้าเรียนคอร์สออนไลน์ฟรีบน <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> แล้วเข้าหน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันเปิดสิทธิ์ใช้งาน <strong>Google Gemini Enterprise Education</strong></li>
           </ol>
           <a href="https://learnerdata.dole.go.th" target="_blank" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition">
