@@ -474,7 +474,7 @@ function getEffectiveDoleStatus(row, groupType) {
 function getEffectiveDoleConsent(row, groupType) {
   if (groupType === 'public') return 'NOT_APPLICABLE';
   const rawDole = row?.dole_ld_status || 'not_registered';
-  if (rawDole === 'not_registered' || rawDole === 'under_15') return 'NOT_APPLICABLE';
+  if (rawDole === 'not_registered' || rawDole === 'under_15' || rawDole === 'registered_previously') return 'NOT_APPLICABLE';
   if (row?.dole_consent_status && row.dole_consent_status !== 'NOT_APPLICABLE') return row.dole_consent_status;
   if (rawDole === 'registered_consented') return 'consented_all_4';
   if (rawDole === 'registered_skipped') return 'skipped';
@@ -527,14 +527,13 @@ function classifyRecordStatus4Color(row, groupType) {
   // สีเหลือง (Quick Win — กลุ่มเร่งรัดได้ทันที)
   if (groupType !== 'public') {
     if (consent === 'consented_partial' || consent === 'unsure') return 'yellow_quick_win';
-    if (dole === 'registered_previously' && consent !== 'consented_all_4') return 'yellow_quick_win';
     if (gem === 'collecting_points') return 'yellow_quick_win';
   } else {
     if (aipass === 'account_unverified' || gem === 'collecting_points') return 'yellow_quick_win';
   }
 
   // สีฟ้า (In Pipeline — รอยืนยัน/รอระบบจัดสรร)
-  if (consent === 'consented_all_4' || aipass === 'via_dole_ld' || gem === 'pending_activation') {
+  if (dole === 'registered_previously' || consent === 'consented_all_4' || aipass === 'via_dole_ld' || gem === 'pending_activation') {
     return 'blue_pipeline';
   }
 
@@ -576,6 +575,7 @@ function calcGroupUnifiedStats(rows, groupType) {
     dolePrev: 0,
     doleNew: 0,
     doleConsented4: 0,
+    doleReady: 0,
     dolePartial: 0,
     doleSkipped: 0,
     doleUnsure: 0,
@@ -607,9 +607,9 @@ function calcGroupUnifiedStats(rows, groupType) {
 
     if (groupType !== 'public') {
       if (dole === 'registered_new') { stats.doleReg++; stats.doleNew++; }
-      else if (dole === 'registered_previously') { stats.doleReg++; stats.dolePrev++; }
+      else if (dole === 'registered_previously') { stats.doleReg++; stats.dolePrev++; stats.doleReady++; }
 
-      if (consent === 'consented_all_4') stats.doleConsented4++;
+      if (consent === 'consented_all_4') { stats.doleConsented4++; stats.doleReady++; }
       else if (consent === 'consented_partial') stats.dolePartial++;
       else if (consent === 'skipped') stats.doleSkipped++;
       else if (consent === 'unsure') stats.doleUnsure++;
@@ -822,7 +822,7 @@ async function loadDashboardData() {
     // แยกตัวหาร (Denominator) ของ DOLE LD เฉพาะบุคลากร + นักศึกษาเท่านั้น (ไม่รวมประชาชน!)
     const doleDenom = dgStf.total + dgStu.total;
     const doleRegTotal = dgStf.doleReg + dgStu.doleReg;
-    const doleConsented4Total = dgStf.doleConsented4 + dgStu.doleConsented4;
+    const doleConsented4Total = dgStf.doleReady + dgStu.doleReady;
     const doleSkippedTotal = dgStf.doleSkipped + dgStu.doleSkipped;
     const doleQuickWinConsent = (dgStf.dolePartial + dgStu.dolePartial) + (dgStf.doleUnsure + dgStu.doleUnsure);
     const doleRegPct = doleDenom > 0 ? ((doleRegTotal / doleDenom) * 100).toFixed(1) : '0.0';
@@ -858,7 +858,7 @@ async function loadDashboardData() {
     document.getElementById('card-stf-avgcert').textContent = (stfPeople > 0 ? certStf / stfPeople : 0).toFixed(2);
     document.getElementById('card-stf-avgcourse').textContent = (stfPeople > 0 ? sumStaff / stfPeople : 0).toFixed(2);
     document.getElementById('card-stf-avglesson').textContent = (stfPeople > 0 ? stfLessons / stfPeople : 0).toFixed(1);
-    document.getElementById('card-stf-dole').textContent = dgStf.doleConsented4.toLocaleString();
+    document.getElementById('card-stf-dole').textContent = dgStf.doleReady.toLocaleString();
     document.getElementById('card-stf-1000').textContent = dgStf.score1000Plus.toLocaleString();
     document.getElementById('card-stf-gemini').textContent = dgStf.gemYes.toLocaleString();
 
@@ -880,7 +880,7 @@ async function loadDashboardData() {
     document.getElementById('card-stu-avgcert').textContent = (stuPeople > 0 ? certStu / stuPeople : 0).toFixed(2);
     document.getElementById('card-stu-avgcourse').textContent = (stuPeople > 0 ? stuCourses / stuPeople : 0).toFixed(2);
     document.getElementById('card-stu-avglesson').textContent = (stuPeople > 0 ? stuLessons / stuPeople : 0).toFixed(1);
-    document.getElementById('card-stu-dole').textContent = dgStu.doleConsented4.toLocaleString();
+    document.getElementById('card-stu-dole').textContent = dgStu.doleReady.toLocaleString();
     document.getElementById('card-stu-1000').textContent = dgStu.score1000Plus.toLocaleString();
     document.getElementById('card-stu-gemini').textContent = dgStu.gemYes.toLocaleString();
 
@@ -946,7 +946,7 @@ async function loadDashboardData() {
       <tr class="hover:bg-[#FAF8F5]">
         <td class="px-3.5 py-2.5"><span class="px-2.5 py-1 rounded-full font-semibold ${m.badge}">${m.label}</span></td>
         <td class="px-3.5 py-2.5 text-center font-semibold text-[#2F3633]">${m.stats.total.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center">${m.isPublic ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">ไม่เข้าข่าย (AiPASS ตรง)</span>' : `<span class="text-[#277358] font-semibold">${m.stats.doleConsented4.toLocaleString()}</span> <span class="text-[10px] text-[#6E7B75]">(${m.stats.total > 0 ? ((m.stats.doleConsented4 / m.stats.total) * 100).toFixed(0) : 0}%)</span>`}</td>
+        <td class="px-3.5 py-2.5 text-center">${m.isPublic ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">ไม่เข้าข่าย (AiPASS ตรง)</span>' : `<span class="text-[#277358] font-semibold">${m.stats.doleReady.toLocaleString()}</span> <span class="text-[10px] text-[#6E7B75]">(${m.stats.total > 0 ? ((m.stats.doleReady / m.stats.total) * 100).toFixed(0) : 0}%)</span>`}</td>
         <td class="px-3.5 py-2.5 text-center text-[#6649AD] font-medium">${m.stats.aipassAnyReg.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#A87010] font-semibold">${m.stats.score1000Plus.toLocaleString()} <span class="text-[10px] font-normal text-[#6E7B75]">(${m.stats.total > 0 ? ((m.stats.score1000Plus / m.stats.total) * 100).toFixed(0) : 0}%)</span></td>
         <td class="px-3.5 py-2.5 text-center font-bold text-[#1B4E3C]">${m.stats.tierGreen.toLocaleString()}</td>
@@ -979,7 +979,7 @@ async function loadDashboardData() {
       const uPub = calcGroupUnifiedStats(allPub.filter(x => x.unit_id === u.unit_id), 'public');
 
       const uDoleDenom = uStf.total + uStu.total;
-      const uDoleC4 = uStf.doleConsented4 + uStu.doleConsented4;
+      const uDoleC4 = uStf.doleReady + uStu.doleReady;
       const uDoleSkipped = uStf.doleSkipped + uStu.doleSkipped;
       const uDolePct = uDoleDenom > 0 ? ((uDoleC4 / uDoleDenom) * 100).toFixed(1) : '0.0';
       const uGreen = uStf.tierGreen + uStu.tierGreen + uPub.tierGreen;
@@ -1020,14 +1020,14 @@ async function loadDashboardData() {
 
     // Cache สำหรับ Export Excel
     dashSummaryCache.groups = [
-      { 'กลุ่มเป้าหมาย': 'บุคลากร', 'ผู้เข้าอบรม(คน)': stfPeople, 'คะแนนรวม': stfScore, 'ใบรับรอง': certStf, 'คอร์ส': sumStaff, 'บทเรียน': stfLessons, 'DOLE LD ครบ 4 ข้อ': dgStf.doleConsented4, 'Gemini Active/รอเปิด': dgStf.gemYes },
-      { 'กลุ่มเป้าหมาย': 'นักศึกษา (รวม 4 ระดับ)', 'ผู้เข้าอบรม(คน)': stuPeople, 'คะแนนรวม': stuScore, 'ใบรับรอง': certStu, 'คอร์ส': stuCourses, 'บทเรียน': stuLessons, 'DOLE LD ครบ 4 ข้อ': dgStu.doleConsented4, 'Gemini Active/รอเปิด': dgStu.gemYes },
-      { 'กลุ่มเป้าหมาย': 'ประชาชนทั่วไป', 'ผู้เข้าอบรม(คน)': pubPeople, 'คะแนนรวม': pubScore, 'ใบรับรอง': certPub, 'คอร์ส': sumPub, 'บทเรียน': pubLessons, 'DOLE LD ครบ 4 ข้อ': 'NOT_APPLICABLE', 'Gemini Active/รอเปิด': dgPub.gemYes }
+      { 'กลุ่มเป้าหมาย': 'บุคลากร', 'ผู้เข้าอบรม(คน)': stfPeople, 'คะแนนรวม': stfScore, 'ใบรับรอง': certStf, 'คอร์ส': sumStaff, 'บทเรียน': stfLessons, 'DOLE LD เรียบร้อย': dgStf.doleReady, 'Gemini Active/รอเปิด': dgStf.gemYes },
+      { 'กลุ่มเป้าหมาย': 'นักศึกษา (รวม 4 ระดับ)', 'ผู้เข้าอบรม(คน)': stuPeople, 'คะแนนรวม': stuScore, 'ใบรับรอง': certStu, 'คอร์ส': stuCourses, 'บทเรียน': stuLessons, 'DOLE LD เรียบร้อย': dgStu.doleReady, 'Gemini Active/รอเปิด': dgStu.gemYes },
+      { 'กลุ่มเป้าหมาย': 'ประชาชนทั่วไป', 'ผู้เข้าอบรม(คน)': pubPeople, 'คะแนนรวม': pubScore, 'ใบรับรอง': certPub, 'คอร์ส': sumPub, 'บทเรียน': pubLessons, 'DOLE LD เรียบร้อย': 'NOT_APPLICABLE', 'Gemini Active/รอเปิด': dgPub.gemYes }
     ];
     dashSummaryCache.doleGeminiGroups = dgRowsMeta.map(m => ({
       'กลุ่มเป้าหมาย': m.label,
       'ผู้รายงานทั้งหมด(คน)': m.stats.total,
-      'DOLE LD ยินยอมครบ 4 ข้อ': m.isPublic ? 'NOT_APPLICABLE' : m.stats.doleConsented4,
+      'DOLE LD เรียบร้อย (ครบ 4 ข้อ/สมัครเดิม)': m.isPublic ? 'NOT_APPLICABLE' : m.stats.doleReady,
       'DOLE LD กดข้ามขั้นตอนนี้': m.isPublic ? 'NOT_APPLICABLE' : m.stats.doleSkipped,
       'TH AI Passport (สมัครแล้ว/รอเปิด)': m.stats.aipassAnyReg,
       'คะแนนถึง 1,000+ (พร้อมรับสิทธิ์)': m.stats.score1000Plus,
@@ -1040,8 +1040,8 @@ async function loadDashboardData() {
     dashSummaryCache.doleGeminiUnits = sortedAction.map(u => ({
       'รหัส': u.unit_code, 'หน่วยงาน': u.unit_name,
       'กลุ่มเป้าหมาย DOLE LD (บุคลากร+นศ.)': u.doleDenom,
-      'DOLE LD ยินยอมครบ 4 ข้อ': u.doleC4,
-      'ร้อยละ DOLE LD ครบ 4 ข้อ (%)': u.dolePct,
+      'DOLE LD เรียบร้อย (ครบ 4 ข้อ/สมัครเดิม)': u.doleC4,
+      'ร้อยละ DOLE LD เรียบร้อย (%)': u.dolePct,
       'กลุ่มกดข้ามขั้นตอนนี้': u.doleSkipped,
       'สีเขียว Active': u.green, 'สีฟ้า In Pipeline': u.blue, 'สีเหลือง Quick Win': u.yellow, 'สีแดง Action': u.red,
       'ประเด็นเร่งรัด': u.hintText
@@ -1052,7 +1052,7 @@ async function loadDashboardData() {
         'รหัส': r.unit_code, 'หน่วยงาน': r.unit_name, 'บุคลากร(คน)': r.staff_registered,
         'นักศึกษา(คน)': r.student_registered, 'ประชาชน(คน)': r.public_registered,
         'คอร์สจบ': r.courses_completed, 'ใบรับรอง': r.certs_attached, 'คะแนนรวมบุคลากร': r.staff_score,
-        'DOLE LD ครบ 4 ข้อ (%)': ua.dolePct || '0.0', 'Active (สีเขียว)': ua.green || 0
+        'DOLE LD เรียบร้อย (%)': ua.dolePct || '0.0', 'Active (สีเขียว)': ua.green || 0
       };
     });
 
@@ -1142,7 +1142,7 @@ async function loadInfographicPage() {
     // Zone 2: Staff + Student (DOLE LD Track — Denominator EXCLUDES Public!)
     const z2Denom = sStf.total + sStu.total;
     const z2DoleReg = sStf.doleReg + sStu.doleReg;
-    const z2C4 = sStf.doleConsented4 + sStu.doleConsented4;
+    const z2C4 = sStf.doleReady + sStu.doleReady;
     const z2Skipped = sStf.doleSkipped + sStu.doleSkipped;
     const z2Partial = sStf.dolePartial + sStu.dolePartial;
     const z2Score1000 = sStf.score1000Plus + sStu.score1000Plus;
@@ -1281,8 +1281,9 @@ function getDoleCombinedBadgeHtml(row, groupType) {
 
   if (dole === 'not_registered') return '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ยังไม่สมัคร DOLE LD</span>';
   if (dole === 'under_15') return '<span class="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 text-gray-500">อายุ < 15 ปี</span>';
+  if (dole === 'registered_previously') return '<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC] font-medium">สมัคร DOLE LD เดิมแล้ว</span>';
 
-  const dTag = dole === 'registered_previously' ? 'สมัครเดิม' : 'ThaID ใหม่';
+  const dTag = 'ThaID ใหม่';
   if (consent === 'consented_all_4') {
     return `<span class="px-2 py-0.5 rounded-full text-[11px] bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC] font-medium">${dTag} · ครบ 4 ข้อ</span>`;
   }
@@ -1370,7 +1371,7 @@ async function loadGroupReportList(groupType) {
     document.getElementById(`rep-${groupType}-total`).textContent = `${st.total.toLocaleString()} คน`;
     document.getElementById(`rep-${groupType}-dole`).textContent = groupType === 'public'
       ? `${st.score1000Plus.toLocaleString()} คน`
-      : `${st.doleConsented4.toLocaleString()} คน`;
+      : `${st.doleReady.toLocaleString()} คน`;
     document.getElementById(`rep-${groupType}-aipass`).textContent = `${st.aipassAnyReg.toLocaleString()} คน`;
     document.getElementById(`rep-${groupType}-gemini`).textContent = `${st.gemYes.toLocaleString()} คน`;
 
@@ -1481,7 +1482,7 @@ function exportGroupReportExcel(groupType) {
     base['ตำบล/หน่วยย่อย'] = sub ? sub.subdistrict_name : '-';
     base['ระดับสถานะ 4 สี'] = getTierTextThai(tier);
     base['การสมัคร DOLE LD'] = getStatusTextThai('dole', dole, groupType);
-    base['สถานะยินยอม 4 ข้อ DOLE LD'] = getStatusTextThai('consent', consent, groupType);
+    base['สถานะยินยอม 4 ข้อ DOLE LD'] = dole === 'registered_previously' ? 'ไม่ต้องตอบ (สมัคร DOLE LD เดิมแล้ว)' : getStatusTextThai('consent', consent, groupType);
     if (groupType !== 'public') base['ข้อที่ยังไม่ได้ยินยอม'] = missing.length ? `ข้อ ${missing.join(', ')}` : '-';
     base['สถานะ TH AI Passport'] = getStatusTextThai('aipass', getEffectiveAipassStatus(r), groupType);
     base['สถานะ Google Gemini Enterprise'] = getStatusTextThai('gemini', r.gemini_ent_status || 'not_registered', groupType);
@@ -3202,46 +3203,307 @@ function switchQuotaTab(tab) {
 }
 
 async function openAddTermModal() {
-  const { value: formVal } = await Swal.fire({
-    title: 'เพิ่มภาคเรียนใหม่',
+  if (!currentUser || currentUser.role !== 'super_admin') {
+    Swal.fire({ icon: 'warning', title: 'เฉพาะแอดมินจังหวัด', text: 'กรุณาเข้าสู่ระบบด้วยบัญชีแอดมินจังหวัดเพื่อจัดการภาคเรียน', confirmButtonColor: '#3D7A68' });
+    return;
+  }
+
+  // โหลดรายการภาคเรียนล่าสุดจากฐานข้อมูลทุกครั้งก่อนเปิดหน้าต่าง
+  const { data: latestTerms } = await db.from('academic_terms').select('*').order('term_id', { ascending: false });
+  if (latestTerms && latestTerms.length) {
+    allTerms = latestTerms;
+    renderGlobalTermSelect();
+  }
+
+  const listHtml = allTerms.length
+    ? allTerms.map(t => {
+        const safeCode = String(t.term_code || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const safeName = String(t.term_name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const activeBadge = t.is_active
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#EEFAF5] text-[#1B4E3C] border border-[#BFE8D6]">★ ภาคเรียนปัจจุบัน</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] bg-gray-100 text-gray-500">ย้อนหลัง / ไม่ใช้งานหลัก</span>';
+        const setActiveBtn = t.is_active
+          ? ''
+          : `<button type="button" onclick="setTermAsActive(${t.term_id}, '${safeCode}')" class="px-2.5 py-1 rounded-lg bg-[#EEFAF5] border border-[#C6ECDC] text-[#277358] text-[11px] font-medium hover:bg-[#DCF3E9]">ตั้งเป็นปัจจุบัน</button>`;
+        const deleteBtn = t.is_active
+          ? ''
+          : `<button type="button" onclick="deleteTermIfEmpty(${t.term_id}, '${safeCode}', '${safeName}')" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] border border-[#FBD8CE] text-[#B55039] text-[11px] font-medium hover:bg-[#FDE4DC]">ลบ</button>`;
+
+        return `
+          <div class="p-3 rounded-2xl border ${t.is_active ? 'border-[#86CBB0] bg-[#F5FCF9]' : 'border-[#EAE4DC] bg-white'} flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-[#2C5C4E] text-sm">${t.term_code}</span>
+                ${activeBadge}
+              </div>
+              <p class="text-xs text-[#4A5550] mt-0.5 truncate">${t.term_name}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              ${setActiveBtn}
+              <button type="button" onclick="openEditTermModal(${t.term_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF9EB] border border-[#FAE5B4] text-[#9E6B1E] text-[11px] font-medium hover:bg-[#FCECC4]">แก้ไข</button>
+              ${deleteBtn}
+            </div>
+          </div>
+        `;
+      }).join('')
+    : '<p class="text-center py-4 text-xs text-gray-500">ยังไม่มีข้อมูลภาคเรียนในระบบ</p>';
+
+  await Swal.fire({
+    title: 'จัดการภาคเรียนครบวงจร',
+    width: 680,
     html: `
-      <div class="text-left space-y-3 text-sm">
-        <div>
-          <label class="block text-xs font-medium text-gray-600 mb-1">รหัสภาคเรียน (เช่น 1/2570) *</label>
-          <input id="swal-term-code" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="1/2570">
+      <div class="text-left space-y-4 text-xs">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <p class="font-bold text-[#2C5C4E] text-xs">รายการภาคเรียนทั้งหมดในระบบ (${allTerms.length} ภาคเรียน)</p>
+            <span class="text-[10px] text-[#6E7B75]">ลบได้เฉพาะภาคเรียนที่ไม่ใช่ปัจจุบันและยังไม่มีข้อมูลผูกอยู่</span>
+          </div>
+          <div class="space-y-2 max-h-60 overflow-y-auto pr-1">${listHtml}</div>
         </div>
-        <div>
-          <label class="block text-xs font-medium text-gray-600 mb-1">ชื่อภาคเรียน *</label>
-          <input id="swal-term-name" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="ภาคเรียนที่ 1 ปีการศึกษา 2570">
+
+        <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-[#EAE4DC] space-y-3">
+          <p class="font-bold text-[#2C5C4E] text-xs flex items-center gap-1.5">➕ เพิ่มภาคเรียนใหม่</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-medium text-gray-600 mb-1">รหัสภาคเรียน *</label>
+              <input id="swal-term-code" class="w-full px-3 py-2 border border-[#EAE4DC] bg-white rounded-xl text-xs" placeholder="เช่น 1/2570">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-medium text-gray-600 mb-1">ชื่อภาคเรียน *</label>
+              <input id="swal-term-name" class="w-full px-3 py-2 border border-[#EAE4DC] bg-white rounded-xl text-xs" placeholder="เช่น ภาคเรียนที่ 1 ปีการศึกษา 2570">
+            </div>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <label class="inline-flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+              <input type="checkbox" id="swal-term-active" checked class="rounded accent-[#3D7A68]">
+              <span>ตั้งเป็นภาคเรียนปัจจุบันทันทีหลังบันทึก</span>
+            </label>
+            <button type="button" onclick="createNewTermFromManager()" class="px-4 py-2 rounded-xl bg-[#3D7A68] text-white text-xs font-semibold hover:bg-[#2C5C4E] transition shadow-xs">
+              + บันทึกเพิ่มภาคเรียนใหม่
+            </button>
+          </div>
         </div>
-        <label class="inline-flex items-center gap-2 text-xs text-gray-700 pt-1">
-          <input type="checkbox" id="swal-term-active" checked> ตั้งเป็นภาคเรียนปัจจุบันทันที
-        </label>
       </div>
     `,
-    confirmButtonText: 'บันทึกภาคเรียน',
-    confirmButtonColor: '#3D7A68',
+    showConfirmButton: false,
+    showCloseButton: true,
     showCancelButton: true,
-    cancelButtonText: 'ยกเลิก',
-    preConfirm: () => {
-      const code = document.getElementById('swal-term-code').value.trim();
-      const name = document.getElementById('swal-term-name').value.trim();
-      const setActive = document.getElementById('swal-term-active').checked;
-      if (!code || !name) { Swal.showValidationMessage('กรุณากรอกรหัสและชื่อภาคเรียนให้ครบถ้วน'); return false; }
-      return { code, name, setActive };
-    }
+    cancelButtonText: 'ปิดหน้าต่าง'
   });
-  if (!formVal) return;
+}
 
+function openManageTermsModal() {
+  return openAddTermModal();
+}
+
+async function createNewTermFromManager() {
+  const code = (document.getElementById('swal-term-code')?.value || '').trim();
+  const name = (document.getElementById('swal-term-name')?.value || '').trim();
+  const setActive = !!document.getElementById('swal-term-active')?.checked;
+
+  if (!code || !name) {
+    Swal.showValidationMessage('กรุณากรอกรหัสภาคเรียนและชื่อภาคเรียนให้ครบถ้วน');
+    return;
+  }
+  if (allTerms.some(t => String(t.term_code).trim().toLowerCase() === code.toLowerCase())) {
+    Swal.showValidationMessage(`รหัสภาคเรียน "${code}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่นหรือกดแก้ไขจากรายการด้านบน`);
+    return;
+  }
+
+  Swal.fire({ title: 'กำลังเพิ่มภาคเรียนใหม่...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
   try {
-    if (formVal.setActive) await db.from('academic_terms').update({ is_active: false }).neq('term_id', 0);
-    const { error } = await db.from('academic_terms').insert([{ term_code: formVal.code, term_name: formVal.name, is_active: formVal.setActive }]);
+    if (setActive) {
+      await db.from('academic_terms').update({ is_active: false }).neq('term_id', 0);
+    }
+    const { error } = await db.from('academic_terms').insert([{
+      term_code: code,
+      term_name: name,
+      is_active: setActive
+    }]);
     if (error) throw error;
+
+    await writeAuditLog('audit', 'เพิ่มภาคเรียนใหม่', `เพิ่มภาคเรียน ${code} (${name}) active=${setActive}`);
     await loadMasterData();
     await loadQuotaManagement();
-    Swal.fire({ icon: 'success', title: 'เพิ่มภาคเรียนเรียบร้อยแล้ว', confirmButtonColor: '#3D7A68' });
+    await loadDashboardData();
+
+    await Swal.fire({
+      icon: 'success',
+      title: `เพิ่มภาคเรียน ${code} เรียบร้อยแล้ว`,
+      text: setActive ? 'ระบบสลับเป็นภาคเรียนปัจจุบันให้อัตโนมัติแล้ว' : 'สามารถเลือกดูภาคเรียนนี้ได้จากแถบด้านซ้าย',
+      timer: 1600,
+      showConfirmButton: false
+    });
+    openAddTermModal();
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'ไม่สามารถเพิ่มภาคเรียนได้', text: err.message });
+  }
+}
+
+async function setTermAsActive(termId, termCode) {
+  const confirm = await Swal.fire({
+    icon: 'question',
+    title: `ตั้งภาคเรียน ${termCode} เป็นภาคเรียนปัจจุบัน?`,
+    text: 'ทุกหน้าจอและแบบฟอร์มส่งรายงานจะเปลี่ยนค่าเริ่มต้นเป็นภาคเรียนนี้ (ข้อมูลภาคเรียนเดิมยังดูย้อนหลังได้)',
+    showCancelButton: true,
+    confirmButtonText: 'ยืนยันสลับภาคเรียนปัจจุบัน',
+    confirmButtonColor: '#3D7A68',
+    cancelButtonText: 'ยกเลิก'
+  });
+  if (!confirm.isConfirmed) { openAddTermModal(); return; }
+
+  Swal.fire({ title: 'กำลังสลับภาคเรียนปัจจุบัน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    await db.from('academic_terms').update({ is_active: false }).neq('term_id', 0);
+    const { error } = await db.from('academic_terms').update({ is_active: true }).eq('term_id', termId);
+    if (error) throw error;
+
+    await writeAuditLog('audit', 'สลับภาคเรียนปัจจุบัน', `ตั้งภาคเรียน ${termCode} (term_id=${termId}) เป็นภาคเรียนปัจจุบัน`);
+    await loadMasterData();
+    await loadQuotaManagement();
+    await loadDashboardData();
+
+    await Swal.fire({ icon: 'success', title: `สลับเป็นภาคเรียน ${termCode} แล้ว`, timer: 1300, showConfirmButton: false });
+    openAddTermModal();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'สลับภาคเรียนไม่สำเร็จ', text: err.message });
+  }
+}
+
+async function openEditTermModal(termId) {
+  const term = allTerms.find(t => t.term_id === termId);
+  if (!term) return;
+
+  const { value: edited } = await Swal.fire({
+    title: `แก้ไขข้อมูลภาคเรียน (${term.term_code})`,
+    html: `
+      <div class="text-left space-y-3 text-xs">
+        <div>
+          <label class="block font-medium text-gray-600 mb-1">รหัสภาคเรียน *</label>
+          <input id="edit-term-code" class="w-full px-3 py-2 border rounded-xl text-sm" value="${String(term.term_code || '').replace(/"/g, '&quot;')}">
+        </div>
+        <div>
+          <label class="block font-medium text-gray-600 mb-1">ชื่อภาคเรียน *</label>
+          <input id="edit-term-name" class="w-full px-3 py-2 border rounded-xl text-sm" value="${String(term.term_name || '').replace(/"/g, '&quot;')}">
+        </div>
+        <p class="text-[11px] text-[#6E7B75] bg-[#FAF8F5] p-2.5 rounded-xl border border-[#EAE4DC]">หากมีการเปลี่ยนรหัสภาคเรียน ระบบจะอัปเดตรหัสภาคเรียนของข้อมูลนักศึกษาที่ผูกกับภาคเรียนเดิมให้ตรงกันอัตโนมัติ</p>
+      </div>
+    `,
+    confirmButtonText: 'บันทึกการแก้ไข',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'กลับ',
+    preConfirm: () => {
+      const code = document.getElementById('edit-term-code').value.trim();
+      const name = document.getElementById('edit-term-name').value.trim();
+      if (!code || !name) {
+        Swal.showValidationMessage('กรุณากรอกรหัสภาคเรียนและชื่อภาคเรียนให้ครบถ้วน');
+        return false;
+      }
+      const dup = allTerms.some(t => t.term_id !== termId && String(t.term_code).trim().toLowerCase() === code.toLowerCase());
+      if (dup) {
+        Swal.showValidationMessage(`รหัสภาคเรียน "${code}" ซ้ำกับภาคเรียนอื่นที่มีอยู่แล้ว`);
+        return false;
+      }
+      return { code, name };
+    }
+  });
+
+  if (!edited) { openAddTermModal(); return; }
+
+  Swal.fire({ title: 'กำลังบันทึกการแก้ไข...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    const oldCode = term.term_code;
+    const { error } = await db.from('academic_terms').update({
+      term_code: edited.code,
+      term_name: edited.name
+    }).eq('term_id', termId);
+    if (error) throw error;
+
+    // ซิงก์รหัสภาคเรียนในตารางนักศึกษาหากรหัสเปลี่ยน
+    if (oldCode !== edited.code) {
+      await db.from('learners_students').update({ academic_term: edited.code }).eq('academic_term', oldCode);
+    }
+
+    await writeAuditLog('audit', 'แก้ไขข้อมูลภาคเรียน', `แก้ไข ${oldCode} -> ${edited.code} (${edited.name})`);
+    await loadMasterData();
+    await loadQuotaManagement();
+    await loadDashboardData();
+
+    await Swal.fire({ icon: 'success', title: 'แก้ไขข้อมูลภาคเรียนเรียบร้อยแล้ว', timer: 1300, showConfirmButton: false });
+    openAddTermModal();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'แก้ไขไม่สำเร็จ', text: err.message });
+  }
+}
+
+async function deleteTermIfEmpty(termId, termCode, termName) {
+  const term = allTerms.find(t => t.term_id === termId);
+  if (term && term.is_active) {
+    Swal.fire({ icon: 'warning', title: 'ไม่สามารถลบภาคเรียนปัจจุบันได้', text: 'กรุณาสลับไปตั้งภาคเรียนอื่นเป็นภาคเรียนปัจจุบันก่อน' });
+    return;
+  }
+
+  Swal.fire({ title: `กำลังตรวจสอบข้อมูลในภาคเรียน ${termCode}...`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    const [recRes, stuRes, dqRes, sqRes, subRes] = await Promise.all([
+      db.from('learning_records').select('record_id', { count: 'exact', head: true }).eq('term_id', termId),
+      db.from('learners_students').select('student_id', { count: 'exact', head: true }).eq('academic_term', termCode),
+      db.from('district_student_quotas').select('quota_id', { count: 'exact', head: true }).eq('term_id', termId),
+      db.from('subdistrict_student_quotas').select('sub_quota_id', { count: 'exact', head: true }).eq('term_id', termId),
+      db.from('unit_report_submissions').select('submission_id', { count: 'exact', head: true }).eq('term_id', termId)
+    ]);
+
+    const cRec = recRes.count || 0;
+    const cStu = stuRes.count || 0;
+    const cDq = dqRes.count || 0;
+    const cSq = sqRes.count || 0;
+    const cSub = subRes.count || 0;
+    const totalLinked = cRec + cStu + cDq + cSq + cSub;
+
+    if (totalLinked > 0) {
+      const details = [];
+      if (cRec > 0) details.push(`• ประวัติการเรียน (learning_records): ${cRec} รายการ`);
+      if (cStu > 0) details.push(`• รายชื่อนักศึกษา: ${cStu} คน`);
+      if (cDq > 0 || cSq > 0) details.push(`• ยอดจัดสรรนักศึกษา: ${cDq + cSq} รายการ`);
+      if (cSub > 0) details.push(`• รายงานตรวจรับรอง: ${cSub} รายการ`);
+
+      await Swal.fire({
+        icon: 'error',
+        title: `ไม่สามารถลบภาคเรียน ${termCode} ได้`,
+        html: `<div class="text-left text-xs space-y-2">
+          <p class="text-[#B55039] font-medium">พบข้อมูลที่ผูกอยู่กับภาคเรียนนี้จำนวน ${totalLinked.toLocaleString()} รายการ ระบบจึงป้องกันการลบเพื่อรักษาข้อมูล:</p>
+          <div class="p-3 rounded-xl bg-[#FFF2EE] border border-[#FBD8CE] space-y-1">${details.join('<br>')}</div>
+        </div>`,
+        confirmButtonText: 'รับทราบ',
+        confirmButtonColor: '#3D7A68'
+      });
+      openAddTermModal();
+      return;
+    }
+
+    const confirm = await Swal.fire({
+      icon: 'warning',
+      title: `ยืนยันลบภาคเรียน ${termCode}?`,
+      text: `ไม่พบข้อมูลผูกอยู่ใน "${termName}" ต้องการลบภาคเรียนนี้ออกจากระบบหรือไม่?`,
+      showCancelButton: true,
+      confirmButtonText: 'ยืนยันลบภาคเรียน',
+      confirmButtonColor: '#E07A5F',
+      cancelButtonText: 'ยกเลิก'
+    });
+    if (!confirm.isConfirmed) { openAddTermModal(); return; }
+
+    const { error } = await db.from('academic_terms').delete().eq('term_id', termId);
+    if (error) throw error;
+
+    await writeAuditLog('audit', 'ลบภาคเรียนว่าง', `ลบภาคเรียน ${termCode} (${termName})`);
+    await loadMasterData();
+    await loadQuotaManagement();
+
+    await Swal.fire({ icon: 'success', title: `ลบภาคเรียน ${termCode} เรียบร้อยแล้ว`, timer: 1300, showConfirmButton: false });
+    openAddTermModal();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'ลบภาคเรียนไม่สำเร็จ', text: err.message });
   }
 }
 
@@ -3584,6 +3846,7 @@ const selectedCoursesMap = { staff: new Set(), student: new Set(), public: new S
 // ======================== SMART VALIDATION & DUAL-TRACK FORM LOGIC ========================
 function evaluateDualTrackForm(prefix) {
   const doleEl = document.getElementById(`${prefix}_dole_ld_status`);
+  const doleWrap = document.getElementById(`${prefix}-dole-wrap`);
   const consentWrap = document.getElementById(`${prefix}-consent-wrap`);
   const consentEl = document.getElementById(`${prefix}_dole_consent_status`);
   const missingBox = document.getElementById(`${prefix}-missing-consent-box`);
@@ -3603,8 +3866,9 @@ function evaluateDualTrackForm(prefix) {
   if (!doleEl || !consentEl || !aipassEl || !gemEl) return { hasConflict: false, score1000Alert: false };
 
   const dole = doleEl.value;
-  const hideConsent = dole === 'not_registered' || dole === 'under_15';
+  const hideConsent = dole === 'not_registered' || dole === 'under_15' || dole === 'registered_previously';
   if (consentWrap) consentWrap.classList.toggle('hidden', hideConsent);
+  if (doleWrap) doleWrap.classList.toggle('lg:col-span-2', hideConsent);
 
   const consent = hideConsent ? 'NOT_APPLICABLE' : consentEl.value;
   const aipass = aipassEl.value;
@@ -3916,7 +4180,7 @@ async function submitMultiReport(event, groupType) {
     if (groupType === 'staff') {
       learnerTypeEnum = 'staff';
       const doleStatus = fd.get('dole_ld_status') || 'not_registered';
-      const consentStatus = doleStatus === 'not_registered' ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
+      const consentStatus = (doleStatus === 'not_registered' || doleStatus === 'registered_previously') ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
       const aipassStatus = fd.get('aipass_status') || 'registered';
       const gemStatus = fd.get('gemini_ent_status') || 'not_registered';
       const isAipassReg = ['registered', 'via_dole_ld'].includes(aipassStatus);
@@ -3962,7 +4226,7 @@ async function submitMultiReport(event, groupType) {
       const enumMap = { 'ประถม': 'student_primary', 'ม.ต้น': 'student_junior', 'ม.ปลาย': 'student_senior', 'ปวช.': 'student_vocational' };
       learnerTypeEnum = enumMap[eduLevel] || 'student_primary';
       const doleStatus = fd.get('dole_ld_status') || 'not_registered';
-      const consentStatus = (doleStatus === 'not_registered' || doleStatus === 'under_15') ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
+      const consentStatus = (doleStatus === 'not_registered' || doleStatus === 'under_15' || doleStatus === 'registered_previously') ? 'NOT_APPLICABLE' : (fd.get('dole_consent_status') || 'unsure');
       const aipassStatus = fd.get('aipass_status') || 'registered';
       const isAipassReg = ['registered', 'via_dole_ld'].includes(aipassStatus);
 

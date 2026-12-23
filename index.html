@@ -574,14 +574,14 @@
             <p class="text-[10px] text-[#8C9893]">ไม่นำกลุ่มประชาชนมารวมในตัวหาร DOLE LD</p>
           </div>
           <div>
-            <p class="text-[#6E7B75] font-medium">กดยินยอมครบ 4 ข้อแล้ว</p>
+            <p class="text-[#6E7B75] font-medium">DOLE LD เรียบร้อย (ครบ 4 ข้อ / สมัครเดิม)</p>
             <p id="stat-dole-ld" class="text-lg font-bold text-[#277358] mt-0.5">0 คน</p>
             <p class="text-[10px] text-[#8C9893]">คิดเป็น <span id="stat-dole-4-pct">0.0%</span> ของกลุ่มเป้าหมาย DOLE LD</p>
           </div>
           <div>
-            <p class="text-[#6E7B75] font-medium">สมัครเดิม (รอตรวจซ้ำ) / ไม่ครบ 4 ข้อ</p>
+            <p class="text-[#6E7B75] font-medium">ยินยอมไม่ครบ 4 ข้อ / รอตรวจสอบ (สมัครใหม่)</p>
             <p id="stat-dole-prev" class="text-lg font-bold text-[#A87010] mt-0.5">0 คน</p>
-            <p class="text-[10px] text-[#8C9893]">กลุ่ม Quick Win ที่เร่งรัดยืนยันซ้ำได้ทันที</p>
+            <p class="text-[10px] text-[#8C9893]">กลุ่มผู้สมัครใหม่ที่ควรเร่งรัดกดยินยอมเพิ่มเติม</p>
           </div>
           <div>
             <p class="text-[#6E7B75] font-medium">กลุ่มเสี่ยงสูง: เผลอกด "ข้ามขั้นตอนนี้"</p>
@@ -597,7 +597,7 @@
               <tr>
                 <th class="px-3.5 py-2.5">กลุ่มเป้าหมาย</th>
                 <th class="px-3.5 py-2.5 text-center">ผู้รายงาน</th>
-                <th class="px-3.5 py-2.5 text-center text-[#277358]">DOLE LD ครบ 4 ข้อ</th>
+                <th class="px-3.5 py-2.5 text-center text-[#277358]">DOLE LD เรียบร้อย</th>
                 <th class="px-3.5 py-2.5 text-center text-[#6649AD]">TH AI Passport</th>
                 <th class="px-3.5 py-2.5 text-center text-[#A87010]">ถึง 1,000 คะแนน</th>
                 <th class="px-3.5 py-2.5 text-center text-[#1B4E3C]">🟢 Active</th>
@@ -626,7 +626,7 @@
               <thead class="bg-[#FAF8F5] text-[#6E7B75] border-b border-[#EAE4DC]">
                 <tr>
                   <th class="px-3 py-2.5">หน่วยงาน / อำเภอ</th>
-                  <th class="px-3 py-2.5 text-center">DOLE LD ครบ 4 ข้อ (%)</th>
+                  <th class="px-3 py-2.5 text-center">DOLE LD เรียบร้อย (%)</th>
                   <th class="px-3 py-2.5 text-center text-[#1B4E3C]">🟢 Active</th>
                   <th class="px-3 py-2.5 text-center text-[#3568A3]">🔵 Pipeline</th>
                   <th class="px-3 py-2.5 text-center text-[#A87010]">🟡 Quick Win</th>
@@ -753,7 +753,7 @@
                 <p class="text-[10px] text-[#558A76]" id="info-z2-dole-sub">0 / 0 คน</p>
               </div>
               <div class="p-2.5 rounded-2xl bg-[#F0F7FF] border border-[#D4E6FF]">
-                <p class="text-[10px] text-[#3568A3]">ยินยอมครบ 4 ข้อ</p>
+                <p class="text-[10px] text-[#3568A3]">ผ่านเกณฑ์ DOLE LD</p>
                 <p id="info-z2-c4-pct" class="text-lg font-bold text-[#1E436B] mt-0.5">0%</p>
                 <p class="text-[10px] text-[#5F81A8]" id="info-z2-c4-sub">0 คน</p>
               </div>
@@ -1645,7 +1645,7 @@
           <p class="text-sm text-[#6E7B75]">จังหวัดกำหนดยอดให้อำเภอ → อำเภอจัดสรรให้ตำบล/เรือนจำ/ปวช.ลี้ พร้อมตรวจความลงตัวอัตโนมัติ</p>
         </div>
         <button id="btnAddTerm" onclick="openAddTermModal()" class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
-          <i data-lucide="calendar-plus" class="w-4 h-4"></i> เพิ่ม / สลับภาคเรียน
+          <i data-lucide="calendar-cog" class="w-4 h-4"></i> จัดการภาคเรียน (เพิ่ม / แก้ไข / สลับ / ลบ)
         </button>
       </div>
 
@@ -1917,7 +1917,7 @@
 
             <!-- Row 1: ข้อ 1 & ข้อ 1.1 -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-              <div>
+              <div id="staff-dole-wrap">
                 <label class="block text-xs font-medium text-[#2E6B55] mb-1">ข้อ 1: การสมัคร DOLE LD ผ่าน ThaID (learnerdata.dole.go.th) *</label>
                 <select name="dole_ld_status" id="staff_dole_ld_status" onchange="evaluateDualTrackForm('staff')" required class="w-full px-3 py-2.5 rounded-xl border border-[#C6ECDC] bg-white text-xs">
                   <option value="registered_new">สมัคร DOLE LD ใหม่ด้วย ThaID เรียบร้อยแล้ว</option>
@@ -1983,7 +1983,7 @@
             <!-- Smart Guide 2A (ACCURATE 1,000-POINT GUIDE): collecting_points & score < 1,000 -->
             <div id="staff-alert-1000" class="hidden p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-xs text-[#92400E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <p><strong>แนวทางการรับสิทธิ์ Google Gemini Enterprise Education:</strong> บุคลากรและผู้เรียน สกร. จำเป็นต้องเข้าเรียนบน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> (ควบคู่กับการกดยินยอมครบ 4 ข้อบน DOLE LD) จากนั้นไปที่หน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันรับสิทธิ์</p>
+                <p><strong>แนวทางการรับสิทธิ์ Google Gemini Enterprise Education:</strong> บุคลากรและผู้เรียน สกร. จำเป็นต้องเข้าเรียนบน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> (ควบคู่กับการสมัคร DOLE LD ผ่าน ThaID) จากนั้นไปที่หน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันรับสิทธิ์</p>
                 <p id="staff-score-remaining" class="text-[11px] font-semibold text-[#B45309] mt-1 hidden"></p>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
@@ -2002,9 +2002,9 @@
             <div id="staff-dole-prev-tip" class="hidden p-3 rounded-xl bg-[#F0F7FF] border border-[#D4E6FF] text-xs text-[#3568A3] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <p class="font-semibold">คำแนะนำสำหรับผู้ที่สมัคร DOLE LD ไปก่อนหน้านี้แล้ว:</p>
-                <p class="text-[11px] text-[#4A5550] mt-0.5">กรุณาล็อกอินซ้ำที่ <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-medium text-[#2C5C4E]">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> เพื่อยืนยันรับสิทธิ์การใช้งาน Google Gemini Enterprise Education ให้ครบทั้ง 4 ข้อ</p>
+                <p class="text-[11px] text-[#4A5550] mt-0.5">กรุณาล็อกอินซ้ำที่ <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-medium text-[#2C5C4E]">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> เพื่อยืนยันรับสิทธิ์การใช้งาน Google Gemini Enterprise Education</p>
               </div>
-              <button type="button" onclick="openDoleConsentInfoModal()" class="px-3 py-1.5 rounded-lg bg-white border border-[#C6DFD5] text-[#2C5C4E] font-medium shrink-0 hover:bg-[#EBF4F0]">เช็กรายละเอียด 4 ข้อ</button>
+              <a href="https://learnerdata.dole.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-white border border-[#C6DFD5] text-[#2C5C4E] font-medium shrink-0 hover:bg-[#EBF4F0]">ไปที่ DOLE LD →</a>
             </div>
 
             <!-- Smart Onboarding Guide when not_registered / skipped -->
@@ -2107,7 +2107,7 @@
             <p id="rep-staff-total" class="text-xl font-bold text-[#1E436B] mt-1">0 คน</p>
           </div>
           <div class="p-3.5 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC]">
-            <p class="text-[#277358] font-medium">DOLE LD ยินยอมครบ 4 ข้อ</p>
+            <p class="text-[#277358] font-medium">DOLE LD เรียบร้อย</p>
             <p id="rep-staff-dole" class="text-xl font-bold text-[#1B4E3C] mt-1">0 คน</p>
           </div>
           <div class="p-3.5 rounded-2xl bg-[#F5F1FF] border border-[#DFD4FC]">
@@ -2219,7 +2219,7 @@
 
             <!-- Row 1: ข้อ 1 & ข้อ 1.1 -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-              <div>
+              <div id="student-dole-wrap">
                 <label class="block text-xs font-medium text-[#8C3E2B] mb-1">ข้อ 1: การสมัคร DOLE LD ผ่าน ThaID (learnerdata.dole.go.th) *</label>
                 <select name="dole_ld_status" id="student_dole_ld_status" onchange="evaluateDualTrackForm('student')" required class="w-full px-3 py-2.5 rounded-xl border border-[#FBD8CE] bg-white text-xs">
                   <option value="registered_new">สมัคร DOLE LD ใหม่ด้วย ThaID เรียบร้อยแล้ว</option>
@@ -2286,7 +2286,7 @@
             <!-- Smart Guide 2A (ACCURATE 1,000-POINT GUIDE): collecting_points & score < 1,000 -->
             <div id="student-alert-1000" class="hidden p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-xs text-[#92400E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <p><strong>แนวทางการรับสิทธิ์ Google Gemini Enterprise Education:</strong> นักศึกษา สกร. จำเป็นต้องเข้าเรียนบน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> (ควบคู่กับการกดยินยอมครบ 4 ข้อบน DOLE LD) จากนั้นไปที่หน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันรับสิทธิ์</p>
+                <p><strong>แนวทางการรับสิทธิ์ Google Gemini Enterprise Education:</strong> นักศึกษา สกร. จำเป็นต้องเข้าเรียนบน <a href="https://aipass.go.th" target="_blank" class="underline font-bold">aipass.go.th</a> สะสมให้ครบ <strong>1,000 คะแนน</strong> (ควบคู่กับการสมัคร DOLE LD ผ่าน ThaID) จากนั้นไปที่หน้า <strong>โปรไฟล์ (Profile)</strong> เพื่อกดยืนยันรับสิทธิ์</p>
                 <p id="student-score-remaining" class="text-[11px] font-semibold text-[#B45309] mt-1 hidden"></p>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
@@ -2304,10 +2304,10 @@
             <!-- Smart Tip: registered_previously -->
             <div id="student-dole-prev-tip" class="hidden p-3 rounded-xl bg-white/90 border border-[#FBD8CE] text-xs text-[#4A5550] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <p class="font-semibold text-[#B55039]">กรณีสมัคร DOLE LD ไปก่อนหน้านี้แล้ว:</p>
-                <p class="text-[11px] mt-0.5">กรุณาล็อกอินซ้ำที่ <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-medium text-[#2C5C4E]">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> เพื่อยืนยันรับสิทธิ์ Google Gemini Enterprise Education ครบ 4 ข้อ</p>
+                <p class="font-semibold text-[#B55039]">คำแนะนำสำหรับผู้ที่สมัคร DOLE LD ไปก่อนหน้านี้แล้ว:</p>
+                <p class="text-[11px] mt-0.5">กรุณาล็อกอินซ้ำที่ <a href="https://learnerdata.dole.go.th" target="_blank" class="underline font-medium text-[#2C5C4E]">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> เพื่อยืนยันรับสิทธิ์การใช้งาน Google Gemini Enterprise Education</p>
               </div>
-              <button type="button" onclick="openDoleConsentInfoModal()" class="px-3 py-1.5 rounded-lg bg-[#FFF2EE] border border-[#FBD8CE] text-[#B55039] font-medium shrink-0 hover:bg-[#FDE4DC]">เช็กรายละเอียด 4 ข้อ</button>
+              <a href="https://learnerdata.dole.go.th" target="_blank" class="px-3 py-1.5 rounded-lg bg-[#FFF2EE] border border-[#FBD8CE] text-[#B55039] font-medium shrink-0 hover:bg-[#FDE4DC]">ไปที่ DOLE LD →</a>
             </div>
 
             <div id="student-dole-guide" class="hidden p-3.5 rounded-xl bg-white border border-[#FBD8CE] text-xs space-y-2">
@@ -2406,7 +2406,7 @@
             <p id="rep-student-total" class="text-xl font-bold text-[#1E436B] mt-1">0 คน</p>
           </div>
           <div class="p-3.5 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC]">
-            <p class="text-[#277358] font-medium">DOLE LD ยินยอมครบ 4 ข้อ</p>
+            <p class="text-[#277358] font-medium">DOLE LD เรียบร้อย</p>
             <p id="rep-student-dole" class="text-xl font-bold text-[#1B4E3C] mt-1">0 คน</p>
           </div>
           <div class="p-3.5 rounded-2xl bg-[#F5F1FF] border border-[#DFD4FC]">
