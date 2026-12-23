@@ -3,7 +3,7 @@
 // ครอบคลุม:
 //   - เปลี่ยนรหัสผ่านด้วยตนเอง (Self-Service) + บังคับเปลี่ยนครั้งแรก + จัดการผู้ใช้/รีเซ็ต
 //   - ระบบตรวจรับรอง 2 ชั้น (ตำบล -> อำเภอ -> จังหวัด) พร้อมล็อกปุ่มส่งจังหวัดหากตรวจตำบลไม่ครบ 100%
-//   - หน้าสรุปข้อสั่งการ & Top 10 (บุคลากร 6 ประเภท/3 กลุ่ม, การศึกษาขั้นพื้นฐาน, Leaderboard, Top 10)
+//   - หน้ารายงานสรุปผล 9 หน่วยงาน (รวมจังหวัด) & Top 10 (ตารางสรุป Ai Pass, บุคลากร 6 ประเภท/3 กลุ่ม, Leaderboard, Top 10)
 //   - แฟ้มผลงานรายบุคคล (A4 E-Portfolio) สั่งพิมพ์/PDF
 //   - จัดสรรยอด Top-Down + ระบบเตือนไม่ลงตัว + จัดการหลักสูตร + Multi-Select + DOLE LD / Gemini Enterprise
 // =====================================================================
@@ -146,6 +146,8 @@ function applyRoleUI() {
   document.getElementById('btnAddTerm').classList.toggle('hidden', !isSuper);
   document.getElementById('btnSaveProvinceQuotas').classList.toggle('hidden', !isSuper);
   document.getElementById('btnAddCourse').classList.toggle('hidden', !isSuper);
+  const btnTargets = document.getElementById('btnEditStaffTargets');
+  if (btnTargets) btnTargets.classList.toggle('hidden', !isSuper);
   document.getElementById('btnSaveSubdistrictQuotas').classList.toggle('hidden', !(isSuper || isDistrict));
   document.getElementById('quotaAuthNotice').classList.toggle('hidden', isSuper || isDistrict);
   document.getElementById('verifyAuthNotice').classList.toggle('hidden', isLoggedIn);
@@ -1476,16 +1478,48 @@ function exportGroupReportExcel(groupType) {
   XLSX.writeFile(wb, `รายงานสถานะ_DualTrack_${labelMap[groupType]}_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
 }
 
-// ======================== PAGE 2: EXECUTIVE DIRECTIVE & TOP 10 ========================
+// ======================== PAGE 2: SUMMARY 9 UNITS (INCL. PROVINCE) & TOP 10 ========================
+const DEFAULT_STAFF_TARGETS = {
+  P51: 19,
+  '5101': 29,
+  '5102': 22,
+  '5103': 9,
+  '5104': 14,
+  '5105': 12,
+  '5106': 13,
+  '5107': 6,
+  '5108': 8
+};
+let aiPass9UnitRows = [];
+let aiPass9UnitTotals = { target: 0, used: 0, unused: 0, maxScore: 0, sumScore: 0, certs: 0, courses: 0, lessons: 0 };
+
+function getStaffTargetsMap() {
+  try {
+    const saved = localStorage.getItem('aipass_lpn_staff_targets');
+    if (saved) return { ...DEFAULT_STAFF_TARGETS, ...JSON.parse(saved) };
+  } catch (e) {}
+  return { ...DEFAULT_STAFF_TARGETS };
+}
+
+function getOrdered9Units() {
+  const prov = allUnits.filter(u => u.unit_type === 'province' || u.unit_code === 'P51');
+  const dists = allUnits
+    .filter(u => u.unit_type === 'district' && u.unit_code !== 'P51')
+    .sort((a, b) => String(a.unit_code).localeCompare(String(b.unit_code)));
+  return [...prov, ...dists];
+}
+
 async function loadDirectivePage() {
   try {
-    const [stfSumRes, areaRes, topCourseRes, topScoreRes, reconRes, stuVocRes] = await Promise.all([
+    const [stfSumRes, areaRes, topCourseRes, topScoreRes, reconRes, stuVocRes, allStfRes, stfRecRes] = await Promise.all([
       db.from('v_directive_staff_summary').select('*'),
       db.from('v_area_rankings').select('*').eq('term_id', activeTermId),
       db.from('v_top10_courses').select('*').limit(30),
       db.from('users_staff').select('full_name, position, unit_id, aipass_score, aipass_lessons').eq('role', 'staff').order('aipass_score', { ascending: false }).limit(10),
       db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
-      db.from('learners_students').select('education_level').eq('academic_term', activeTermCode).eq('aipass_registered', true)
+      db.from('learners_students').select('education_level').eq('academic_term', activeTermCode).eq('aipass_registered', true),
+      db.from('users_staff').select('staff_id, unit_id, aipass_registered, aipass_status, aipass_score, aipass_lessons').eq('role', 'staff').eq('is_active', true),
+      db.from('learning_records').select('unit_id, cert_drive_url, record_mode').eq('term_id', activeTermId).eq('learner_type', 'staff')
     ]);
 
     staffDirectiveRows = stfSumRes.data || [];
@@ -1493,10 +1527,14 @@ async function loadDirectivePage() {
     top10CourseRows = topCourseRes.data || [];
     top10ScoreRows = topScoreRes.data || [];
 
-    // 1. KPI Strip
-    const stfTotal = staffDirectiveRows.reduce((s, r) => s + Number(r.total_staff || 0), 0);
-    const stfReg = staffDirectiveRows.reduce((s, r) => s + Number(r.registered_staff || 0), 0);
-    const stfPct = stfTotal > 0 ? ((stfReg / stfTotal) * 100).toFixed(1) : '0.0';
+    // 1. คำนวณตารางสรุป Ai Pass บุคลากร 9 หน่วยงาน (รวมจังหวัด) ตรงตามแบบฟอร์มรายงาน
+    buildAiPass9UnitTable(allStfRes.data || [], stfRecRes.data || []);
+
+    // 2. KPI Strip (ใช้เป้าหมายบุคลากรรวม 9 หน่วยงานหากมี)
+    const stfTotalFromDb = staffDirectiveRows.reduce((s, r) => s + Number(r.total_staff || 0), 0);
+    const stfTargetBase = aiPass9UnitTotals.target > 0 ? aiPass9UnitTotals.target : stfTotalFromDb;
+    const stfReg = aiPass9UnitTotals.used;
+    const stfPct = stfTargetBase > 0 ? ((stfReg / stfTargetBase) * 100).toFixed(1) : '0.0';
 
     const stuList = stuVocRes.data || [];
     const basicReg = stuList.filter(x => ['ประถม', 'ม.ต้น', 'ม.ปลาย'].includes(x.education_level)).length;
@@ -1512,7 +1550,7 @@ async function loadDirectivePage() {
     const pubTotal = areaRankingRows.reduce((s, r) => s + Number(r.public_registered || 0), 0);
 
     document.getElementById('dir-staff-reg').textContent = stfReg.toLocaleString();
-    document.getElementById('dir-staff-total').textContent = stfTotal.toLocaleString();
+    document.getElementById('dir-staff-total').textContent = stfTargetBase.toLocaleString();
     document.getElementById('dir-staff-pct').textContent = `${stfPct}%`;
 
     document.getElementById('dir-stu-reg').textContent = basicReg.toLocaleString();
@@ -1527,8 +1565,201 @@ async function loadDirectivePage() {
     renderTop10Courses();
     renderTop10Scores();
   } catch (err) {
-    console.error('Directive load error:', err);
+    console.error('Summary 9 units load error:', err);
   }
+}
+
+function buildAiPass9UnitTable(allStaffRows, staffRecordRows) {
+  const orderedUnits = getOrdered9Units();
+  const targetMap = getStaffTargetsMap();
+
+  let totTarget = 0, totUsed = 0, totUnused = 0, totMaxScore = 0, totSumScore = 0, totCerts = 0, totCourses = 0, totLessons = 0;
+  let distNo = 0;
+
+  aiPass9UnitRows = orderedUnits.map(u => {
+    const isProv = u.unit_type === 'province' || u.unit_code === 'P51';
+    const seqNo = isProv ? '' : (++distNo);
+    const uStaff = allStaffRows.filter(s => s.unit_id === u.unit_id);
+    const uUsedStaff = uStaff.filter(s => isAipassRegistered(s));
+    const uRecs = staffRecordRows.filter(r => r.unit_id === u.unit_id);
+
+    const target = Number(targetMap[u.unit_code] ?? uStaff.length ?? 0);
+    const used = uUsedStaff.length;
+    const unused = Math.max(0, target - used);
+    const maxScore = uUsedStaff.reduce((m, s) => Math.max(m, Number(s.aipass_score || 0)), 0);
+    const sumScore = uUsedStaff.reduce((sum, s) => sum + Number(s.aipass_score || 0), 0);
+    const certs = uRecs.filter(r => r.cert_drive_url && r.cert_drive_url.trim() !== '').length;
+    const courses = uRecs.filter(r => r.record_mode === 'course_completed').length;
+    const lessons = uUsedStaff.reduce((sum, s) => sum + Number(s.aipass_lessons || 0), 0);
+
+    totTarget += target;
+    totUsed += used;
+    totUnused += unused;
+    totMaxScore = Math.max(totMaxScore, maxScore);
+    totSumScore += sumScore;
+    totCerts += certs;
+    totCourses += courses;
+    totLessons += lessons;
+
+    const displayName = isProv ? 'สำนักงาน สกร.ประจำจังหวัดลำพูน' : u.unit_name;
+
+    return {
+      seqNo,
+      unit_id: u.unit_id,
+      unit_code: u.unit_code,
+      unit_name: displayName,
+      target,
+      used,
+      unused,
+      maxScore,
+      sumScore,
+      certs,
+      courses,
+      lessons
+    };
+  });
+
+  aiPass9UnitTotals = {
+    target: totTarget,
+    used: totUsed,
+    unused: totUnused,
+    maxScore: totMaxScore,
+    sumScore: totSumScore,
+    certs: totCerts,
+    courses: totCourses,
+    lessons: totLessons
+  };
+
+  const tbody = document.getElementById('aiPass9UnitTableBody');
+  if (!tbody) return;
+
+  tbody.innerHTML = aiPass9UnitRows.map(r => `
+    <tr class="hover:bg-[#F7FCFA] transition">
+      <td class="border border-[#C5D6CF] px-2.5 py-2 text-center font-medium text-[#4A5550]">${r.seqNo}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 font-medium text-[#2F3633]">${r.unit_name}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 text-right font-medium">${r.target.toLocaleString()}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 text-right font-semibold text-[#1B4E3C]">${r.used.toLocaleString()}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 text-right ${r.unused > 0 ? 'font-semibold text-[#B55039]' : 'text-[#6E7B75]'}">${r.unused.toLocaleString()}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 text-right">${r.maxScore.toLocaleString()}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 text-right font-medium text-[#2C5C4E]">${r.sumScore.toLocaleString()}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 text-right">${r.certs.toLocaleString()}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 text-right">${r.courses.toLocaleString()}</td>
+      <td class="border border-[#C5D6CF] px-3 py-2 text-right">${r.lessons.toLocaleString()}</td>
+    </tr>
+  `).join('');
+
+  document.getElementById('ap9-tot-target').textContent = totTarget.toLocaleString();
+  document.getElementById('ap9-tot-used').textContent = totUsed.toLocaleString();
+  document.getElementById('ap9-tot-unused').textContent = totUnused.toLocaleString();
+  document.getElementById('ap9-tot-maxscore').textContent = totMaxScore.toLocaleString();
+  document.getElementById('ap9-tot-sumscore').textContent = totSumScore.toLocaleString();
+  document.getElementById('ap9-tot-certs').textContent = totCerts.toLocaleString();
+  document.getElementById('ap9-tot-courses').textContent = totCourses.toLocaleString();
+  document.getElementById('ap9-tot-lessons').textContent = totLessons.toLocaleString();
+}
+
+async function openEditStaffTargetsModal() {
+  if (!currentUser || currentUser.role !== 'super_admin') return;
+  const orderedUnits = getOrdered9Units();
+  const targetMap = getStaffTargetsMap();
+
+  const inputsHtml = orderedUnits.map(u => {
+    const label = (u.unit_type === 'province' || u.unit_code === 'P51') ? 'สำนักงาน สกร.ประจำจังหวัดลำพูน' : u.unit_name;
+    const val = Number(targetMap[u.unit_code] ?? 0);
+    return `
+      <div class="flex items-center justify-between gap-3">
+        <label class="text-xs text-[#2F3633] truncate">${label}</label>
+        <input id="stf-tgt-${u.unit_code}" type="number" min="0" value="${val}" class="w-24 px-2.5 py-1.5 border rounded-xl text-right text-xs font-semibold">
+      </div>
+    `;
+  }).join('');
+
+  const { value: updated } = await Swal.fire({
+    title: 'ตั้งค่าเป้าหมายบุคลากร (9 หน่วยงาน)',
+    width: 520,
+    html: `<div class="text-left space-y-2.5 max-h-80 overflow-y-auto pr-1">${inputsHtml}</div>`,
+    confirmButtonText: 'บันทึกเป้าหมาย',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => {
+      const next = {};
+      orderedUnits.forEach(u => {
+        const el = document.getElementById(`stf-tgt-${u.unit_code}`);
+        next[u.unit_code] = Math.max(0, parseInt(el?.value) || 0);
+      });
+      return next;
+    }
+  });
+
+  if (!updated) return;
+  localStorage.setItem('aipass_lpn_staff_targets', JSON.stringify(updated));
+  await loadDirectivePage();
+  Swal.fire({ icon: 'success', title: 'อัปเดตเป้าหมายบุคลากรเรียบร้อย', timer: 1300, showConfirmButton: false });
+}
+
+async function saveAiPass9UnitTableAsImage() {
+  const area = document.getElementById('aiPass9UnitTableCapture');
+  if (!area || typeof html2canvas === 'undefined') {
+    Swal.fire('ไม่สามารถบันทึกภาพได้', 'กรุณารีเฟรชหน้าเว็บแล้วลองใหม่อีกครั้ง', 'warning');
+    return;
+  }
+  Swal.fire({ title: 'กำลังสร้างรูปภาพตาราง...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#FFFFFF', useCORS: true });
+    const link = document.createElement('a');
+    link.download = `ตารางสรุปAiPass_บุคลากร_9หน่วยงาน_ลำพูน_${activeTermCode.replace('/', '-')}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    Swal.close();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'บันทึกรูปภาพไม่สำเร็จ', text: err.message });
+  }
+}
+
+function buildAiPass9UnitWorksheet() {
+  const aoa = [
+    ['ที่', 'หน่วยงาน/สถานศึกษา', 'เป้าหมาย', 'Ai Pass', '', '', '', '', '', ''],
+    ['', '', '', 'จำนวนบุคลากร', '', 'คะแนน', '', 'จำนวน', '', ''],
+    ['', '', '', 'เข้าใช้', 'ยังไม่เข้าใช้', 'มากที่สุด', 'รวม', 'ใบรับรอง', 'คอร์ส', 'บทเรียน'],
+    ...aiPass9UnitRows.map(r => [
+      r.seqNo, r.unit_name, r.target, r.used, r.unused, r.maxScore, r.sumScore, r.certs, r.courses, r.lessons
+    ]),
+    [
+      'รวมทั้งสิ้น', '',
+      aiPass9UnitTotals.target, aiPass9UnitTotals.used, aiPass9UnitTotals.unused,
+      aiPass9UnitTotals.maxScore, aiPass9UnitTotals.sumScore,
+      aiPass9UnitTotals.certs, aiPass9UnitTotals.courses, aiPass9UnitTotals.lessons
+    ]
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const lastRowIdx = aoa.length - 1;
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 2, c: 0 } }, // ที่
+    { s: { r: 0, c: 1 }, e: { r: 2, c: 1 } }, // หน่วยงาน/สถานศึกษา
+    { s: { r: 0, c: 2 }, e: { r: 2, c: 2 } }, // เป้าหมาย
+    { s: { r: 0, c: 3 }, e: { r: 0, c: 9 } }, // Ai Pass
+    { s: { r: 1, c: 3 }, e: { r: 1, c: 4 } }, // จำนวนบุคลากร
+    { s: { r: 1, c: 5 }, e: { r: 1, c: 6 } }, // คะแนน
+    { s: { r: 1, c: 7 }, e: { r: 1, c: 9 } }, // จำนวน
+    { s: { r: lastRowIdx, c: 0 }, e: { r: lastRowIdx, c: 1 } } // รวมทั้งสิ้น
+  ];
+  ws['!cols'] = [
+    { wch: 6 }, { wch: 32 }, { wch: 11 }, { wch: 10 }, { wch: 13 },
+    { wch: 12 }, { wch: 14 }, { wch: 11 }, { wch: 10 }, { wch: 12 }
+  ];
+  return ws;
+}
+
+function exportAiPass9UnitTableExcel() {
+  if (!aiPass9UnitRows.length) {
+    Swal.fire('ไม่พบข้อมูล', 'กรุณารอโหลดข้อมูลตารางสักครู่', 'info');
+    return;
+  }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, buildAiPass9UnitWorksheet(), 'สรุปAiPass_9หน่วยงาน');
+  XLSX.writeFile(wb, `ตารางสรุปAiPass_9หน่วยงาน_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
 }
 
 function switchStaffViewMode(mode) {
@@ -1677,6 +1908,9 @@ function renderTop10Scores() {
 
 function exportDirectiveExcel() {
   const wb = XLSX.utils.book_new();
+  if (aiPass9UnitRows.length) {
+    XLSX.utils.book_append_sheet(wb, buildAiPass9UnitWorksheet(), 'สรุปAiPass_9หน่วยงาน');
+  }
   const wsArea = XLSX.utils.json_to_sheet(areaRankingRows.map((r, i) => ({
     'ลำดับ': i + 1,
     'หน่วยงาน': r.unit_name,
@@ -1697,9 +1931,9 @@ function exportDirectiveExcel() {
     'นักศึกษา': c.student_grads,
     'ประชาชน': c.public_grads
   })));
-  XLSX.utils.book_append_sheet(wb, wsArea, 'จัดอันดับพื้นที่');
+  XLSX.utils.book_append_sheet(wb, wsArea, 'จัดอันดับ9หน่วยงาน');
   XLSX.utils.book_append_sheet(wb, wsTop10, 'Top10หลักสูตรยอดนิยม');
-  XLSX.writeFile(wb, `สรุปข้อสั่งการ_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+  XLSX.writeFile(wb, `รายงานสรุปผล_9หน่วยงาน_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
 }
 
 // ======================== PAGE 3: 2-TIER VERIFICATION WORKFLOW ========================

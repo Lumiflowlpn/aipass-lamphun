@@ -56,7 +56,7 @@
     </div>
 
     <nav class="flex-1 overflow-y-auto py-3 px-3 space-y-1 text-sm">
-      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mb-1.5">ภาพรวมและข้อสั่งการ</p>
+      <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-[#95A39D] mb-1.5">ภาพรวมและรายงานสรุป</p>
       <button onclick="switchPage('dashboard')" id="nav-dashboard" class="nav-item active w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="layout-dashboard" class="w-4 h-4"></i> แดชบอร์ดเรียลไทม์
       </button>
@@ -64,7 +64,7 @@
         <i data-lucide="presentation" class="w-4 h-4"></i> อินโฟกราฟิก 1 หน้า (Dual-Track)
       </button>
       <button onclick="switchPage('directive')" id="nav-directive" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
-        <i data-lucide="trophy" class="w-4 h-4"></i> สรุปข้อสั่งการ & Top 10
+        <i data-lucide="trophy" class="w-4 h-4"></i> รายงานสรุป 9 หน่วยงาน & Top 10
       </button>
       <button onclick="switchPage('graduates')" id="nav-graduates" class="nav-item w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> จำนวนผู้จบหลักสูตร / Export
@@ -144,7 +144,7 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <button onclick="switchPage('directive')" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#EBF4F0] border border-[#C6DFD5] text-xs font-medium text-[#2C5C4E] hover:bg-[#D4E6DF] transition">
-            <i data-lucide="trophy" class="w-4 h-4"></i> สรุปข้อสั่งการ & Top 10
+            <i data-lucide="trophy" class="w-4 h-4"></i> รายงานสรุป 9 หน่วยงาน & Top 10
           </button>
           <button onclick="loadDashboardData()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
             <i data-lucide="refresh-cw" class="w-4 h-4"></i> อัปเดตข้อมูล
@@ -838,11 +838,11 @@
     <section id="page-directive" class="page-section hidden space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="text-2xl font-bold text-[#2C5C4E]">รายงานสรุปตามข้อสั่งการ & Top 10 จังหวัดลำพูน</h2>
-          <p class="text-sm text-[#6E7B75]">สัดส่วนลงทะเบียนบุคลากร (6 ประเภท / 3 กลุ่ม), ผู้เรียนขั้นพื้นฐาน, จัดอันดับพื้นที่ และ Top 10 ยอดนิยม</p>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">รายงานสรุปผล 9 หน่วยงาน (รวมจังหวัด) & Top 10 จังหวัดลำพูน</h2>
+          <p class="text-sm text-[#6E7B75]">ภาพรวม 9 หน่วยงาน (สำนักงาน สกร.จังหวัด และ 8 อำเภอ), ตารางสรุป Ai Pass บุคลากร, สถิติบุคลากรแยกตามประเภท และ Top 10 ยอดนิยม</p>
         </div>
         <button onclick="exportDirectiveExcel()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
-          <i data-lucide="download" class="w-4 h-4"></i> ส่งออก Excel สรุปข้อสั่งการ
+          <i data-lucide="download" class="w-4 h-4"></i> ส่งออก Excel สรุปผล 9 หน่วยงาน
         </button>
       </div>
 
@@ -879,11 +879,75 @@
         </div>
       </div>
 
+      <!-- Ai Pass 9-Unit Official Summary Table (ตรงตามแบบตารางรายงาน 9 หน่วยงาน รวมจังหวัด) -->
+      <div class="soft-card p-6 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-[#2C5C4E]">ตารางสรุปผลการเรียนรู้แพลตฟอร์ม Ai Pass (บุคลากร 9 หน่วยงาน รวมจังหวัด)</h3>
+            <p class="text-xs text-[#6E7B75]">แสดงยอดเป้าหมาย จำนวนบุคลากรเข้าใช้/ยังไม่เข้าใช้ คะแนนมากที่สุด คะแนนรวม ใบรับรอง คอร์ส และบทเรียน</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 no-print">
+            <button id="btnEditStaffTargets" onclick="openEditStaffTargetsModal()" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] text-xs font-medium text-[#A87010] hover:bg-[#FCECC4] transition">
+              <i data-lucide="sliders" class="w-3.5 h-3.5"></i> ตั้งค่าเป้าหมายบุคลากร
+            </button>
+            <button onclick="saveAiPass9UnitTableAsImage()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
+              <i data-lucide="image-down" class="w-3.5 h-3.5"></i> บันทึกรูปภาพตาราง
+            </button>
+            <button onclick="exportAiPass9UnitTableExcel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs font-medium text-[#277358] hover:bg-[#DCF3E9] transition">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> ส่งออก Excel ตารางนี้
+            </button>
+          </div>
+        </div>
+
+        <div id="aiPass9UnitTableCapture" class="bg-white rounded-2xl p-2 sm:p-3 overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm border-collapse border border-[#C5D6CF]">
+            <thead>
+              <tr class="bg-[#E9F8F2] text-[#1B4E3C] font-bold text-center">
+                <th rowspan="3" class="border border-[#C5D6CF] px-2.5 py-2 w-12 align-middle">ที่</th>
+                <th rowspan="3" class="border border-[#C5D6CF] px-3 py-2 min-w-[210px] align-middle">หน่วยงาน/สถานศึกษา</th>
+                <th rowspan="3" class="border border-[#C5D6CF] px-3 py-2 w-24 align-middle">เป้าหมาย</th>
+                <th colspan="7" class="border border-[#C5D6CF] px-3 py-2 bg-[#D9F2E8] text-[#154032]">Ai Pass</th>
+              </tr>
+              <tr class="bg-[#F2FBF7] text-[#235C48] font-semibold text-center">
+                <th colspan="2" class="border border-[#C5D6CF] px-2 py-1.5">จำนวนบุคลากร</th>
+                <th colspan="2" class="border border-[#C5D6CF] px-2 py-1.5">คะแนน</th>
+                <th colspan="3" class="border border-[#C5D6CF] px-2 py-1.5">จำนวน</th>
+              </tr>
+              <tr class="bg-[#FAF8F5] text-[#4A5550] font-semibold text-center text-[11px] sm:text-xs">
+                <th class="border border-[#C5D6CF] px-2.5 py-1.5 w-20">เข้าใช้</th>
+                <th class="border border-[#C5D6CF] px-2.5 py-1.5 w-24">ยังไม่เข้าใช้</th>
+                <th class="border border-[#C5D6CF] px-2.5 py-1.5 w-24">มากที่สุด</th>
+                <th class="border border-[#C5D6CF] px-2.5 py-1.5 w-28">รวม</th>
+                <th class="border border-[#C5D6CF] px-2.5 py-1.5 w-24">ใบรับรอง</th>
+                <th class="border border-[#C5D6CF] px-2.5 py-1.5 w-20">คอร์ส</th>
+                <th class="border border-[#C5D6CF] px-2.5 py-1.5 w-24">บทเรียน</th>
+              </tr>
+            </thead>
+            <tbody id="aiPass9UnitTableBody" class="bg-white text-[#2F3633]">
+              <tr><td colspan="10" class="border border-[#C5D6CF] text-center py-6 text-[#6E7B75]">กำลังโหลดข้อมูล 9 หน่วยงาน...</td></tr>
+            </tbody>
+            <tfoot id="aiPass9UnitTableFoot" class="bg-[#E9F8F2] font-bold text-[#1B4E3C]">
+              <tr>
+                <td colspan="2" class="border border-[#C5D6CF] px-3 py-2.5 text-center">รวมทั้งสิ้น</td>
+                <td id="ap9-tot-target" class="border border-[#C5D6CF] px-3 py-2.5 text-right">0</td>
+                <td id="ap9-tot-used" class="border border-[#C5D6CF] px-3 py-2.5 text-right">0</td>
+                <td id="ap9-tot-unused" class="border border-[#C5D6CF] px-3 py-2.5 text-right">0</td>
+                <td id="ap9-tot-maxscore" class="border border-[#C5D6CF] px-3 py-2.5 text-right">0</td>
+                <td id="ap9-tot-sumscore" class="border border-[#C5D6CF] px-3 py-2.5 text-right">0</td>
+                <td id="ap9-tot-certs" class="border border-[#C5D6CF] px-3 py-2.5 text-right">0</td>
+                <td id="ap9-tot-courses" class="border border-[#C5D6CF] px-3 py-2.5 text-right">0</td>
+                <td id="ap9-tot-lessons" class="border border-[#C5D6CF] px-3 py-2.5 text-right">0</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
       <!-- Staff Breakdown (6 Categories vs 3 Groups) + Chart -->
       <div class="soft-card p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 class="text-base font-bold text-[#2C5C4E]">สถิติบุคลากรแยกตามประเภทการจ้าง</h3>
+            <h3 class="text-base font-bold text-[#2C5C4E]">สถิติบุคลากรแยกตามประเภท</h3>
             <p class="text-xs text-[#6E7B75]">สลับดูได้ทั้งแบบละเอียด 6 ประเภท (ตามระบบภาค) และแบบสรุป 3 กลุ่ม (ขรก. / พรก. / ลูกจ้าง-จ้างเหมา)</p>
           </div>
           <div class="flex gap-1.5 bg-[#FAF8F5] p-1 rounded-xl border border-[#EAE4DC]">
@@ -916,7 +980,7 @@
       <div class="soft-card p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 class="text-base font-bold text-[#2C5C4E]">จัดอันดับพื้นที่ลงทะเบียนสูงสุด (9 หน่วยงานจังหวัดลำพูน)</h3>
+            <h3 class="text-base font-bold text-[#2C5C4E]">จัดอันดับผลการดำเนินงาน 9 หน่วยงาน (รวมจังหวัดลำพูน)</h3>
             <p class="text-xs text-[#6E7B75]">เปรียบเทียบอันดับทั้งกลุ่มครู/บุคลากร และกลุ่มผู้เรียนรายอำเภอ</p>
           </div>
           <select id="leaderboardSortSelect" onchange="renderAreaLeaderboard()" class="px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs font-medium text-[#2C5C4E]">
