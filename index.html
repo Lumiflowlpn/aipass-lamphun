@@ -845,6 +845,9 @@
           <button onclick="exportIndividualAll3GroupsExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs font-semibold text-[#1B4E3C] hover:bg-[#DCF3E9] transition">
             <i data-lucide="layers" class="w-4 h-4"></i> Excel ครบ 3 กลุ่ม (3 ชีต)
           </button>
+          <button id="btnIndImportStudents" onclick="openBulkImportStudentsModal()" class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFF2EE] border border-[#FBD8CE] text-xs font-semibold text-[#B55039] hover:bg-[#FDE4DC] transition">
+            <i data-lucide="upload" class="w-4 h-4"></i> นำเข้านักศึกษา Excel
+          </button>
           <button id="btnIndExport9Units" onclick="exportIndividual9UnitsExcel()" class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] text-xs font-semibold text-[#855A18] hover:bg-[#FCECC4] transition">
             <i data-lucide="building-2" class="w-4 h-4"></i> Excel แยก 9 หน่วยงาน (9 ชีต)
           </button>
@@ -970,6 +973,7 @@
                 <th rowspan="3" class="px-3.5 py-2.5 min-w-[210px] align-middle font-semibold whitespace-nowrap border-r border-white/20">ชื่อ - สกุล</th>
                 <th rowspan="3" id="ind-col-role" class="px-3.5 py-2.5 min-w-[200px] align-middle font-semibold whitespace-nowrap border-r border-white/25">ตำแหน่ง</th>
                 <th colspan="6" class="px-4 py-2 font-bold tracking-wide text-sm border-b border-white/20">Ai Pass</th>
+                <th rowspan="3" id="ind-col-actions" class="hidden no-print px-2.5 py-2.5 w-24 align-middle font-semibold whitespace-nowrap border-l border-white/20">จัดการ</th>
               </tr>
               <tr class="bg-[#EBF6F1] text-[#1D5142] font-semibold text-center text-[11px] sm:text-xs">
                 <th colspan="2" id="ind-col-group-count" class="px-3 py-1.5 whitespace-nowrap border-b border-r border-[#C6DFD5]">จำนวนบุคลากร</th>
@@ -996,6 +1000,7 @@
                 <td id="ind-tot-certs" class="px-2.5 py-3 text-center tabular-nums">0</td>
                 <td id="ind-tot-courses" class="px-2.5 py-3 text-center tabular-nums">0</td>
                 <td id="ind-tot-lessons" class="px-2.5 py-3 text-center tabular-nums">0</td>
+                <td id="ind-tot-actions-pad" class="hidden no-print px-2 py-3"></td>
               </tr>
             </tfoot>
           </table>
@@ -2474,14 +2479,22 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ใช้ตรวจเกณฑ์ 1,000 คะแนนอัตโนมัติ)</label>
-              <input type="number" name="aipass_score" id="staff_aipass_score" oninput="evaluateDualTrackForm('staff')" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมใน Ai Pass *</label>
+              <input type="number" name="aipass_score" id="staff_aipass_score" oninput="evaluateDualTrackForm('staff')" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
             </div>
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนบทเรียนสะสม (ถ้ามี)</label>
-              <input type="number" name="aipass_lessons" id="staff_aipass_lessons" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนใบรับรองรวม (โปรไฟล์)</label>
+              <input type="number" name="aipass_certs" id="staff_aipass_certs" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนคอร์สรวม (โปรไฟล์)</label>
+              <input type="number" name="aipass_courses" id="staff_aipass_courses" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนบทเรียนสะสม</label>
+              <input type="number" name="aipass_lessons" id="staff_aipass_lessons" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
             </div>
           </div>
           <p id="staff-score-lock-note" class="hidden -mt-3 text-[11px] text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 rounded-xl">🔒 ล็อกช่องคะแนน บทเรียน และหลักสูตรชั่วคราว เนื่องจากอยู่ระหว่างรอเปิดบัญชี TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)</p>
@@ -2599,10 +2612,11 @@
                 <th class="px-3 py-2.5 text-center">TH AI Passport</th>
                 <th class="px-3 py-2.5 text-center">Gemini Enterprise</th>
                 <th class="px-3 py-2.5 text-right">คะแนน / บทเรียน</th>
+                <th class="px-3 py-2.5 text-center w-24">จัดการ</th>
               </tr>
             </thead>
             <tbody id="rep-staff-tbody" class="divide-y divide-[#F2EFE9] bg-white">
-              <tr><td colspan="8" class="text-center py-6 text-[#6E7B75]">กำลังโหลดข้อมูลรายงานบุคลากร...</td></tr>
+              <tr><td colspan="9" class="text-center py-6 text-[#6E7B75]">กำลังโหลดข้อมูลรายงานบุคลากร...</td></tr>
             </tbody>
           </table>
         </div>
@@ -2620,20 +2634,59 @@
               <p class="text-xs text-[#6E7B75]">ระดับประถม, ม.ต้น, ม.ปลาย และ ปวช. · เส้นทาง DOLE LD (ThaID) · ไม่เก็บเลขบัตรประชาชนหรือเบอร์โทรศัพท์ตามหลัก PDPA</p>
             </div>
           </div>
-          <a href="#student-report-list-box" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FFF2EE] border border-[#FBD8CE] text-xs font-medium text-[#B55039] hover:bg-[#FDE4DC] transition shrink-0">
-            <i data-lucide="table-2" class="w-3.5 h-3.5"></i> ดูตารางรายงานนักศึกษาด้านล่าง
-          </a>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onclick="downloadStudentImportTemplate()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i> เทมเพลต Excel นศ.
+            </button>
+            <button type="button" id="btnStudentBulkImport" onclick="openBulkImportStudentsModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E07A5F] text-white text-xs font-semibold hover:bg-[#C9644A] transition shadow-xs">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> นำเข้ารายชื่อนักศึกษา (Excel)
+            </button>
+            <a href="#student-report-list-box" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFF2EE] border border-[#FBD8CE] text-xs font-medium text-[#B55039] hover:bg-[#FDE4DC] transition">
+              <i data-lucide="table-2" class="w-3.5 h-3.5"></i> ตารางนักศึกษา
+            </a>
+          </div>
         </div>
 
         <form id="studentReportForm" onsubmit="submitMultiReport(event, 'student')" class="space-y-5">
+          <input type="hidden" name="selected_student_id" id="student_selected_id" value="" />
+
+          <!-- Smart Student Roster Picker & Unlimited Add New Student -->
+          <div id="student-roster-panel" class="p-4 rounded-2xl bg-[#FFF8F6] border border-[#FBD8CE] space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="setStudentFormMode('existing')" id="student-mode-existing" class="tab-btn active px-3.5 py-1.5 rounded-xl border border-[#FBD8CE] bg-white text-xs font-semibold text-[#7A3525] transition">
+                  📋 เลือกรายชื่อนักศึกษาในระบบ (<span id="student-roster-count">0</span> คน)
+                </button>
+                <button type="button" onclick="setStudentFormMode('new')" id="student-mode-new" class="tab-btn px-3.5 py-1.5 rounded-xl border border-[#EAE4DC] bg-white text-xs font-semibold text-[#4A5550] hover:bg-[#FFF2EE] transition">
+                  ➕ เพิ่มนักศึกษาใหม่
+                </button>
+              </div>
+              <span id="student-mode-badge" class="text-[11px] font-medium text-[#B55039]">เลือกชื่อเพื่ออัปเดตคะแนน/สถานะ (ไม่ซ้ำซ้อน)</span>
+            </div>
+
+            <div id="student-roster-picker-wrap" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <input type="text" id="student-roster-search" oninput="filterStudentRosterSelect()" placeholder="พิมพ์ค้นหาชื่อ-สกุล หรือระดับชั้น..." class="w-full px-3 py-2 rounded-xl border border-[#FBD8CE] bg-white text-xs" />
+              </div>
+              <div class="sm:col-span-2">
+                <select id="student-roster-select" onchange="onSelectStudentRoster()" class="w-full px-3 py-2 rounded-xl border border-[#FBD8CE] bg-white text-xs font-medium text-[#7A3525]">
+                  <option value="">— เลือกรายชื่อนักศึกษาภาคเรียนนี้ เพื่อดึงข้อมูลอัตโนมัติ (หรือกด ➕ เพิ่มนักศึกษาใหม่) —</option>
+                </select>
+              </div>
+            </div>
+            <p id="student-new-mode-hint" class="hidden text-[11px] text-[#1E436B] bg-[#F0F7FF] border border-[#C7E0FF] px-3 py-2 rounded-xl">
+              ✨ <strong>โหมดเพิ่มนักศึกษาใหม่:</strong> กรอกชื่อ-สกุล ระดับชั้น และสังกัดด้านล่างได้เลย (หรือกดปุ่ม <strong>"นำเข้ารายชื่อนักศึกษา (Excel)"</strong> ด้านขวาบนเพื่อนำเข้าครั้งละหลายคน)
+            </p>
+          </div>
+
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="sm:col-span-2">
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ชื่อ-สกุล นักศึกษา (หรือรหัสนักศึกษา) *</label>
-              <input type="text" name="full_name" required placeholder="เช่น นายสมชาย รักเรียน" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
+              <input type="text" name="full_name" id="student_full_name" required placeholder="เช่น นายสมชาย รักเรียน" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm" />
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ระดับชั้น *</label>
-              <select name="education_level" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm">
+              <select name="education_level" id="student_education_level" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm">
                 <option value="ประถม">ประถมศึกษา</option>
                 <option value="ม.ต้น">มัธยมศึกษาตอนต้น (ม.ต้น)</option>
                 <option value="ม.ปลาย">มัธยมศึกษาตอนปลาย (ม.ปลาย)</option>
@@ -2645,11 +2698,11 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">สังกัด สกร.ระดับอำเภอ *</label>
-              <select name="unit_id" id="student_unit_id" onchange="populateSubdistricts('student_unit_id', 'student_subdistrict_id', true)" required class="district-only-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+              <select name="unit_id" id="student_unit_id" onchange="onStudentFormUnitChange()" required class="district-only-select w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
             <div>
               <label class="block text-xs font-medium text-[#4A5550] mb-1">ศกร.ระดับตำบล / หน่วยจัดการเรียน *</label>
-              <select name="subdistrict_id" id="student_subdistrict_id" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
+              <select name="subdistrict_id" id="student_subdistrict_id" onchange="loadStudentRosterForForm()" required class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm"></select>
             </div>
           </div>
 
@@ -2834,14 +2887,22 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ใช้ตรวจเกณฑ์ 1,000 คะแนนอัตโนมัติ)</label>
-              <input type="number" name="aipass_score" id="student_aipass_score" oninput="evaluateDualTrackForm('student')" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">คะแนนรวมใน Ai Pass *</label>
+              <input type="number" name="aipass_score" id="student_aipass_score" oninput="evaluateDualTrackForm('student')" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
             </div>
             <div>
-              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนบทเรียนสะสม (ถ้ามี)</label>
-              <input type="number" name="aipass_lessons" id="student_aipass_lessons" min="0" value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนใบรับรองรวม (โปรไฟล์)</label>
+              <input type="number" name="aipass_certs" id="student_aipass_certs" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนคอร์สรวม (โปรไฟล์)</label>
+              <input type="number" name="aipass_courses" id="student_aipass_courses" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-[#4A5550] mb-1">จำนวนบทเรียนสะสม</label>
+              <input type="number" name="aipass_lessons" id="student_aipass_lessons" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
             </div>
           </div>
           <p id="student-score-lock-note" class="hidden -mt-3 text-[11px] text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1.5 rounded-xl">🔒 ล็อกช่องคะแนน บทเรียน และหลักสูตรชั่วคราว เนื่องจากอยู่ระหว่างรอเปิดบัญชี TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)</p>
@@ -2969,10 +3030,11 @@
                 <th class="px-3 py-2.5 text-center">TH AI Passport</th>
                 <th class="px-3 py-2.5 text-center">Gemini Enterprise</th>
                 <th class="px-3 py-2.5 text-right">คะแนน / บทเรียน</th>
+                <th class="px-3 py-2.5 text-center w-24">จัดการ</th>
               </tr>
             </thead>
             <tbody id="rep-student-tbody" class="divide-y divide-[#F2EFE9] bg-white">
-              <tr><td colspan="8" class="text-center py-6 text-[#6E7B75]">กำลังโหลดข้อมูลรายงานนักศึกษา...</td></tr>
+              <tr><td colspan="9" class="text-center py-6 text-[#6E7B75]">กำลังโหลดข้อมูลรายงานนักศึกษา...</td></tr>
             </tbody>
           </table>
         </div>
@@ -3087,14 +3149,22 @@
             </div>
 
             <!-- Score & Lessons linked directly to 1,000-point Smart Alert -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
               <div>
-                <label class="block text-xs font-medium text-[#5A4296] mb-1">คะแนนรวมปัจจุบันใน aipass.go.th (ใช้ตรวจเกณฑ์ 1,000 คะแนนอัตโนมัติ)</label>
-                <input type="number" name="aipass_score" id="public_aipass_score" oninput="evaluatePublicTrackForm()" min="0" value="0" class="w-full px-3.5 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+                <label class="block text-xs font-medium text-[#5A4296] mb-1">คะแนนรวมใน Ai Pass *</label>
+                <input type="number" name="aipass_score" id="public_aipass_score" oninput="evaluatePublicTrackForm()" min="0" value="0" class="w-full px-3 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
               </div>
               <div>
-                <label class="block text-xs font-medium text-[#5A4296] mb-1">จำนวนบทเรียนสะสม (ถ้ามี)</label>
-                <input type="number" name="aipass_lessons" id="public_aipass_lessons" min="0" value="0" class="w-full px-3.5 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+                <label class="block text-xs font-medium text-[#5A4296] mb-1">จำนวนใบรับรองรวม (โปรไฟล์)</label>
+                <input type="number" name="aipass_certs" id="public_aipass_certs" min="0" value="0" class="w-full px-3 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#5A4296] mb-1">จำนวนคอร์สรวม (โปรไฟล์)</label>
+                <input type="number" name="aipass_courses" id="public_aipass_courses" min="0" value="0" class="w-full px-3 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-[#5A4296] mb-1">จำนวนบทเรียนสะสม</label>
+                <input type="number" name="aipass_lessons" id="public_aipass_lessons" min="0" value="0" class="w-full px-3 py-2 rounded-xl border border-[#DFD4FC] bg-white text-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed" />
               </div>
             </div>
             <p id="public-score-lock-note" class="hidden text-[11px] text-[#9A3412] bg-[#FFF2EE] border border-[#F8C4B4] px-3 py-1.5 rounded-xl">🔒 ล็อกช่องคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ เนื่องจากยังไม่ได้สมัคร TH AI Passport (ระบบจะบันทึกเฉพาะสถานะการสมัครให้อัตโนมัติ)</p>
@@ -3249,10 +3319,11 @@
                 <th class="px-3 py-2.5 text-center">TH AI Passport</th>
                 <th class="px-3 py-2.5 text-center">Gemini Enterprise</th>
                 <th class="px-3 py-2.5 text-right">คะแนน / บทเรียน</th>
+                <th class="px-3 py-2.5 text-center w-24">จัดการ</th>
               </tr>
             </thead>
             <tbody id="rep-public-tbody" class="divide-y divide-[#F2EFE9] bg-white">
-              <tr><td colspan="8" class="text-center py-6 text-[#6E7B75]">กำลังโหลดข้อมูลรายงานประชาชน...</td></tr>
+              <tr><td colspan="9" class="text-center py-6 text-[#6E7B75]">กำลังโหลดข้อมูลรายงานประชาชน...</td></tr>
             </tbody>
           </table>
         </div>

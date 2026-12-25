@@ -15,6 +15,70 @@ let currentUser = null;
 let sessionOperator = null;
 let staffRosterCache = [];
 let staffFormMode = 'existing';
+let studentRosterCache = [];
+let studentFormMode = 'existing';
+
+// ======================== SUPABASE PAGINATION HELPER (UNLOCK 1,000-ROW LIMIT) ========================
+async function fetchAllRows(buildQueryFn, pageSize = 1000) {
+  const all = [];
+  let from = 0;
+  while (true) {
+    const q = buildQueryFn().range(from, from + pageSize - 1);
+    const { data, error } = await q;
+    if (error) return { data: all.length ? all : [], error };
+    if (!data || data.length === 0) break;
+    all.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return { data: all, error: null };
+}
+
+// ======================== PDPA & RECORD PERMISSION HELPERS ========================
+function canViewPersonalNames() {
+  return !!currentUser;
+}
+
+function canManagePersonRecord(groupType, row) {
+  if (!currentUser) return false;
+  if (currentUser.role === 'super_admin') return true;
+  if (currentUser.role === 'district_admin') {
+    return String(row.unit_id || row.unitId || '') === String(currentUser.unit_id || '');
+  }
+  if (currentUser.role === 'subdistrict_admin') {
+    const uOk = String(row.unit_id || row.unitId || '') === String(currentUser.unit_id || '');
+    const sId = row.subdistrict_id !== undefined ? row.subdistrict_id : row.subdistrictId;
+    return uOk && String(sId || '') === String(currentUser.subdistrict_id || '');
+  }
+  if (currentUser.role === 'staff' && groupType === 'staff') {
+    const id = row.staff_id || row.refId;
+    return String(id || '') === String(currentUser.staff_id || '');
+  }
+  return false;
+}
+
+function canDeletePersonRecord(groupType, row) {
+  if (!currentUser || currentUser.role === 'staff') return false;
+  return canManagePersonRecord(groupType, row);
+}
+
+function renderPdpaLockRowHtml(colspan, label = 'รายชื่อบุคคล') {
+  return `
+    <tr>
+      <td colspan="${colspan}" class="py-8 px-4 text-center bg-[#FAF8F5]/70">
+        <div class="max-w-md mx-auto space-y-2.5">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF7E6] border border-[#F3E2BA] text-[#855A18] text-xs font-semibold">
+            🔒 คุ้มครองข้อมูลส่วนบุคคล (PDPA)
+          </div>
+          <p class="text-xs text-[#4A5550]">สงวนสิทธิ์การแสดง${label}เฉพาะเจ้าหน้าที่และสถานศึกษาที่เข้าสู่ระบบแล้ว (ตามขอบเขตสิทธิ์จังหวัด / อำเภอ / ตำบล)</p>
+          <button type="button" onclick="openLoginModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition shadow-xs">
+            เข้าสู่ระบบเพื่อดูรายชื่อ
+          </button>
+        </div>
+      </td>
+    </tr>
+  `;
+}
 let allTerms = [];
 let activeTermId = 1;
 let activeTermCode = '2/2569';
@@ -103,7 +167,7 @@ function switchPage(pageId) {
   if (pageId === 'courses') renderCourseCatalogTable();
   if (pageId === 'users') loadUsersManagement();
   if (pageId === 'form-staff') { evaluateDualTrackForm('staff'); loadStaffRosterForForm(); loadGroupReportList('staff'); }
-  if (pageId === 'form-student') { evaluateDualTrackForm('student'); loadGroupReportList('student'); }
+  if (pageId === 'form-student') { evaluateDualTrackForm('student'); loadStudentRosterForForm(); loadGroupReportList('student'); }
   if (pageId === 'form-public') { evaluatePublicTrackForm(); loadGroupReportList('public'); }
   lucide.createIcons();
 }
@@ -414,6 +478,8 @@ function applyRoleUI() {
   document.getElementById('quotaAuthNotice').classList.toggle('hidden', isSuper || isDistrict);
   document.getElementById('verifyAuthNotice').classList.toggle('hidden', isLoggedIn);
   document.getElementById('nav-users').classList.toggle('hidden', !(isSuper || isDistrict));
+  const btnStuImp = document.getElementById('btnStudentBulkImport');
+  if (btnStuImp) btnStuImp.classList.toggle('hidden', !(isSuper || isDistrict || isSubdistrict));
 
   if (allUnits.length) syncScopeControlsToUser();
 }
@@ -1621,6 +1687,11 @@ function renderDashDrilldown() {
   }
 
   if (!tbody) return;
+  if (!canViewPersonalNames()) {
+    tbody.innerHTML = renderPdpaLockRowHtml(7, 'รายชื่อบุคคลในตารางเจาะลึก');
+    if (pagBar) pagBar.classList.add('hidden');
+    return;
+  }
   if (!finalList.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-[#6E7B75]">ไม่พบรายชื่อที่ตรงกับเงื่อนไขการค้นหา</td></tr>';
     if (pagBar) pagBar.classList.add('hidden');
@@ -1674,6 +1745,10 @@ function renderDashDrilldown() {
 }
 
 function exportDashDrilldownExcel() {
+  if (!canViewPersonalNames()) {
+    Swal.fire({ icon: 'warning', title: 'กรุณาเข้าสู่ระบบ (PDPA)', text: 'กรุณาเข้าสู่ระบบด้วยบัญชีจังหวัด อำเภอ หรือตำบล ก่อนส่งออกใบรายชื่อบุคคล', confirmButtonColor: '#3D7A68' });
+    return;
+  }
   const unitId = document.getElementById('dd-unit')?.value || '';
   const unitObj = allUnits.find(u => String(u.unit_id) === String(unitId));
   const slug = unitObj ? unitObj.unit_code : 'ทั้งจังหวัดลำพูน';
@@ -1729,10 +1804,10 @@ async function loadDashboardData() {
     const scope = getActiveDashboardScope();
 
     const [recRes, stfRes, stuRes, pubRes, reconRes, subQuotaRes, submRes] = await Promise.all([
-      db.from('learning_records').select('unit_id, subdistrict_id, learner_type, learner_ref_id, course_id, cert_drive_url, record_mode').eq('term_id', activeTermId),
-      db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true),
-      db.from('learners_students').select('*').eq('academic_term', activeTermCode),
-      db.from('learners_public').select('*'),
+      fetchAllRows(() => db.from('learning_records').select('unit_id, subdistrict_id, learner_type, learner_ref_id, course_id, cert_drive_url, record_mode').eq('term_id', activeTermId)),
+      fetchAllRows(() => db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true)),
+      fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
+      fetchAllRows(() => db.from('learners_public').select('*')),
       db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
       db.from('subdistrict_student_quotas').select('*').eq('term_id', activeTermId),
       db.from('unit_report_submissions').select('unit_id, subdistrict_id, scope_level, status').eq('term_id', activeTermId).eq('round_id', activeRoundId)
@@ -1830,30 +1905,47 @@ async function loadDashboardData() {
     const courseHoursMap = {};
     allCourses.forEach(c => { courseHoursMap[c.course_id] = Number(c.learning_hours || 0); });
 
-    let totalRec = 0, totalHours = 0;
+    let totalHours = 0;
+    const perPersonRec = {};
+    scopedRecs.forEach(r => {
+      const gKey = r.learner_type === 'staff' ? 'staff' : (r.learner_type === 'public' ? 'public' : 'student');
+      const pk = `${gKey}_${r.learner_ref_id}`;
+      if (!perPersonRec[pk]) perPersonRec[pk] = { courses: 0, certs: 0 };
+      if (r.record_mode === 'course_completed') {
+        totalHours += courseHoursMap[r.course_id] || 0;
+        perPersonRec[pk].courses++;
+      }
+      if (r.cert_drive_url && r.cert_drive_url.trim() !== '') {
+        perPersonRec[pk].certs++;
+      }
+    });
+
+    const getEffCourses = (row, gKey) => {
+      const refId = gKey === 'staff' ? row.staff_id : (gKey === 'student' ? row.student_id : row.public_id);
+      const recC = (perPersonRec[`${gKey}_${refId}`]?.courses) || 0;
+      return Math.max(Number(row.aipass_courses || 0), recC);
+    };
+    const getEffCerts = (row, gKey) => {
+      const refId = gKey === 'staff' ? row.staff_id : (gKey === 'student' ? row.student_id : row.public_id);
+      const recK = (perPersonRec[`${gKey}_${refId}`]?.certs) || 0;
+      return Math.max(Number(row.aipass_certs || 0), recK);
+    };
+
     let sumStaff = 0, sumPri = 0, sumJun = 0, sumSen = 0, sumVoc = 0, sumPub = 0;
     let certStf = 0, certPri = 0, certJun = 0, certSen = 0, certVoc = 0, certPub = 0;
 
-    scopedRecs.forEach(r => {
-      if (r.record_mode === 'course_completed') {
-        totalRec++;
-        totalHours += courseHoursMap[r.course_id] || 0;
-        if (r.learner_type === 'staff') sumStaff++;
-        else if (r.learner_type === 'student_primary') sumPri++;
-        else if (r.learner_type === 'student_junior') sumJun++;
-        else if (r.learner_type === 'student_senior') sumSen++;
-        else if (r.learner_type === 'student_vocational') sumVoc++;
-        else if (r.learner_type === 'public') sumPub++;
-      }
-      if (r.cert_drive_url && r.cert_drive_url.trim() !== '') {
-        if (r.learner_type === 'staff') certStf++;
-        else if (r.learner_type === 'student_primary') certPri++;
-        else if (r.learner_type === 'student_junior') certJun++;
-        else if (r.learner_type === 'student_senior') certSen++;
-        else if (r.learner_type === 'student_vocational') certVoc++;
-        else if (r.learner_type === 'public') certPub++;
-      }
+    allStf.forEach(s => { sumStaff += getEffCourses(s, 'staff'); certStf += getEffCerts(s, 'staff'); });
+    allStu.forEach(s => {
+      const c = getEffCourses(s, 'student');
+      const k = getEffCerts(s, 'student');
+      if (s.education_level === 'ประถม') { sumPri += c; certPri += k; }
+      else if (s.education_level === 'ม.ต้น') { sumJun += c; certJun += k; }
+      else if (s.education_level === 'ม.ปลาย') { sumSen += c; certSen += k; }
+      else if (s.education_level === 'ปวช.') { sumVoc += c; certVoc += k; }
     });
+    allPub.forEach(p => { sumPub += getEffCourses(p, 'public'); certPub += getEffCerts(p, 'public'); });
+
+    const totalRec = sumStaff + sumPri + sumJun + sumSen + sumVoc + sumPub;
     const certStu = certPri + certJun + certSen + certVoc;
     const totalCerts = certStf + certStu + certPub;
 
@@ -2398,28 +2490,29 @@ async function loadIndividualReportPage() {
     }
     populateIndividualSubdistricts();
 
-    // ดึงข้อมูล 3 กลุ่ม + ประวัติการเรียน (learning_records) เพื่อคำนวณ ใบรับรอง และ คอร์ส รายบุคคล
-    let stfQ = db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true).order('staff_id', { ascending: true });
-    let stuQ = db.from('learners_students').select('*').eq('academic_term', activeTermCode).order('student_id', { ascending: true });
-    let pubQ = db.from('learners_public').select('*').order('public_id', { ascending: true });
-    let recQ = db.from('learning_records').select('learner_type, learner_ref_id, cert_drive_url, record_mode, unit_id, subdistrict_id').eq('term_id', activeTermId);
-
-    if (access.isLocked && access.lockedUnitId) {
-      const uid = parseInt(access.lockedUnitId);
-      stfQ = stfQ.eq('unit_id', uid);
-      stuQ = stuQ.eq('unit_id', uid);
-      pubQ = pubQ.eq('unit_id', uid);
-      recQ = recQ.eq('unit_id', uid);
-    }
-    if (access.isLocked && access.lockedSubId) {
-      const sid = parseInt(access.lockedSubId);
-      stfQ = stfQ.eq('subdistrict_id', sid);
-      stuQ = stuQ.eq('subdistrict_id', sid);
-      pubQ = pubQ.eq('subdistrict_id', sid);
-      recQ = recQ.eq('subdistrict_id', sid);
+    // ปุ่มนำเข้านักศึกษา Excel สำหรับจังหวัด/อำเภอ/ตำบล
+    const btnStuImpInd = document.getElementById('btnIndImportStudents');
+    if (btnStuImpInd) {
+      const canImpStu = currentUser && ['super_admin', 'district_admin', 'subdistrict_admin'].includes(currentUser.role);
+      btnStuImpInd.classList.toggle('hidden', !canImpStu);
     }
 
-    const [stfRes, stuRes, pubRes, recRes] = await Promise.all([stfQ, stuQ, pubQ, recQ]);
+    // ดึงข้อมูล 3 กลุ่ม + ประวัติการเรียน (รองรับเกิน 1,000 แถวไม่ตัดข้อมูล)
+    const buildScoped = (table, selectCols, extraFn, orderCol) => () => {
+      let q = db.from(table).select(selectCols);
+      if (extraFn) q = extraFn(q);
+      if (access.isLocked && access.lockedUnitId) q = q.eq('unit_id', parseInt(access.lockedUnitId));
+      if (access.isLocked && access.lockedSubId) q = q.eq('subdistrict_id', parseInt(access.lockedSubId));
+      if (orderCol) q = q.order(orderCol, { ascending: true });
+      return q;
+    };
+
+    const [stfRes, stuRes, pubRes, recRes] = await Promise.all([
+      fetchAllRows(buildScoped('users_staff', '*', q => q.eq('role', 'staff').eq('is_active', true), 'staff_id')),
+      fetchAllRows(buildScoped('learners_students', '*', q => q.eq('academic_term', activeTermCode), 'student_id')),
+      fetchAllRows(buildScoped('learners_public', '*', null, 'public_id')),
+      fetchAllRows(buildScoped('learning_records', 'learner_type, learner_ref_id, cert_drive_url, record_mode, unit_id, subdistrict_id', q => q.eq('term_id', activeTermId), 'record_id'))
+    ]);
 
     // สร้าง Map นับใบรับรองและคอร์สเรียนจบรายบุคคล
     const recAgg = {};
@@ -2472,9 +2565,10 @@ async function loadIndividualReportPage() {
         subdistrictName: s ? s.subdistrict_name : '',
         isUsed: used,
         score: used ? Number(row.aipass_score || 0) : 0,
-        certs: agg.certs,
-        courses: agg.courses,
-        lessons: used ? Number(row.aipass_lessons || 0) : 0
+        certs: used ? Math.max(Number(row.aipass_certs || 0), agg.certs) : agg.certs,
+        courses: used ? Math.max(Number(row.aipass_courses || 0), agg.courses) : agg.courses,
+        lessons: used ? Number(row.aipass_lessons || 0) : 0,
+        raw: row
       };
     };
 
@@ -2681,10 +2775,22 @@ function renderIndividualTable() {
   const tbody = document.getElementById('individualTableBody');
   const pagBar = document.getElementById('ind-pagination-bar');
   const showInfo = document.getElementById('ind-showing-info');
+  const showActions = !!currentUser;
+  const colActTh = document.getElementById('ind-col-actions');
+  const colActPad = document.getElementById('ind-tot-actions-pad');
+  if (colActTh) colActTh.classList.toggle('hidden', !showActions);
+  if (colActPad) colActPad.classList.toggle('hidden', !showActions);
+  const colSpan = showActions ? 10 : 9;
   if (!tbody) return;
 
+  if (!canViewPersonalNames()) {
+    tbody.innerHTML = renderPdpaLockRowHtml(colSpan, 'รายชื่อรายบุคคล');
+    if (pagBar) pagBar.classList.add('hidden');
+    return;
+  }
+
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-8 text-[#6E7B75]">ไม่พบรายชื่อที่ตรงกับเงื่อนไขที่เลือก</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="text-center py-8 text-[#6E7B75]">ไม่พบรายชื่อที่ตรงกับเงื่อนไขที่เลือก</td></tr>`;
     if (pagBar) pagBar.classList.add('hidden');
     return;
   }
@@ -2694,6 +2800,14 @@ function renderIndividualTable() {
     const subLine = showUnitSubtext
       ? `<p class="text-[10px] text-[#6E7B75] mt-0.5">${r.unitName}${r.subdistrictName ? ' · ' + r.subdistrictName : ''}</p>`
       : (groupKey === 'staff' && r.subdistrictName ? `<p class="text-[10px] text-[#3D7A68] mt-0.5">${r.subdistrictName}</p>` : '');
+    const canEdit = canManagePersonRecord(groupKey, r);
+    const canDel = canDeletePersonRecord(groupKey, r);
+    const actCell = showActions
+      ? `<td class="no-print px-2 py-2 text-center border-l border-[#EEF4F1] whitespace-nowrap">
+           ${canEdit ? `<button type="button" onclick="editPersonRecord('${groupKey}', ${r.refId})" class="px-2 py-1 rounded-lg bg-[#FFF9EB] border border-[#FAE5B4] text-[#9E6B1E] text-[11px] font-medium hover:bg-[#FCECC4]">แก้ไข</button>` : ''}
+           ${canDel ? `<button type="button" onclick="deletePersonRecord('${groupKey}', ${r.refId})" class="ml-1 px-2 py-1 rounded-lg bg-[#FFF2EE] border border-[#FBD8CE] text-[#B55039] text-[11px] font-medium hover:bg-[#FDE4DC]">ลบ</button>` : ''}
+         </td>`
+      : '';
     return `
       <tr class="hover:bg-[#FAFDFB] transition">
         <td class="px-2.5 py-2 text-center text-[#6E7B75] tabular-nums border-r border-[#EEF4F1]">${i + 1}</td>
@@ -2708,6 +2822,7 @@ function renderIndividualTable() {
         <td class="px-2.5 py-2 text-center text-[#5B4196] font-medium tabular-nums border-r border-[#EEF4F1]">${r.certs.toLocaleString()}</td>
         <td class="px-2.5 py-2 text-center font-semibold text-[#2C5C4E] tabular-nums border-r border-[#EEF4F1]">${r.courses.toLocaleString()}</td>
         <td class="px-2.5 py-2 text-center text-[#4A5550] tabular-nums">${r.lessons.toLocaleString()}</td>
+        ${actCell}
       </tr>
     `;
   }).join('');
@@ -2811,6 +2926,10 @@ function getIndividualAreaSlug() {
 }
 
 function exportIndividualTableExcel() {
+  if (!canViewPersonalNames()) {
+    Swal.fire({ icon: 'warning', title: 'กรุณาเข้าสู่ระบบ (PDPA)', text: 'กรุณาเข้าสู่ระบบก่อนส่งออกหรือพิมพ์รายชื่อรายบุคคล', confirmButtonColor: '#3D7A68' });
+    return;
+  }
   const groupKey = individualReportState.group;
   const meta = INDIVIDUAL_GROUP_META[groupKey];
   const rows = individualReportState.lastFiltered || [];
@@ -2825,6 +2944,10 @@ function exportIndividualTableExcel() {
 }
 
 function exportIndividualAll3GroupsExcel() {
+  if (!canViewPersonalNames()) {
+    Swal.fire({ icon: 'warning', title: 'กรุณาเข้าสู่ระบบ (PDPA)', text: 'กรุณาเข้าสู่ระบบก่อนส่งออกหรือพิมพ์รายชื่อรายบุคคล', confirmButtonColor: '#3D7A68' });
+    return;
+  }
   const uVal = document.getElementById('ind-unit')?.value || '';
   const wb = XLSX.utils.book_new();
   let added = 0;
@@ -2841,6 +2964,10 @@ function exportIndividualAll3GroupsExcel() {
 }
 
 function exportIndividual9UnitsExcel() {
+  if (!canViewPersonalNames()) {
+    Swal.fire({ icon: 'warning', title: 'กรุณาเข้าสู่ระบบ (PDPA)', text: 'กรุณาเข้าสู่ระบบก่อนส่งออกหรือพิมพ์รายชื่อรายบุคคล', confirmButtonColor: '#3D7A68' });
+    return;
+  }
   const access = getUserAccessScope();
   if (access.isLocked) return;
   const groupKey = individualReportState.group;
@@ -2865,6 +2992,10 @@ function exportIndividual9UnitsExcel() {
 }
 
 async function saveIndividualTableAsImage() {
+  if (!canViewPersonalNames()) {
+    Swal.fire({ icon: 'warning', title: 'กรุณาเข้าสู่ระบบ (PDPA)', text: 'กรุณาเข้าสู่ระบบก่อนส่งออกหรือพิมพ์รายชื่อรายบุคคล', confirmButtonColor: '#3D7A68' });
+    return;
+  }
   const area = document.getElementById('individualCaptureArea');
   if (!area || typeof html2canvas === 'undefined') {
     Swal.fire('ไม่สามารถบันทึกภาพได้', 'กรุณารีเฟรชหน้าเว็บแล้วลองใหม่อีกครั้ง', 'warning');
@@ -2885,6 +3016,10 @@ async function saveIndividualTableAsImage() {
 }
 
 function printIndividualReport() {
+  if (!canViewPersonalNames()) {
+    Swal.fire({ icon: 'warning', title: 'กรุณาเข้าสู่ระบบ (PDPA)', text: 'กรุณาเข้าสู่ระบบก่อนส่งออกหรือพิมพ์รายชื่อรายบุคคล', confirmButtonColor: '#3D7A68' });
+    return;
+  }
   const prevLimit = individualReportState.limit;
   if (individualReportState.lastFiltered.length > prevLimit) {
     individualReportState.limit = individualReportState.lastFiltered.length;
@@ -2900,10 +3035,10 @@ async function loadInfographicPage() {
     const scope = getActiveDashboardScope();
 
     const [stfRes, stuRes, pubRes, recRes] = await Promise.all([
-      db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true),
-      db.from('learners_students').select('*').eq('academic_term', activeTermCode),
-      db.from('learners_public').select('*'),
-      db.from('learning_records').select('unit_id, subdistrict_id, record_mode').eq('term_id', activeTermId)
+      fetchAllRows(() => db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true)),
+      fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
+      fetchAllRows(() => db.from('learners_public').select('*')),
+      fetchAllRows(() => db.from('learning_records').select('unit_id, subdistrict_id, record_mode').eq('term_id', activeTermId))
     ]);
 
     const matchesScope = (row) => {
@@ -3274,24 +3409,19 @@ async function loadGroupReportList(groupType) {
     const access = getUserAccessScope();
     applyFormScopeLocks();
 
-    let query;
-    if (groupType === 'staff') {
-      query = db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true).order('staff_id', { ascending: false });
-    } else if (groupType === 'student') {
-      query = db.from('learners_students').select('*').eq('academic_term', activeTermCode).order('student_id', { ascending: false });
-    } else {
-      query = db.from('learners_public').select('*').order('public_id', { ascending: false });
-    }
-
-    // บังคับล็อกข้อมูลระดับ DB Query ตามสิทธิ์อำเภอ/ตำบล
-    if (access.isLocked && access.lockedUnitId) {
-      query = query.eq('unit_id', parseInt(access.lockedUnitId));
-    }
-    if (access.isLocked && access.lockedSubId) {
-      query = query.eq('subdistrict_id', parseInt(access.lockedSubId));
-    }
-
-    const res = await query;
+    const res = await fetchAllRows(() => {
+      let query;
+      if (groupType === 'staff') {
+        query = db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true).order('staff_id', { ascending: false });
+      } else if (groupType === 'student') {
+        query = db.from('learners_students').select('*').eq('academic_term', activeTermCode).order('student_id', { ascending: false });
+      } else {
+        query = db.from('learners_public').select('*').order('public_id', { ascending: false });
+      }
+      if (access.isLocked && access.lockedUnitId) query = query.eq('unit_id', parseInt(access.lockedUnitId));
+      if (access.isLocked && access.lockedSubId) query = query.eq('subdistrict_id', parseInt(access.lockedSubId));
+      return query;
+    });
     const data = res.data || [];
     groupReportCache[groupType] = data;
 
@@ -3356,18 +3486,25 @@ function renderGroupReportTable(groupType) {
   if (!tbody) return;
   const filtered = getFilteredGroupRows(groupType);
 
+  if (!canViewPersonalNames()) {
+    tbody.innerHTML = renderPdpaLockRowHtml(9, 'รายชื่อผู้รายงาน');
+    return;
+  }
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-6 text-[#6E7B75]">ยังไม่มีข้อมูลที่ตรงกับเงื่อนไขการค้นหา</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-6 text-[#6E7B75]">ยังไม่มีข้อมูลที่ตรงกับเงื่อนไขการค้นหา</td></tr>';
     return;
   }
 
-  tbody.innerHTML = filtered.slice(0, 150).map((r, i) => {
+  tbody.innerHTML = filtered.slice(0, 200).map((r, i) => {
+    const refId = groupType === 'staff' ? r.staff_id : (groupType === 'student' ? r.student_id : r.public_id);
     const unit = allUnits.find(u => u.unit_id === r.unit_id);
     const sub = allSubdistricts.find(s => s.subdistrict_id === r.subdistrict_id);
     const unitLabel = (unit ? unit.unit_name : '-') + (sub ? `<br><span class="text-[10px] text-[#6E7B75]">${sub.subdistrict_name}</span>` : '');
     const tier = classifyRecordStatus4Color(r, groupType);
     const flags = parseJsonArrayField(r.issue_flags).filter(f => f !== 'email_valid');
     const flagNote = flags.length ? `<p class="text-[10px] text-[#B55039] mt-0.5">อุปสรรค: ${flags.map(f => ISSUE_FLAG_LABELS[f] || f).join(', ')}</p>` : '';
+    const canEdit = canManagePersonRecord(groupType, r);
+    const canDel = canDeletePersonRecord(groupType, r);
 
     let primaryCol = '';
     if (groupType === 'staff') {
@@ -3391,7 +3528,11 @@ function renderGroupReportTable(groupType) {
         <td class="px-3 py-2.5 text-right text-[#4A5550]">
           <span class="font-semibold">${Number(r.aipass_score || 0).toLocaleString()}</span> คะแนน
           ${getEffectiveAipassStatus(r) === 'registered' && Number(r.aipass_score || 0) >= 1000 && ['collecting_points', 'not_registered'].includes(getEffectiveGeminiStatus(r, groupType)) ? '<br><span class="inline-block px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#047857] text-[10px] font-semibold">ครบ 1,000 พร้อมกดรับสิทธิ์</span>' : ''}
-          <br><span class="text-[10px] text-[#6E7B75]">${Number(r.aipass_lessons || 0).toLocaleString()} บทเรียน</span>
+          <br><span class="text-[10px] text-[#6E7B75]">${Number(r.aipass_certs || 0)} ใบ · ${Number(r.aipass_courses || 0)} คอร์ส · ${Number(r.aipass_lessons || 0).toLocaleString()} บท</span>
+        </td>
+        <td class="px-2.5 py-2.5 text-center whitespace-nowrap">
+          ${canEdit ? `<button type="button" onclick="editPersonRecord('${groupType}', ${refId})" class="px-2 py-1 rounded-lg bg-[#FFF9EB] border border-[#FAE5B4] text-[#9E6B1E] text-[11px] font-medium hover:bg-[#FCECC4]">แก้ไข</button>` : '<span class="text-gray-300">-</span>'}
+          ${canDel ? `<button type="button" onclick="deletePersonRecord('${groupType}', ${refId})" class="ml-1 px-2 py-1 rounded-lg bg-[#FFF2EE] border border-[#FBD8CE] text-[#B55039] text-[11px] font-medium hover:bg-[#FDE4DC]">ลบ</button>` : ''}
         </td>
       </tr>
     `;
@@ -3399,6 +3540,10 @@ function renderGroupReportTable(groupType) {
 }
 
 function exportGroupReportExcel(groupType) {
+  if (!canViewPersonalNames()) {
+    Swal.fire({ icon: 'warning', title: 'กรุณาเข้าสู่ระบบ (PDPA)', text: 'กรุณาเข้าสู่ระบบก่อนส่งออกรายชื่อบุคคล', confirmButtonColor: '#3D7A68' });
+    return;
+  }
   const filtered = getFilteredGroupRows(groupType);
   if (!filtered.length) {
     Swal.fire('ไม่พบข้อมูล', 'ยังไม่มีข้อมูลสำหรับส่งออกในกลุ่มนี้', 'info');
@@ -3577,19 +3722,34 @@ let aiPass9UnitTotals = { target: 0, used: 0, unused: 0, maxScore: 0, sumScore: 
 let aiPass9InfoChartInstance = null;
 
 function getStaffTargetsMap() {
+  const base = { ...DEFAULT_STAFF_TARGETS };
   try {
     const saved = localStorage.getItem('aipass_lpn_staff_targets');
-    if (saved) return { ...DEFAULT_STAFF_TARGETS, ...JSON.parse(saved) };
+    if (saved) Object.assign(base, JSON.parse(saved));
   } catch (e) {}
-  return { ...DEFAULT_STAFF_TARGETS };
+  // ค่าจากฐานข้อมูล master_units.target_staff มีลำดับความสำคัญสูงสุด (ซิงก์ทุกเครื่อง)
+  (allUnits || []).forEach(u => {
+    const code = String(u.unit_code || '');
+    if (code && u.target_staff !== undefined && u.target_staff !== null && Number(u.target_staff) > 0) {
+      base[code] = Number(u.target_staff);
+    }
+  });
+  return base;
 }
 
 function getPublicTargetsMap() {
+  const base = {};
   try {
     const saved = localStorage.getItem('aipass_lpn_public_targets');
-    if (saved) return JSON.parse(saved);
+    if (saved) Object.assign(base, JSON.parse(saved));
   } catch (e) {}
-  return {};
+  (allUnits || []).forEach(u => {
+    const code = String(u.unit_code || '');
+    if (code && u.target_public !== undefined && u.target_public !== null && Number(u.target_public) > 0) {
+      base[code] = Number(u.target_public);
+    }
+  });
+  return base;
 }
 
 async function ensureMasterUnitsLoaded() {
@@ -3639,8 +3799,21 @@ function computeSingleGroup9UnitDataset(orderedUnits, personRows, recordRows, ta
     const unused = Math.max(0, target - used);
     const maxScore = uUsedPeople.reduce((m, s) => Math.max(m, Number(s.aipass_score || 0)), 0);
     const sumScore = uUsedPeople.reduce((sum, s) => sum + Number(s.aipass_score || 0), 0);
-    const certs = uRecs.filter(r => r.cert_drive_url && r.cert_drive_url.trim() !== '').length;
-    const courses = uRecs.filter(r => r.record_mode === 'course_completed').length;
+    const recByPerson = {};
+    uRecs.forEach(r => {
+      const pid = String(r.learner_ref_id || '');
+      if (!recByPerson[pid]) recByPerson[pid] = { certs: 0, courses: 0 };
+      if (r.cert_drive_url && r.cert_drive_url.trim() !== '') recByPerson[pid].certs++;
+      if (r.record_mode === 'course_completed') recByPerson[pid].courses++;
+    });
+    const certs = uPeople.reduce((sum, p) => {
+      const pid = String(p.staff_id || p.student_id || p.public_id || '');
+      return sum + Math.max(Number(p.aipass_certs || 0), recByPerson[pid]?.certs || 0);
+    }, 0);
+    const courses = uPeople.reduce((sum, p) => {
+      const pid = String(p.staff_id || p.student_id || p.public_id || '');
+      return sum + Math.max(Number(p.aipass_courses || 0), recByPerson[pid]?.courses || 0);
+    }, 0);
     const lessons = uUsedPeople.reduce((sum, s) => sum + Number(s.aipass_lessons || 0), 0);
 
     totTarget += target;
@@ -3828,10 +4001,10 @@ function renderActiveAiPass9Views() {
 async function fetchAndComputeAiPass9Data() {
   await ensureMasterUnitsLoaded();
   const [allStfRes, allStuRes, allPubRes, allRecRes, reconRes] = await Promise.all([
-    db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true),
-    db.from('learners_students').select('*').eq('academic_term', activeTermCode),
-    db.from('learners_public').select('*'),
-    db.from('learning_records').select('unit_id, learner_type, cert_drive_url, record_mode').eq('term_id', activeTermId),
+    fetchAllRows(() => db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true)),
+    fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
+    fetchAllRows(() => db.from('learners_public').select('*')),
+    fetchAllRows(() => db.from('learning_records').select('unit_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId)),
     db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId)
   ]);
   buildAllAiPass9Datasets(
@@ -3852,10 +4025,10 @@ async function loadDirectivePage() {
       db.from('v_top10_courses').select('*').limit(30),
       db.from('users_staff').select('full_name, position, unit_id, aipass_score, aipass_lessons').eq('role', 'staff').order('aipass_score', { ascending: false }).limit(10),
       db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
-      db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true),
-      db.from('learners_students').select('*').eq('academic_term', activeTermCode),
-      db.from('learners_public').select('*'),
-      db.from('learning_records').select('unit_id, learner_type, cert_drive_url, record_mode').eq('term_id', activeTermId)
+      fetchAllRows(() => db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true)),
+      fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
+      fetchAllRows(() => db.from('learners_public').select('*')),
+      fetchAllRows(() => db.from('learning_records').select('unit_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId))
     ]);
 
     staffDirectiveRows = stfSumRes.data || [];
@@ -4194,6 +4367,18 @@ async function openEditStaffTargetsModal() {
   if (!updated) return;
   localStorage.setItem('aipass_lpn_staff_targets', JSON.stringify(updated.nextStaff));
   localStorage.setItem('aipass_lpn_public_targets', JSON.stringify(updated.nextPub));
+  // บันทึกลง Supabase master_units ด้วยเพื่อให้ทุกเครื่องเห็นยอดเป้าหมายตรงกัน
+  try {
+    await Promise.all(orderedUnits.filter(u => u.unit_id > 0).map(u => {
+      const code = String(u.unit_code || '');
+      return db.from('master_units').update({
+        target_staff: updated.nextStaff[code] ?? 0,
+        target_public: updated.nextPub[code] ?? 0
+      }).eq('unit_id', u.unit_id);
+    }));
+    const { data: refreshedUnits } = await db.from('master_units').select('*').order('unit_code');
+    if (refreshedUnits && refreshedUnits.length) allUnits = refreshedUnits;
+  } catch (e) { console.warn('Sync master_units targets skipped:', e.message); }
   await loadDirectivePage();
   if (!document.getElementById('page-aipass9-info').classList.contains('hidden')) {
     await loadAiPass9InfoPage();
@@ -4880,6 +5065,13 @@ async function exportOfficeSummaryExcel() {
 
 // ======================== PAGE 4: E-PORTFOLIO A4 ========================
 async function loadPortfolioStaffList() {
+  if (!canViewPersonalNames()) {
+    const sel = document.getElementById('portfolioStaffSelect');
+    if (sel) sel.innerHTML = '<option value="">🔒 กรุณาเข้าสู่ระบบเพื่อดูแฟ้มผลงานรายบุคคล (PDPA)</option>';
+    const tbody = document.getElementById('pf-table-body');
+    if (tbody) tbody.innerHTML = renderPdpaLockRowHtml(5, 'แฟ้มผลงานรายบุคคล');
+    return;
+  }
   let query = db.from('users_staff').select('*').eq('is_active', true).order('full_name');
   if (currentUser && currentUser.role === 'staff') {
     query = query.eq('staff_id', currentUser.staff_id);
@@ -5385,14 +5577,15 @@ async function loadGraduatesTable() {
   }
 
   // คำนวณยอดผู้จบหลักสูตรเฉพาะอำเภอหรือเฉพาะ ศกร.ระดับตำบล ตามสิทธิ์/พื้นที่ที่เลือก
-  let q = db.from('learning_records')
-    .select('course_id, learner_type')
-    .eq('term_id', activeTermId)
-    .eq('record_mode', 'course_completed');
-  if (scope.unitId) q = q.eq('unit_id', parseInt(scope.unitId));
-  if (scope.subdistrictId) q = q.eq('subdistrict_id', parseInt(scope.subdistrictId));
-
-  const { data: recs } = await q;
+  const { data: recs } = await fetchAllRows(() => {
+    let q = db.from('learning_records')
+      .select('course_id, learner_type')
+      .eq('term_id', activeTermId)
+      .eq('record_mode', 'course_completed');
+    if (scope.unitId) q = q.eq('unit_id', parseInt(scope.unitId));
+    if (scope.subdistrictId) q = q.eq('subdistrict_id', parseInt(scope.subdistrictId));
+    return q;
+  });
   const agg = {};
   (recs || []).forEach(r => {
     if (!r.course_id) return;
@@ -6286,6 +6479,10 @@ function onSelectStaffRoster() {
     if (gemEl && Array.from(gemEl.options).some(o => o.value === effGem)) gemEl.value = effGem;
     if (scoreEl) scoreEl.value = Number(staff.aipass_score || 0);
     if (lessEl) lessEl.value = Number(staff.aipass_lessons || 0);
+    const certsEl = document.getElementById('staff_aipass_certs');
+    const coursesEl = document.getElementById('staff_aipass_courses');
+    if (certsEl) certsEl.value = Number(staff.aipass_certs || 0);
+    if (coursesEl) coursesEl.value = Number(staff.aipass_courses || 0);
   }
   evaluateDualTrackForm('staff');
 }
@@ -6411,7 +6608,11 @@ function evaluateDualTrackForm(prefix) {
     if (alertForeign) alertForeign.classList.toggle('hidden', !isForeignAipass);
 
     // ล็อกคะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์
+    const certsEl = document.getElementById(`${prefix}_aipass_certs`);
+    const coursesEl = document.getElementById(`${prefix}_aipass_courses`);
     if (scoreEl) { scoreEl.value = 0; scoreEl.disabled = true; }
+    if (certsEl) { certsEl.value = 0; certsEl.disabled = true; }
+    if (coursesEl) { coursesEl.value = 0; coursesEl.disabled = true; }
     if (lessonsEl) { lessonsEl.value = 0; lessonsEl.disabled = true; }
     if (scoreLockNote) {
       scoreLockNote.classList.remove('hidden');
@@ -6447,7 +6648,11 @@ function evaluateDualTrackForm(prefix) {
     if (alertUnder15) alertUnder15.classList.add('hidden');
     if (alertForeign) alertForeign.classList.add('hidden');
 
+    const certsElU = document.getElementById(`${prefix}_aipass_certs`);
+    const coursesElU = document.getElementById(`${prefix}_aipass_courses`);
     if (scoreEl) scoreEl.disabled = false;
+    if (certsElU) certsElU.disabled = false;
+    if (coursesElU) coursesElU.disabled = false;
     if (lessonsEl) lessonsEl.disabled = false;
     if (scoreLockNote) scoreLockNote.classList.add('hidden');
     if (courseSection) courseSection.classList.remove('hidden');
@@ -6605,7 +6810,11 @@ function evaluatePublicTrackForm() {
     if (alertNoAipass) alertNoAipass.classList.add('hidden');
     if (alertUnverified) alertUnverified.classList.toggle('hidden', !isUnverifiedAipass);
 
+    const pCertsEl = document.getElementById('public_aipass_certs');
+    const pCoursesEl = document.getElementById('public_aipass_courses');
     if (scoreEl) { scoreEl.value = 0; scoreEl.disabled = true; }
+    if (pCertsEl) { pCertsEl.value = 0; pCertsEl.disabled = true; }
+    if (pCoursesEl) { pCoursesEl.value = 0; pCoursesEl.disabled = true; }
     if (lessonsEl) { lessonsEl.value = 0; lessonsEl.disabled = true; }
     if (scoreLockNote) {
       scoreLockNote.classList.remove('hidden');
@@ -6633,7 +6842,11 @@ function evaluatePublicTrackForm() {
     if (alertNoAipass) alertNoAipass.classList.add('hidden');
     if (alertUnverified) alertUnverified.classList.add('hidden');
 
+    const pCertsElU = document.getElementById('public_aipass_certs');
+    const pCoursesElU = document.getElementById('public_aipass_courses');
     if (scoreEl) scoreEl.disabled = false;
+    if (pCertsElU) pCertsElU.disabled = false;
+    if (pCoursesElU) pCoursesElU.disabled = false;
     if (lessonsEl) lessonsEl.disabled = false;
     if (scoreLockNote) scoreLockNote.classList.add('hidden');
     if (courseSection) courseSection.classList.remove('hidden');
@@ -6893,13 +7106,15 @@ async function submitMultiReport(event, groupType) {
     let learnerTypeEnum = 'staff';
     let createdNewStaffCreds = null;
 
-    // ฟังก์ชันช่วย Strip คอลัมน์ใหม่หากฐานข้อมูลยังไม่ได้รันสคริปต์ phase4_5
+    // ฟังก์ชันช่วย Strip คอลัมน์ใหม่หากฐานข้อมูลยังไม่ได้รันสคริปต์ phase4_5 / phase4_11
     const stripNewCols = (obj) => {
       const copy = { ...obj };
       delete copy.dole_consent_status;
       delete copy.dole_missing_consents;
       delete copy.issue_flags;
       delete copy.citizen_channel;
+      delete copy.aipass_certs;
+      delete copy.aipass_courses;
       return copy;
     };
 
@@ -6922,6 +7137,8 @@ async function submitMultiReport(event, groupType) {
         aipass_registered: isAipassReg,
         aipass_status: aipassStatus,
         aipass_score: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_score')) || 0),
+        aipass_certs: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_certs')) || 0),
+        aipass_courses: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_courses')) || 0),
         aipass_lessons: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_lessons')) || 0),
         dole_ld_status: doleStatus,
         dole_consent_status: consentStatus,
@@ -6949,7 +7166,7 @@ async function submitMultiReport(event, groupType) {
 
       if (targetStaffId) {
         let { error: updErr } = await db.from('users_staff').update(staffPayload).eq('staff_id', targetStaffId);
-        if (updErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status)/i.test(updErr.message)) {
+        if (updErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status|aipass_certs|aipass_courses)/i.test(updErr.message)) {
           ({ error: updErr } = await db.from('users_staff').update(stripNewCols(staffPayload)).eq('staff_id', targetStaffId));
         }
         if (updErr) throw updErr;
@@ -6975,7 +7192,7 @@ async function submitMultiReport(event, groupType) {
           ...staffPayload
         };
         let { data: staffData, error: staffErr } = await db.from('users_staff').insert([insertObj]).select('staff_id').single();
-        if (staffErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status)/i.test(staffErr.message)) {
+        if (staffErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status|aipass_certs|aipass_courses)/i.test(staffErr.message)) {
           ({ data: staffData, error: staffErr } = await db.from('users_staff').insert([stripNewCols(insertObj)]).select('staff_id').single());
         }
         if (staffErr) throw staffErr;
@@ -7012,6 +7229,8 @@ async function submitMultiReport(event, groupType) {
         aipass_registered: isAipassReg,
         aipass_status: aipassStatus,
         aipass_score: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_score')) || 0),
+        aipass_certs: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_certs')) || 0),
+        aipass_courses: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_courses')) || 0),
         aipass_lessons: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_lessons')) || 0),
         dole_ld_status: doleStatus,
         dole_consent_status: consentStatus,
@@ -7020,12 +7239,36 @@ async function submitMultiReport(event, groupType) {
         gemini_ent_status: gemStatus,
         gemini_ent_source: ['under_15', 'foreign_ineligible'].includes(aipassStatus) ? 'not_eligible' : (['registered_new', 'registered_previously'].includes(doleStatus) ? 'dole_ld' : 'aipass_1000')
       };
-      let { data: stuData, error: stuErr } = await db.from('learners_students').insert([stuPayload]).select('student_id').single();
-      if (stuErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status)/i.test(stuErr.message)) {
-        ({ data: stuData, error: stuErr } = await db.from('learners_students').insert([stripNewCols(stuPayload)]).select('student_id').single());
+      let targetStuId = null;
+      const selectedStuIdVal = document.getElementById('student_selected_id')?.value || '';
+      if (studentFormMode === 'existing' && selectedStuIdVal) {
+        targetStuId = parseInt(selectedStuIdVal);
+      } else {
+        // ตรวจหาชื่อซ้ำในหน่วยงานและภาคเรียนเดียวกันเพื่ออัปเดตแทนการสร้างแถวเบิ้ล
+        const { data: dupStu } = await db.from('learners_students')
+          .select('student_id')
+          .eq('full_name', fullName)
+          .eq('unit_id', unitId)
+          .eq('academic_term', activeTermCode)
+          .limit(1);
+        if (dupStu && dupStu.length) targetStuId = dupStu[0].student_id;
       }
-      if (stuErr) throw stuErr;
-      learnerRefId = stuData.student_id;
+
+      if (targetStuId) {
+        let { error: updErr } = await db.from('learners_students').update(stuPayload).eq('student_id', targetStuId);
+        if (updErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status|aipass_certs|aipass_courses)/i.test(updErr.message)) {
+          ({ error: updErr } = await db.from('learners_students').update(stripNewCols(stuPayload)).eq('student_id', targetStuId));
+        }
+        if (updErr) throw updErr;
+        learnerRefId = targetStuId;
+      } else {
+        let { data: stuData, error: stuErr } = await db.from('learners_students').insert([stuPayload]).select('student_id').single();
+        if (stuErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status|aipass_certs|aipass_courses)/i.test(stuErr.message)) {
+          ({ data: stuData, error: stuErr } = await db.from('learners_students').insert([stripNewCols(stuPayload)]).select('student_id').single());
+        }
+        if (stuErr) throw stuErr;
+        learnerRefId = stuData.student_id;
+      }
 
     } else if (groupType === 'public') {
       // ประชาชนใช้เส้นทางตรง AiPASS — บันทึก DOLE LD เป็น NOT_APPLICABLE อัตโนมัติ
@@ -7049,23 +7292,62 @@ async function submitMultiReport(event, groupType) {
         citizen_channel: fd.get('citizen_channel') || 'teacher_support',
         issue_flags: issueFlags,
         aipass_score: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_score')) || 0),
+        aipass_certs: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_certs')) || 0),
+        aipass_courses: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_courses')) || 0),
         aipass_lessons: isNoAipassAccount ? 0 : (parseInt(fd.get('aipass_lessons')) || 0),
         gemini_ent_status: gemStatus,
         gemini_ent_source: 'aipass_1000'
       };
-      let { data: pubData, error: pubErr } = await db.from('learners_public').insert([pubPayload]).select('public_id').single();
-      if (pubErr && /(dole_consent_status|dole_missing_consents|issue_flags|citizen_channel|aipass_status|dole_ld_status)/i.test(pubErr.message)) {
-        const safePub = stripNewCols(pubPayload);
-        delete safePub.dole_ld_status;
-        delete safePub.aipass_status;
-        ({ data: pubData, error: pubErr } = await db.from('learners_public').insert([safePub]).select('public_id').single());
+      let targetPubId = null;
+      if (fullName && fullName !== 'ประชาชนผู้ไม่ประสงค์ออกนาม') {
+        const { data: dupPub } = await db.from('learners_public')
+          .select('public_id')
+          .eq('full_name', fullName)
+          .eq('unit_id', unitId)
+          .limit(1);
+        if (dupPub && dupPub.length) targetPubId = dupPub[0].public_id;
       }
-      if (pubErr) throw pubErr;
-      learnerRefId = pubData.public_id;
+
+      if (targetPubId) {
+        let { error: pubUpdErr } = await db.from('learners_public').update(pubPayload).eq('public_id', targetPubId);
+        if (pubUpdErr && /(dole_consent_status|dole_missing_consents|issue_flags|citizen_channel|aipass_status|dole_ld_status|aipass_certs|aipass_courses)/i.test(pubUpdErr.message)) {
+          const safePub = stripNewCols(pubPayload);
+          delete safePub.dole_ld_status;
+          delete safePub.aipass_status;
+          ({ error: pubUpdErr } = await db.from('learners_public').update(safePub).eq('public_id', targetPubId));
+        }
+        if (pubUpdErr) throw pubUpdErr;
+        learnerRefId = targetPubId;
+      } else {
+        let { data: pubData, error: pubErr } = await db.from('learners_public').insert([pubPayload]).select('public_id').single();
+        if (pubErr && /(dole_consent_status|dole_missing_consents|issue_flags|citizen_channel|aipass_status|dole_ld_status|aipass_certs|aipass_courses)/i.test(pubErr.message)) {
+          const safePub = stripNewCols(pubPayload);
+          delete safePub.dole_ld_status;
+          delete safePub.aipass_status;
+          ({ data: pubData, error: pubErr } = await db.from('learners_public').insert([safePub]).select('public_id').single());
+        }
+        if (pubErr) throw pubErr;
+        learnerRefId = pubData.public_id;
+      }
     }
 
     const usageChoiceVal = isNoAipassAccount ? null : (fd.get('usage_choice') || null);
     const usageCustomVal = isNoAipassAccount ? null : (fd.get('usage_custom') || null);
+
+    let newCourseIds = selectedIds;
+    let skippedDupCourses = 0;
+    if (!isRegOnly && selectedIds.length > 0) {
+      // กันการบันทึกหลักสูตรซ้ำสำหรับผู้เรียนคนเดิมในภาคเรียนเดียวกัน
+      const { data: existingCourseRecs } = await db.from('learning_records')
+        .select('course_id')
+        .eq('term_id', activeTermId)
+        .eq('learner_type', learnerTypeEnum)
+        .eq('learner_ref_id', learnerRefId)
+        .eq('record_mode', 'course_completed');
+      const existingSet = new Set((existingCourseRecs || []).map(r => r.course_id));
+      newCourseIds = selectedIds.filter(cid => !existingSet.has(cid));
+      skippedDupCourses = selectedIds.length - newCourseIds.length;
+    }
 
     const recordsToInsert = isRegOnly
       ? [{
@@ -7082,27 +7364,33 @@ async function submitMultiReport(event, groupType) {
           usage_custom: usageCustomVal,
           future_interest: fd.get('future_interest') || null
         }]
-      : selectedIds.map(cid => ({
-          round_id: activeRoundId,
-          term_id: activeTermId,
-          learner_type: learnerTypeEnum,
-          learner_ref_id: learnerRefId,
-          unit_id: unitId,
-          subdistrict_id: subdistrictId,
-          course_id: cid,
-          record_mode: 'course_completed',
-          cert_drive_url: certUrl,
-          usage_choice: usageChoiceVal,
-          usage_custom: usageCustomVal,
-          future_interest: fd.get('future_interest') || null
-        }));
+      : newCourseIds.map(cid => {
+          const courseObj = allCourses.find(c => c.course_id === cid);
+          const allowCert = !!(courseObj && courseObj.has_certificate);
+          return {
+            round_id: activeRoundId,
+            term_id: activeTermId,
+            learner_type: learnerTypeEnum,
+            learner_ref_id: learnerRefId,
+            unit_id: unitId,
+            subdistrict_id: subdistrictId,
+            course_id: cid,
+            record_mode: 'course_completed',
+            cert_drive_url: allowCert ? certUrl : null,
+            usage_choice: usageChoiceVal,
+            usage_custom: usageCustomVal,
+            future_interest: fd.get('future_interest') || null
+          };
+        });
 
-    let { error: recErr } = await db.from('learning_records').insert(recordsToInsert);
-    if (recErr && /usage_choice/i.test(recErr.message)) {
-      const fallbackRecs = recordsToInsert.map(r => ({ ...r, usage_choice: r.usage_choice || '-' }));
-      ({ error: recErr } = await db.from('learning_records').insert(fallbackRecs));
+    if (recordsToInsert.length > 0) {
+      let { error: recErr } = await db.from('learning_records').insert(recordsToInsert);
+      if (recErr && /usage_choice/i.test(recErr.message)) {
+        const fallbackRecs = recordsToInsert.map(r => ({ ...r, usage_choice: r.usage_choice || '-' }));
+        ({ error: recErr } = await db.from('learning_records').insert(fallbackRecs));
+      }
+      if (recErr) throw recErr;
     }
-    if (recErr) throw recErr;
 
     const extraNewStaffMsg = (typeof createdNewStaffCreds !== 'undefined' && createdNewStaffCreds)
       ? `<div class="mt-2 p-2.5 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs text-[#1B4E3C]">เพิ่มรายชื่อบุคลากรใหม่เข้าฐานข้อมูลแล้ว<br>Username: <strong>${createdNewStaffCreds.username}</strong> · รหัสผ่านเริ่มต้น: <strong>${createdNewStaffCreds.password}</strong></div>`
@@ -7126,6 +7414,10 @@ async function submitMultiReport(event, groupType) {
     if (groupType === 'student') {
       const sDole = document.getElementById('student_dole_ld_status');
       if (sDole) { sDole.dataset.autoSwitchedForeign = ''; sDole.dataset.prevNonForeignVal = ''; }
+      const stuSelId = document.getElementById('student_selected_id');
+      if (stuSelId) stuSelId.value = '';
+      setStudentFormMode('existing');
+      loadStudentRosterForForm();
     }
     selectedCoursesMap[groupType].clear();
     document.getElementById(`${groupType}-selected-count`).textContent = '0';
@@ -7142,5 +7434,702 @@ async function submitMultiReport(event, groupType) {
   } catch (err) {
     console.error('Submit error:', err);
     Swal.fire({ icon: 'error', title: 'เกิดข้อผิดพลาด', text: err.message, confirmButtonColor: '#E07A5F' });
+  }
+}
+
+
+// ======================== STUDENT ROSTER PICKER (ภาคเรียนปัจจุบัน) ========================
+async function loadStudentRosterForForm() {
+  try {
+    const access = getUserAccessScope();
+    const uEl = document.getElementById('student_unit_id');
+    const sEl = document.getElementById('student_subdistrict_id');
+    const targetUnitId = !access.canSelectUnit && access.lockedUnitId
+      ? parseInt(access.lockedUnitId)
+      : (uEl && uEl.value ? parseInt(uEl.value) : null);
+    const targetSubId = !access.canSelectSub && access.lockedSubId
+      ? parseInt(access.lockedSubId)
+      : (sEl && sEl.value ? parseInt(sEl.value) : null);
+
+    // ถ้ายังไม่ล็อกอิน (Guest) ให้ซ่อนรายชื่อนักศึกษาเดิม (PDPA) และเปิดโหมดกรอกใหม่ทันที
+    const panel = document.getElementById('student-roster-panel');
+    if (!canViewPersonalNames()) {
+      studentRosterCache = [];
+      if (panel) panel.classList.add('hidden');
+      studentFormMode = 'new';
+      return;
+    }
+    if (panel) panel.classList.remove('hidden');
+
+    const { data } = await fetchAllRows(() => {
+      let q = db.from('learners_students')
+        .select('*')
+        .eq('academic_term', activeTermCode)
+        .order('full_name', { ascending: true });
+      if (targetUnitId) q = q.eq('unit_id', targetUnitId);
+      if (targetSubId) q = q.eq('subdistrict_id', targetSubId);
+      return q;
+    });
+    studentRosterCache = data || [];
+
+    const cntEl = document.getElementById('student-roster-count');
+    if (cntEl) cntEl.textContent = studentRosterCache.length.toLocaleString();
+    filterStudentRosterSelect();
+  } catch (err) {
+    console.warn('Load student roster error:', err.message);
+  }
+}
+
+function onStudentFormUnitChange() {
+  populateSubdistricts('student_unit_id', 'student_subdistrict_id', true);
+  if (studentFormMode === 'existing') {
+    const selIdEl = document.getElementById('student_selected_id');
+    if (selIdEl) selIdEl.value = '';
+  }
+  loadStudentRosterForForm();
+}
+
+function setStudentFormMode(mode) {
+  studentFormMode = mode;
+  const btnEx = document.getElementById('student-mode-existing');
+  const btnNew = document.getElementById('student-mode-new');
+  const pickerWrap = document.getElementById('student-roster-picker-wrap');
+  const newHint = document.getElementById('student-new-mode-hint');
+  const badge = document.getElementById('student-mode-badge');
+
+  if (btnEx) btnEx.classList.toggle('active', mode === 'existing');
+  if (btnNew) btnNew.classList.toggle('active', mode === 'new');
+  if (pickerWrap) pickerWrap.classList.toggle('hidden', mode !== 'existing');
+  if (newHint) newHint.classList.toggle('hidden', mode !== 'new');
+  if (badge) {
+    badge.textContent = mode === 'new'
+      ? 'โหมดเพิ่มนักศึกษาใหม่ (บันทึกเพิ่มในภาคเรียนนี้)'
+      : 'เลือกชื่อเพื่ออัปเดตคะแนน/สถานะ (ไม่ซ้ำซ้อน)';
+  }
+
+  const selIdEl = document.getElementById('student_selected_id');
+  const selDrop = document.getElementById('student-roster-select');
+  const nameEl = document.getElementById('student_full_name');
+  if (mode === 'new') {
+    if (selIdEl) selIdEl.value = '';
+    if (selDrop) selDrop.value = '';
+    if (nameEl) { nameEl.value = ''; nameEl.focus(); }
+  }
+}
+
+function filterStudentRosterSelect() {
+  const sel = document.getElementById('student-roster-select');
+  if (!sel) return;
+  const kw = (document.getElementById('student-roster-search')?.value || '').toLowerCase().trim();
+  const list = studentRosterCache.filter(s => {
+    if (!kw) return true;
+    const hay = `${s.full_name || ''} ${s.education_level || ''}`.toLowerCase();
+    return hay.includes(kw);
+  });
+
+  const curVal = document.getElementById('student_selected_id')?.value || sel.value || '';
+  sel.innerHTML = `<option value="">— เลือกรายชื่อนักศึกษา (${list.length.toLocaleString()} คน) เพื่อดึงข้อมูลอัตโนมัติ —</option>` +
+    list.slice(0, 800).map(s => {
+      const subObj = allSubdistricts.find(x => x.subdistrict_id === s.subdistrict_id);
+      const subTag = subObj ? ` · ${subObj.subdistrict_name}` : '';
+      const usedTag = isAipassRegistered(s) ? ` ✓ เข้าใช้ (${Number(s.aipass_score || 0).toLocaleString()} คะแนน)` : ' • ยังไม่เข้าใช้';
+      return `<option value="${s.student_id}">${s.full_name} [${s.education_level || '-'}]${subTag}${usedTag}</option>`;
+    }).join('');
+
+  if (curVal && list.some(s => String(s.student_id) === String(curVal))) {
+    sel.value = curVal;
+  }
+}
+
+function onSelectStudentRoster() {
+  const sel = document.getElementById('student-roster-select');
+  const stuId = sel ? sel.value : '';
+  const selIdEl = document.getElementById('student_selected_id');
+  if (selIdEl) selIdEl.value = stuId;
+
+  const stu = studentRosterCache.find(s => String(s.student_id) === String(stuId));
+  if (!stu) return;
+
+  const nameEl = document.getElementById('student_full_name');
+  const lvlEl = document.getElementById('student_education_level');
+  const subEl = document.getElementById('student_subdistrict_id');
+  const doleEl = document.getElementById('student_dole_ld_status');
+  const consEl = document.getElementById('student_dole_consent_status');
+  const aipEl = document.getElementById('student_aipass_status');
+  const gemEl = document.getElementById('student_gemini_status');
+  const scoreEl = document.getElementById('student_aipass_score');
+  const certsEl = document.getElementById('student_aipass_certs');
+  const coursesEl = document.getElementById('student_aipass_courses');
+  const lessEl = document.getElementById('student_aipass_lessons');
+
+  if (nameEl) nameEl.value = stu.full_name || '';
+  if (lvlEl && stu.education_level) lvlEl.value = stu.education_level;
+
+  const access = getUserAccessScope();
+  if (subEl && !access.lockedSubId && stu.subdistrict_id) subEl.value = stu.subdistrict_id;
+
+  const effDole = getEffectiveDoleStatus(stu, 'student');
+  const effCons = getEffectiveDoleConsent(stu, 'student');
+  const effAip = getEffectiveAipassStatus(stu);
+  const effGem = getEffectiveGeminiStatus(stu, 'student');
+  if (doleEl && Array.from(doleEl.options).some(o => o.value === effDole)) doleEl.value = effDole;
+  if (consEl && Array.from(consEl.options).some(o => o.value === effCons)) consEl.value = effCons;
+  if (aipEl && Array.from(aipEl.options).some(o => o.value === effAip)) aipEl.value = effAip;
+  if (gemEl && Array.from(gemEl.options).some(o => o.value === effGem)) gemEl.value = effGem;
+  if (scoreEl) scoreEl.value = Number(stu.aipass_score || 0);
+  if (certsEl) certsEl.value = Number(stu.aipass_certs || 0);
+  if (coursesEl) coursesEl.value = Number(stu.aipass_courses || 0);
+  if (lessEl) lessEl.value = Number(stu.aipass_lessons || 0);
+
+  evaluateDualTrackForm('student');
+}
+
+// ======================== STUDENT EXCEL BULK IMPORT (ภาคเรียน 2/2569 — จังหวัด / อำเภอ / ตำบล) ========================
+function downloadStudentImportTemplate() {
+  const scope = getActiveDashboardScope();
+  const sampleUnitName = scope.unitObj ? scope.unitObj.unit_name : 'สกร.ระดับอำเภอเมืองลำพูน';
+  const sampleSubName = scope.subObj
+    ? scope.subObj.subdistrict_name
+    : (allSubdistricts.find(s => (!scope.unitId || String(s.unit_id) === String(scope.unitId)) && s.subdistrict_type === 'tambon')?.subdistrict_name || 'ต้นธง');
+
+  const sampleRows = [
+    { 'ชื่อ-สกุล': 'นายสมชาย ตัวอย่าง', 'ระดับชั้น': 'ม.ปลาย', 'สกร.ระดับอำเภอ': sampleUnitName, 'ศกร.ระดับตำบล': sampleSubName, 'สถานะ_AiPass': 'ยังไม่สมัคร', 'คะแนน': 0, 'ใบรับรอง': 0, 'คอร์ส': 0, 'บทเรียน': 0 },
+    { 'ชื่อ-สกุล': 'นางสาวสมหญิง ตัวอย่าง', 'ระดับชั้น': 'ม.ต้น', 'สกร.ระดับอำเภอ': sampleUnitName, 'ศกร.ระดับตำบล': sampleSubName, 'สถานะ_AiPass': 'สมัครแล้ว', 'คะแนน': 1200, 'ใบรับรอง': 3, 'คอร์ส': 5, 'บทเรียน': 25 },
+    { 'ชื่อ-สกุล': 'เด็กชายก้อง ตัวอย่าง', 'ระดับชั้น': 'ประถม', 'สกร.ระดับอำเภอ': sampleUnitName, 'ศกร.ระดับตำบล': sampleSubName, 'สถานะ_AiPass': 'อายุต่ำกว่า 15 ปี', 'คะแนน': 0, 'ใบรับรอง': 0, 'คอร์ส': 0, 'บทเรียน': 0 },
+    { 'ชื่อ-สกุล': 'นายวิชัย ตัวอย่าง', 'ระดับชั้น': 'ปวช.', 'สกร.ระดับอำเภอ': sampleUnitName, 'ศกร.ระดับตำบล': sampleSubName, 'สถานะ_AiPass': 'ยังไม่สมัคร', 'คะแนน': 0, 'ใบรับรอง': 0, 'คอร์ส': 0, 'บทเรียน': 0 }
+  ];
+
+  const filteredSubs = allSubdistricts.filter(s => !scope.lockedUnitId || String(s.unit_id) === String(scope.lockedUnitId));
+  const refSubs = filteredSubs.map(s => {
+    const u = allUnits.find(x => x.unit_id === s.unit_id);
+    return {
+      'รหัสอำเภอ (unit_code)': u ? u.unit_code : '',
+      'สกร.ระดับอำเภอ': u ? u.unit_name : '',
+      'ศกร.ระดับตำบล (คัดลอกไปใส่ได้เลย)': s.subdistrict_name
+    };
+  });
+
+  const wb = XLSX.utils.book_new();
+  const wsMain = XLSX.utils.json_to_sheet(sampleRows);
+  wsMain['!cols'] = [{ wch: 26 }, { wch: 12 }, { wch: 28 }, { wch: 20 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }];
+  XLSX.utils.book_append_sheet(wb, wsMain, `นำเข้านักศึกษา_${activeTermCode.replace('/', '-')}`);
+  if (refSubs.length) {
+    const wsRef = XLSX.utils.json_to_sheet(refSubs);
+    wsRef['!cols'] = [{ wch: 20 }, { wch: 28 }, { wch: 28 }];
+    XLSX.utils.book_append_sheet(wb, wsRef, 'รายชื่ออำเภอและตำบล');
+  }
+  XLSX.writeFile(wb, `เทมเพลตนำเข้ารายชื่อนักศึกษา_${activeTermCode.replace('/', '-')}_${scope.shortSlug}.xlsx`);
+}
+
+function normalizeStudentLevel(raw) {
+  const s = String(raw || '').trim().toLowerCase().replace(/\s+/g, '');
+  if (!s) return null;
+  if (s.includes('ปวช') || s.includes('อาชีว') || s.includes('voc')) return 'ปวช.';
+  if (s.includes('ปลาย') || s.includes('ม.4') || s.includes('ม.5') || s.includes('ม.6') || s.includes('ม4') || s.includes('ม5') || s.includes('ม6')) return 'ม.ปลาย';
+  if (s.includes('ต้น') || s.includes('ม.1') || s.includes('ม.2') || s.includes('ม.3') || s.includes('ม1') || s.includes('ม2') || s.includes('ม3')) return 'ม.ต้น';
+  if (s.includes('ประถม') || s.includes('ป.1') || s.includes('ป.2') || s.includes('ป.3') || s.includes('ป.4') || s.includes('ป.5') || s.includes('ป.6')) return 'ประถม';
+  return null;
+}
+
+function normalizeImportAipassStatus(raw, scoreVal) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return scoreVal > 0 ? 'registered' : 'not_registered';
+  if (s.includes('ต่างด้าว') || s.includes('foreign') || s.includes('g-code') || s.includes('gcode')) return 'foreign_ineligible';
+  if (s.includes('15') || s.includes('under_15') || s.includes('ต่ำกว่า')) return 'under_15';
+  if (s.includes('dole') || s.includes('รอเปิด') || s.includes('via_dole')) return 'via_dole_ld';
+  if (s.includes('ยังไม่') || s.includes('not_reg') || s === 'no' || s === '0' || s === '-') return 'not_registered';
+  if (s.includes('สมัครแล้ว') || s.includes('เข้าใช้') || s.includes('registered') || s === '/' || s === 'yes' || s === '1') return 'registered';
+  return scoreVal > 0 ? 'registered' : 'not_registered';
+}
+
+async function openBulkImportStudentsModal() {
+  if (!currentUser || !['super_admin', 'district_admin', 'subdistrict_admin'].includes(currentUser.role)) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'กรุณาเข้าสู่ระบบก่อนนำเข้าไฟล์',
+      text: 'เฉพาะบัญชีระดับจังหวัด อำเภอ หรือ ศกร.ระดับตำบล เท่านั้นที่สามารถนำเข้ารายชื่อนักศึกษาจาก Excel ได้',
+      confirmButtonColor: '#3D7A68'
+    });
+    return;
+  }
+
+  const access = getUserAccessScope();
+  const ownUnit = allUnits.find(u => String(u.unit_id) === String(access.lockedUnitId));
+  const ownSub = allSubdistricts.find(s => String(s.subdistrict_id) === String(access.lockedSubId));
+  const scopeNote = access.roleLevel === 'subdistrict'
+    ? `🔒 บัญชีระดับตำบล: ระบบจะนำเข้านักศึกษาทั้งหมดลง <strong>${ownSub ? ownSub.subdistrict_name : '-'}</strong> (${ownUnit ? ownUnit.unit_name : '-'}) อัตโนมัติ (ในไฟล์ใส่แค่ <strong>ชื่อ-สกุล</strong> กับ <strong>ระดับชั้น</strong> ก็พอ)`
+    : (access.roleLevel === 'district'
+        ? `🔒 บัญชีระดับอำเภอ: ระบบล็อกนำเข้าเฉพาะ <strong>${ownUnit ? ownUnit.unit_name : '-'}</strong> (สามารถใส่คอลัมน์ <strong>ศกร.ระดับตำบล</strong> เพื่อนำเข้าหลายตำบลพร้อมกันได้)`
+        : 'สิทธิ์ระดับจังหวัด: สามารถนำเข้านักศึกษาได้ทุกอำเภอและทุก ศกร.ระดับตำบล');
+
+  const { value: formRes } = await Swal.fire({
+    title: `นำเข้ารายชื่อนักศึกษาจาก Excel (ภาคเรียน ${activeTermCode})`,
+    width: 640,
+    html: `
+      <div class="text-left text-xs space-y-3">
+        <div class="p-3 rounded-xl bg-[#FFF2EE] border border-[#FBD8CE] text-[#7A3525] leading-relaxed">${scopeNote}</div>
+        <div class="p-3 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] text-[#4A5550] space-y-1">
+          <p class="font-semibold text-[#2C5C4E]">คอลัมน์ที่รองรับในชีตแรกของไฟล์ (.xlsx / .xls / .csv):</p>
+          <p>• <strong>จำเป็น:</strong> <code>ชื่อ-สกุล</code>, <code>ระดับชั้น</code> (ประถม / ม.ต้น / ม.ปลาย / ปวช.)</p>
+          <p>• <strong>สังกัด (ระบบเติมให้อัตโนมัติถ้าล็อกสิทธิ์):</strong> <code>สกร.ระดับอำเภอ</code>, <code>ศกร.ระดับตำบล</code></p>
+          <p>• <strong>ไม่บังคับ (ใส่ภายหลังได้):</strong> <code>สถานะ_AiPass</code>, <code>คะแนน</code>, <code>ใบรับรอง</code>, <code>คอร์ส</code>, <code>บทเรียน</code></p>
+        </div>
+        <div>
+          <label class="block font-medium text-gray-700 mb-1">เลือกไฟล์ Excel รายชื่อนักศึกษา *</label>
+          <input id="bulk-students-file" type="file" accept=".xlsx,.xls,.csv" class="w-full text-xs border border-[#EAE4DC] rounded-xl p-2 bg-[#FAF8F5]">
+        </div>
+        <div>
+          <label class="block font-medium text-gray-700 mb-1">กรณีพบชื่อนักศึกษาซ้ำในภาคเรียน ${activeTermCode}:</label>
+          <select id="bulk-students-dup-mode" class="w-full px-3 py-2 border border-[#EAE4DC] rounded-xl text-xs bg-white">
+            <option value="skip">ข้ามรายชื่อที่ซ้ำ (เพิ่มเฉพาะนักศึกษาใหม่ — แนะนำ)</option>
+            <option value="update">อัปเดตทับข้อมูลเดิม (ระดับชั้น/คะแนน/ใบรับรอง/คอร์ส/บทเรียน)</option>
+          </select>
+        </div>
+      </div>
+    `,
+    confirmButtonText: 'อ่านไฟล์และตรวจสอบรายชื่อ',
+    confirmButtonColor: '#E07A5F',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => {
+      const inp = document.getElementById('bulk-students-file');
+      if (!inp || !inp.files || !inp.files.length) {
+        Swal.showValidationMessage('กรุณาเลือกไฟล์ Excel รายชื่อนักศึกษาก่อน');
+        return false;
+      }
+      return {
+        file: inp.files[0],
+        dupMode: document.getElementById('bulk-students-dup-mode')?.value || 'skip'
+      };
+    }
+  });
+  if (!formRes) return;
+
+  Swal.fire({ title: 'กำลังอ่านไฟล์และตรวจสอบรายชื่อซ้ำ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+  try {
+    const buf = await formRes.file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const sheetName = wb.SheetNames.find(n => /นักศึกษา|นำเข้า/i.test(n)) || wb.SheetNames[0];
+    const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+
+    if (!rawRows.length) {
+      Swal.fire('ไม่พบข้อมูลในไฟล์', 'ชีตแรกของไฟล์ Excel ไม่มีแถวรายชื่อนักศึกษา', 'warning');
+      return;
+    }
+
+    const pick = (row, keys) => {
+      for (const k of keys) {
+        if (row[k] !== undefined && String(row[k]).trim() !== '') return String(row[k]).trim();
+      }
+      // fallback: match trimmed key
+      const rowKeys = Object.keys(row);
+      for (const rk of rowKeys) {
+        const cleanRk = rk.trim().toLowerCase();
+        for (const k of keys) {
+          if (cleanRk === k.toLowerCase() && String(row[rk]).trim() !== '') return String(row[rk]).trim();
+        }
+      }
+      return '';
+    };
+    const normSub = (s) => String(s || '').replace(/^(ศกร\.ระดับตำบล|ศกร\.ตำบล|สกร\.ตำบล|กศน\.ตำบล|ตำบล|ต\.)\s*/g, '').trim();
+    const normUnit = (s) => String(s || '').replace(/^(สกร\.ระดับอำเภอ|สกร\.อำเภอ|กศน\.อำเภอ|อำเภอ|อ\.)\s*/g, '').trim();
+
+    // ดึงรายชื่อนักศึกษาที่มีอยู่แล้วในภาคเรียนนี้เพื่อตรวจซ้ำ
+    const { data: existingList } = await fetchAllRows(() => {
+      let q = db.from('learners_students').select('student_id, full_name, unit_id, subdistrict_id').eq('academic_term', activeTermCode);
+      if (access.isLocked && access.lockedUnitId) q = q.eq('unit_id', parseInt(access.lockedUnitId));
+      return q;
+    });
+    const existingMap = {};
+    (existingList || []).forEach(s => {
+      const k = `${String(s.full_name || '').trim()}_${s.unit_id}`;
+      existingMap[k] = s.student_id;
+    });
+
+    const toInsert = [];
+    const toUpdate = [];
+    const skippedDups = [];
+    const warnings = [];
+    const seenInFile = new Set();
+
+    rawRows.forEach((row, idx) => {
+      const rowNo = idx + 2;
+      const fullName = pick(row, ['ชื่อ-สกุล', 'ชื่อ - สกุล', 'ชื่อสกุล', 'ชื่อ-นามสกุล', 'full_name', 'ชื่อนักศึกษา', 'ชื่อ']);
+      const levelRaw = pick(row, ['ระดับชั้น', 'ระดับการศึกษา', 'ระดับ', 'education_level', 'ชั้น']);
+      const unitRaw = pick(row, ['สกร.ระดับอำเภอ', 'อำเภอ', 'หน่วยงาน', 'unit_code', 'สถานศึกษา', 'สังกัด']);
+      const subRaw = pick(row, ['ศกร.ระดับตำบล', 'ตำบล', 'subdistrict_name', 'หน่วยจัดการเรียน', 'ศกร.ตำบล']);
+      const aipRaw = pick(row, ['สถานะ_AiPass', 'สถานะ AiPass', 'aipass_status', 'เข้าใช้']);
+      const scoreVal = Math.max(0, parseInt(String(pick(row, ['คะแนน', 'aipass_score']) || '0').replace(/,/g, '')) || 0);
+      const certsVal = Math.max(0, parseInt(String(pick(row, ['ใบรับรอง', 'aipass_certs']) || '0').replace(/,/g, '')) || 0);
+      const coursesVal = Math.max(0, parseInt(String(pick(row, ['คอร์ส', 'aipass_courses']) || '0').replace(/,/g, '')) || 0);
+      const lessonsVal = Math.max(0, parseInt(String(pick(row, ['บทเรียน', 'aipass_lessons']) || '0').replace(/,/g, '')) || 0);
+
+      if (!fullName) {
+        warnings.push(`แถวที่ ${rowNo}: ข้าม (ไม่มีชื่อ-สกุล)`);
+        return;
+      }
+
+      const eduLevel = normalizeStudentLevel(levelRaw) || 'ม.ปลาย';
+      if (!normalizeStudentLevel(levelRaw)) {
+        warnings.push(`แถวที่ ${rowNo} (${fullName}): ไม่ระบุ/ไม่รู้จักระดับชั้น "${levelRaw}" → ตั้งเป็น "ม.ปลาย"`);
+      }
+
+      // หา unit_id ตามสิทธิ์
+      let unitId = null;
+      if (access.isLocked && access.lockedUnitId) {
+        unitId = parseInt(access.lockedUnitId);
+      } else {
+        const cleanU = normUnit(unitRaw);
+        const uObj = allUnits.find(u =>
+          u.unit_type === 'district' && (
+            String(u.unit_code).toLowerCase() === unitRaw.toLowerCase() ||
+            normUnit(u.unit_name) === cleanU ||
+            u.unit_name.includes(cleanU)
+          )
+        );
+        if (uObj) unitId = uObj.unit_id;
+      }
+      if (!unitId) {
+        warnings.push(`แถวที่ ${rowNo} (${fullName}): ไม่พบ สกร.ระดับอำเภอ "${unitRaw}" (ข้าม)`);
+        return;
+      }
+
+      // หา subdistrict_id ตามสิทธิ์
+      let subId = null;
+      if (access.roleLevel === 'subdistrict' && access.lockedSubId) {
+        subId = parseInt(access.lockedSubId);
+      } else if (subRaw) {
+        const cleanS = normSub(subRaw);
+        const sObj = allSubdistricts.find(s =>
+          s.unit_id === unitId && (normSub(s.subdistrict_name) === cleanS || s.subdistrict_name.includes(cleanS))
+        );
+        if (sObj) subId = sObj.subdistrict_id;
+        else warnings.push(`แถวที่ ${rowNo} (${fullName}): ไม่พบ ศกร.ระดับตำบล "${subRaw}" (บันทึกเป็นไม่ระบุตำบล)`);
+      }
+
+      const fileKey = `${fullName}_${unitId}`;
+      if (seenInFile.has(fileKey)) {
+        skippedDups.push(`${fullName} (ซ้ำภายในไฟล์ Excel)`);
+        return;
+      }
+      seenInFile.add(fileKey);
+
+      const aipassStatus = normalizeImportAipassStatus(aipRaw, scoreVal);
+      const isAipReg = aipassStatus === 'registered';
+      const doleStatus = aipassStatus === 'foreign_ineligible'
+        ? 'registered_gcode_foreign'
+        : (aipassStatus === 'under_15' ? 'under_15' : 'not_registered');
+      const gemStatus = aipassStatus === 'foreign_ineligible'
+        ? 'foreign_ineligible'
+        : (aipassStatus === 'under_15'
+            ? 'under_15_ineligible'
+            : (aipassStatus === 'via_dole_ld'
+                ? 'waiting_aipass_account'
+                : (isAipReg && scoreVal > 0 ? 'collecting_points' : 'not_registered')));
+
+      const payload = {
+        full_name: fullName,
+        education_level: eduLevel,
+        academic_term: activeTermCode,
+        unit_id: unitId,
+        subdistrict_id: subId,
+        aipass_registered: isAipReg,
+        aipass_status: aipassStatus,
+        aipass_score: isAipReg ? scoreVal : 0,
+        aipass_certs: isAipReg ? certsVal : 0,
+        aipass_courses: isAipReg ? coursesVal : 0,
+        aipass_lessons: isAipReg ? lessonsVal : 0,
+        dole_ld_status: doleStatus,
+        dole_consent_status: 'NOT_APPLICABLE',
+        dole_missing_consents: [],
+        issue_flags: [],
+        gemini_ent_status: gemStatus,
+        gemini_ent_source: ['under_15', 'foreign_ineligible'].includes(aipassStatus) ? 'not_eligible' : 'dole_ld'
+      };
+
+      const existingId = existingMap[fileKey];
+      if (existingId) {
+        if (formRes.dupMode === 'update') {
+          toUpdate.push({ student_id: existingId, payload });
+        } else {
+          skippedDups.push(fullName);
+        }
+      } else {
+        toInsert.push(payload);
+      }
+    });
+
+    if (!toInsert.length && !toUpdate.length) {
+      Swal.fire({
+        icon: 'info',
+        title: 'ไม่มีรายชื่อใหม่ที่ต้องนำเข้า',
+        html: `<div class="text-left text-xs space-y-2">
+          <p>ข้ามรายชื่อซ้ำแล้ว: <strong>${skippedDups.length}</strong> คน</p>
+          ${warnings.length ? `<div class="p-2.5 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] max-h-40 overflow-y-auto">${warnings.slice(0, 20).join('<br>')}</div>` : ''}
+        </div>`
+      });
+      return;
+    }
+
+    const confirm = await Swal.fire({
+      icon: 'question',
+      title: `ยืนยันนำเข้ารายชื่อนักศึกษา ภาคเรียน ${activeTermCode}?`,
+      html: `
+        <div class="text-left text-xs space-y-2">
+          <div class="p-3 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#1B4E3C] space-y-1">
+            <p>• เพิ่มนักศึกษาใหม่: <strong>${toInsert.length.toLocaleString()}</strong> คน</p>
+            ${toUpdate.length ? `<p>• อัปเดตข้อมูลเดิม: <strong>${toUpdate.length.toLocaleString()}</strong> คน</p>` : ''}
+            ${skippedDups.length ? `<p>• ข้ามชื่อที่ซ้ำอยู่แล้ว: <strong>${skippedDups.length.toLocaleString()}</strong> คน</p>` : ''}
+          </div>
+          ${warnings.length ? `<div class="p-2.5 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] text-[#855A18] max-h-36 overflow-y-auto"><strong>ข้อสังเกต (${warnings.length} รายการ):</strong><br>${warnings.slice(0, 15).join('<br>')}</div>` : ''}
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: `ยืนยันนำเข้า ${(toInsert.length + toUpdate.length).toLocaleString()} คน`,
+      confirmButtonColor: '#E07A5F',
+      cancelButtonText: 'ยกเลิก'
+    });
+    if (!confirm.isConfirmed) return;
+
+    Swal.fire({ title: `กำลังบันทึกรายชื่อนักศึกษา ${(toInsert.length + toUpdate.length).toLocaleString()} คน...`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+    const stripSafe = (o) => {
+      const c = { ...o };
+      delete c.aipass_certs; delete c.aipass_courses;
+      return c;
+    };
+
+    // แบ่ง Insert ทีละ 200 แถวเพื่อความเสถียรแม้ไฟล์มีหลักพันคน
+    for (let i = 0; i < toInsert.length; i += 200) {
+      const chunk = toInsert.slice(i, i + 200);
+      let { error } = await db.from('learners_students').insert(chunk);
+      if (error && /(aipass_certs|aipass_courses)/i.test(error.message)) {
+        ({ error } = await db.from('learners_students').insert(chunk.map(stripSafe)));
+      }
+      if (error) throw error;
+    }
+
+    for (const item of toUpdate) {
+      let { error } = await db.from('learners_students').update(item.payload).eq('student_id', item.student_id);
+      if (error && /(aipass_certs|aipass_courses)/i.test(error.message)) {
+        ({ error } = await db.from('learners_students').update(stripSafe(item.payload)).eq('student_id', item.student_id));
+      }
+      if (error) throw error;
+    }
+
+    await writeAuditLog('audit', 'นำเข้ารายชื่อนักศึกษาจาก Excel', `ภาคเรียน ${activeTermCode} เพิ่มใหม่ ${toInsert.length} คน, อัปเดต ${toUpdate.length} คน, ข้ามซ้ำ ${skippedDups.length} คน`);
+    await loadStudentRosterForForm();
+    await loadGroupReportList('student');
+    await loadDashboardData();
+    if (!document.getElementById('page-individual').classList.contains('hidden')) await loadIndividualReportPage();
+
+    Swal.fire({
+      icon: 'success',
+      title: 'นำเข้ารายชื่อนักศึกษาสำเร็จ!',
+      html: `<p class="text-sm">เพิ่มใหม่ <strong>${toInsert.length.toLocaleString()}</strong> คน${toUpdate.length ? ` · อัปเดต <strong>${toUpdate.length.toLocaleString()}</strong> คน` : ''}</p><p class="text-xs text-[#6E7B75] mt-1">รายชื่อพร้อมให้เลือกอัปเดตคะแนนในหน้าฟอร์ม และแสดงในตารางรายงานรายบุคคลเรียบร้อยแล้ว</p>`,
+      confirmButtonColor: '#3D7A68'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'นำเข้ารายชื่อนักศึกษาไม่สำเร็จ', text: err.message });
+  }
+}
+
+// ======================== EDIT & DELETE INDIVIDUAL RECORDS (ALL 3 GROUPS) ========================
+async function editPersonRecord(groupType, refId) {
+  if (!currentUser) {
+    Swal.fire({ icon: 'warning', title: 'กรุณาเข้าสู่ระบบ', text: 'กรุณาเข้าสู่ระบบก่อนแก้ไขข้อมูล', confirmButtonColor: '#3D7A68' });
+    return;
+  }
+
+  const tableMap = { staff: 'users_staff', student: 'learners_students', public: 'learners_public' };
+  const idColMap = { staff: 'staff_id', student: 'student_id', public: 'public_id' };
+  const { data: row, error: fetchErr } = await db.from(tableMap[groupType]).select('*').eq(idColMap[groupType], refId).maybeSingle();
+  if (fetchErr || !row) {
+    Swal.fire('ไม่พบข้อมูล', 'ไม่สามารถโหลดข้อมูลรายการนี้ได้', 'error');
+    return;
+  }
+  if (!canManagePersonRecord(groupType, row)) {
+    Swal.fire({ icon: 'error', title: 'ไม่มีสิทธิ์แก้ไขรายการนี้', text: 'รายการนี้อยู่นอกขอบเขตหน่วยงาน/ตำบลที่บัญชีของคุณรับผิดชอบ' });
+    return;
+  }
+
+  const subsForUnit = allSubdistricts.filter(s => String(s.unit_id) === String(row.unit_id));
+  const subOpts = '<option value="">— ไม่ระบุ / ประจำสำนักงาน —</option>' +
+    subsForUnit.map(s => `<option value="${s.subdistrict_id}" ${String(s.subdistrict_id) === String(row.subdistrict_id || '') ? 'selected' : ''}>${s.subdistrict_name}</option>`).join('');
+
+  const effAip = getEffectiveAipassStatus(row);
+  const effGem = getEffectiveGeminiStatus(row, groupType);
+  const effDole = getEffectiveDoleStatus(row, groupType);
+  const esc = (v) => String(v || '').replace(/"/g, '&quot;');
+
+  const extraFieldsHtml = groupType === 'staff'
+    ? `<div><label class="block text-gray-600 mb-1">ตำแหน่ง</label><input id="ed-pos" class="w-full px-3 py-2 border rounded-xl" value="${esc(row.position)}"></div>`
+    : (groupType === 'student'
+        ? `<div><label class="block text-gray-600 mb-1">ระดับชั้น</label>
+             <select id="ed-level" class="w-full px-3 py-2 border rounded-xl">
+               ${['ประถม', 'ม.ต้น', 'ม.ปลาย', 'ปวช.'].map(lv => `<option value="${lv}" ${row.education_level === lv ? 'selected' : ''}>${lv}</option>`).join('')}
+             </select>
+           </div>`
+        : `<div><label class="block text-gray-600 mb-1">อาชีพ</label><input id="ed-occ" class="w-full px-3 py-2 border rounded-xl" value="${esc(row.occupation_other || row.occupation_type)}"></div>`);
+
+  const doleFieldHtml = groupType !== 'public'
+    ? `<div><label class="block text-gray-600 mb-1">สถานะ DOLE LD</label>
+         <select id="ed-dole" class="w-full px-3 py-2 border rounded-xl">
+           <option value="registered_new" ${effDole === 'registered_new' ? 'selected' : ''}>สมัคร DOLE LD ใหม่ด้วย ThaID แล้ว</option>
+           <option value="registered_previously" ${effDole === 'registered_previously' ? 'selected' : ''}>สมัคร DOLE LD เดิมแล้ว</option>
+           ${groupType === 'student' ? `<option value="registered_gcode_foreign" ${effDole === 'registered_gcode_foreign' ? 'selected' : ''}>รหัส G-Code (คนต่างด้าว)</option>` : ''}
+           <option value="not_registered" ${effDole === 'not_registered' ? 'selected' : ''}>ยังไม่ได้สมัคร DOLE LD</option>
+         </select>
+       </div>`
+    : '';
+
+  const aipOptsHtml = groupType === 'public'
+    ? `<option value="registered" ${effAip === 'registered' ? 'selected' : ''}>สมัครและยืนยันตัวตนแล้ว</option>
+       <option value="account_unverified" ${effAip === 'account_unverified' ? 'selected' : ''}>สมัครแล้ว รอยืนยันตัวตน</option>
+       <option value="not_registered" ${effAip === 'not_registered' ? 'selected' : ''}>ยังไม่ได้สมัคร</option>`
+    : `<option value="registered" ${effAip === 'registered' ? 'selected' : ''}>สมัครและยืนยันตัวตน TH AI Passport แล้ว</option>
+       <option value="via_dole_ld" ${effAip === 'via_dole_ld' ? 'selected' : ''}>รอเปิดบัญชีผ่าน DOLE LD</option>
+       <option value="not_registered" ${effAip === 'not_registered' ? 'selected' : ''}>ยังไม่ได้สมัคร</option>
+       ${groupType === 'student' ? `<option value="under_15" ${effAip === 'under_15' ? 'selected' : ''}>อายุต่ำกว่า 15 ปี</option><option value="foreign_ineligible" ${effAip === 'foreign_ineligible' ? 'selected' : ''}>คนต่างด้าว / ไม่มีสัญชาติไทย</option>` : ''}`;
+
+  const { value: edited } = await Swal.fire({
+    title: `แก้ไขข้อมูล: ${row.full_name || 'ผู้ใช้งาน'}`,
+    width: 600,
+    html: `
+      <div class="text-left text-xs space-y-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div><label class="block text-gray-600 mb-1">ชื่อ-สกุล *</label><input id="ed-name" class="w-full px-3 py-2 border rounded-xl" value="${esc(row.full_name)}"></div>
+          ${extraFieldsHtml}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div><label class="block text-gray-600 mb-1">ศกร.ระดับตำบล</label><select id="ed-sub" class="w-full px-3 py-2 border rounded-xl" ${currentUser.role === 'subdistrict_admin' ? 'disabled' : ''}>${subOpts}</select></div>
+          ${doleFieldHtml}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div><label class="block text-gray-600 mb-1">สถานะ TH AI Passport</label><select id="ed-aip" class="w-full px-3 py-2 border rounded-xl">${aipOptsHtml}</select></div>
+          <div><label class="block text-gray-600 mb-1">สถานะ Google Gemini Enterprise</label>
+            <select id="ed-gem" class="w-full px-3 py-2 border rounded-xl">
+              <option value="active" ${effGem === 'active' ? 'selected' : ''}>ได้รับสิทธิ์และเข้าใช้งานแล้ว</option>
+              <option value="pending_activation" ${effGem === 'pending_activation' ? 'selected' : ''}>กดยืนยันรับสิทธิ์แล้ว (รอเข้าใช้งาน)</option>
+              <option value="collecting_points" ${effGem === 'collecting_points' ? 'selected' : ''}>กำลังเก็บคะแนนครบ 1,000 คะแนน</option>
+              <option value="not_registered" ${!['active', 'pending_activation', 'collecting_points'].includes(effGem) ? 'selected' : ''}>ยังไม่ได้รับสิทธิ์</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+          <div><label class="block text-gray-600 mb-1">คะแนนรวม</label><input id="ed-score" type="number" min="0" class="w-full px-2.5 py-2 border rounded-xl text-right" value="${Number(row.aipass_score || 0)}"></div>
+          <div><label class="block text-gray-600 mb-1">ใบรับรอง</label><input id="ed-certs" type="number" min="0" class="w-full px-2.5 py-2 border rounded-xl text-right" value="${Number(row.aipass_certs || 0)}"></div>
+          <div><label class="block text-gray-600 mb-1">คอร์ส</label><input id="ed-courses" type="number" min="0" class="w-full px-2.5 py-2 border rounded-xl text-right" value="${Number(row.aipass_courses || 0)}"></div>
+          <div><label class="block text-gray-600 mb-1">บทเรียน</label><input id="ed-lessons" type="number" min="0" class="w-full px-2.5 py-2 border rounded-xl text-right" value="${Number(row.aipass_lessons || 0)}"></div>
+        </div>
+      </div>
+    `,
+    confirmButtonText: 'บันทึกการแก้ไข',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => {
+      const full_name = document.getElementById('ed-name').value.trim();
+      if (!full_name) { Swal.showValidationMessage('กรุณาระบุชื่อ-สกุล'); return false; }
+      const aipass_status = document.getElementById('ed-aip').value;
+      const isUsed = aipass_status === 'registered' || (groupType === 'public' && aipass_status === 'account_unverified');
+      const subVal = document.getElementById('ed-sub')?.value || '';
+      const payload = {
+        full_name,
+        subdistrict_id: subVal ? parseInt(subVal) : null,
+        aipass_registered: isUsed,
+        aipass_status,
+        gemini_ent_status: aipass_status === 'registered' ? document.getElementById('ed-gem').value : (aipass_status === 'via_dole_ld' ? 'waiting_aipass_account' : (aipass_status === 'under_15' ? 'under_15_ineligible' : (aipass_status === 'foreign_ineligible' ? 'foreign_ineligible' : 'not_registered'))),
+        aipass_score: isUsed ? Math.max(0, parseInt(document.getElementById('ed-score').value) || 0) : 0,
+        aipass_certs: isUsed ? Math.max(0, parseInt(document.getElementById('ed-certs').value) || 0) : 0,
+        aipass_courses: isUsed ? Math.max(0, parseInt(document.getElementById('ed-courses').value) || 0) : 0,
+        aipass_lessons: isUsed ? Math.max(0, parseInt(document.getElementById('ed-lessons').value) || 0) : 0
+      };
+      if (groupType === 'staff') {
+        payload.position = document.getElementById('ed-pos').value.trim() || 'บุคลากร';
+        payload.dole_ld_status = document.getElementById('ed-dole').value;
+        payload.gemini_ent_updated_at = new Date().toISOString();
+      } else if (groupType === 'student') {
+        payload.education_level = document.getElementById('ed-level').value;
+        payload.dole_ld_status = document.getElementById('ed-dole').value;
+      } else {
+        const occ = document.getElementById('ed-occ').value.trim();
+        if (occ) payload.occupation_other = occ;
+      }
+      return payload;
+    }
+  });
+  if (!edited) return;
+
+  Swal.fire({ title: 'กำลังบันทึกการแก้ไข...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  let { error: updErr } = await db.from(tableMap[groupType]).update(edited).eq(idColMap[groupType], refId);
+  if (updErr && /(aipass_certs|aipass_courses)/i.test(updErr.message)) {
+    const fallback = { ...edited }; delete fallback.aipass_certs; delete fallback.aipass_courses;
+    ({ error: updErr } = await db.from(tableMap[groupType]).update(fallback).eq(idColMap[groupType], refId));
+  }
+  if (updErr) {
+    Swal.fire({ icon: 'error', title: 'แก้ไขไม่สำเร็จ', text: updErr.message });
+    return;
+  }
+
+  await writeAuditLog('audit', `แก้ไขข้อมูลรายบุคคล (${groupType})`, `แก้ไข ${edited.full_name} (ID: ${refId})`);
+  await loadDashboardData();
+  if (!document.getElementById('page-individual').classList.contains('hidden')) await loadIndividualReportPage();
+  if (!document.getElementById(`page-form-${groupType}`).classList.contains('hidden')) {
+    await loadGroupReportList(groupType);
+    if (groupType === 'staff') await loadStaffRosterForForm();
+    if (groupType === 'student') await loadStudentRosterForForm();
+  }
+  Swal.fire({ icon: 'success', title: 'บันทึกการแก้ไขเรียบร้อยแล้ว!', timer: 1300, showConfirmButton: false });
+}
+
+async function deletePersonRecord(groupType, refId) {
+  if (!currentUser || currentUser.role === 'staff') return;
+  const tableMap = { staff: 'users_staff', student: 'learners_students', public: 'learners_public' };
+  const idColMap = { staff: 'staff_id', student: 'student_id', public: 'public_id' };
+  const { data: row } = await db.from(tableMap[groupType]).select('*').eq(idColMap[groupType], refId).maybeSingle();
+  if (!row || !canDeletePersonRecord(groupType, row)) {
+    Swal.fire({ icon: 'error', title: 'ไม่มีสิทธิ์ลบรายการนี้', text: 'รายการนี้อยู่นอกขอบเขตพื้นที่ที่คุณดูแล' });
+    return;
+  }
+
+  const labelMap = { staff: 'บุคลากร (ปิดใช้งานบัญชี)', student: 'นักศึกษา', public: 'ประชาชน' };
+  const confirm = await Swal.fire({
+    icon: 'warning',
+    title: `ยืนยันลบข้อมูล${labelMap[groupType]}?`,
+    html: `<p class="text-sm">ต้องการลบ <strong>${row.full_name || 'รายการนี้'}</strong> ออกจากรายงานหรือไม่?</p><p class="text-xs text-[#B55039] mt-1">${groupType === 'staff' ? 'ระบบจะปิดสถานะใช้งาน (is_active = false) และซ่อนจากตารางรายงานทั้งหมด' : 'ระบบจะลบข้อมูลและประวัติการเรียนที่ผูกกับรายชื่อนี้ทั้งหมด'}</p>`,
+    showCancelButton: true,
+    confirmButtonText: 'ยืนยันลบข้อมูล',
+    confirmButtonColor: '#E07A5F',
+    cancelButtonText: 'ยกเลิก'
+  });
+  if (!confirm.isConfirmed) return;
+
+  Swal.fire({ title: 'กำลังลบข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    if (groupType === 'staff') {
+      const { error } = await db.from('users_staff').update({ is_active: false }).eq('staff_id', refId);
+      if (error) throw error;
+    } else {
+      const types = groupType === 'student'
+        ? ['student_primary', 'student_junior', 'student_senior', 'student_vocational']
+        : ['public'];
+      await db.from('learning_records').delete().in('learner_type', types).eq('learner_ref_id', refId);
+      const { error } = await db.from(tableMap[groupType]).delete().eq(idColMap[groupType], refId);
+      if (error) throw error;
+    }
+
+    await writeAuditLog('audit', `ลบข้อมูลรายบุคคล (${groupType})`, `ลบ ${row.full_name} (ID: ${refId})`);
+    await loadDashboardData();
+    if (!document.getElementById('page-individual').classList.contains('hidden')) await loadIndividualReportPage();
+    if (!document.getElementById(`page-form-${groupType}`).classList.contains('hidden')) {
+      await loadGroupReportList(groupType);
+      if (groupType === 'staff') await loadStaffRosterForForm();
+      if (groupType === 'student') await loadStudentRosterForForm();
+    }
+    Swal.fire({ icon: 'success', title: 'ลบข้อมูลเรียบร้อยแล้ว', timer: 1200, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'ลบข้อมูลไม่สำเร็จ', text: err.message });
   }
 }
