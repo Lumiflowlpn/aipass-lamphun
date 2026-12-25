@@ -139,14 +139,14 @@
     <section id="page-dashboard" class="page-section space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="text-2xl font-bold text-[#2C5C4E]">แดชบอร์ดภาพรวมจังหวัดลำพูน</h2>
+          <h2 id="dashMainHeading" class="text-2xl font-bold text-[#2C5C4E]">แดชบอร์ดภาพรวมจังหวัดลำพูน</h2>
           <p class="text-sm text-[#6E7B75] flex flex-wrap items-center gap-2 mt-0.5">
             <span>การเรียนรู้ผ่านแพลตฟอร์ม Ai Pass</span>
             <span class="px-2.5 py-0.5 rounded-full bg-[#EBF4F0] text-[#2C5C4E] text-xs font-medium" id="dashTermText">ภาคเรียน 2/2569</span>
           </p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button onclick="switchPage('directive')" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#EBF4F0] border border-[#C6DFD5] text-xs font-medium text-[#2C5C4E] hover:bg-[#D4E6DF] transition">
+          <button id="btnDashGoDirective" onclick="switchPage('directive')" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#EBF4F0] border border-[#C6DFD5] text-xs font-medium text-[#2C5C4E] hover:bg-[#D4E6DF] transition">
             <i data-lucide="trophy" class="w-4 h-4"></i> สรุปผลและอันดับ Top 10
           </button>
           <button onclick="loadDashboardData()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
@@ -155,22 +155,41 @@
         </div>
       </div>
 
+      <!-- 3-Level Area Scope Control Bar (Province / District / Subdistrict with Strict RBAC Lock) -->
+      <div id="dashScopeBar" class="soft-card p-4 bg-gradient-to-r from-[#F5FBF8] via-white to-[#FAF8FF] border border-[#D4E6DF] flex flex-col lg:flex-row lg:items-center justify-between gap-3 no-print">
+        <div class="flex items-start sm:items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#277358] flex items-center justify-center shrink-0">
+            <i data-lucide="map-pinned" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <p class="text-xs font-bold text-[#1B4E3C]">ขอบเขตพื้นที่แสดงผลแดชบอร์ด (จังหวัด / สกร.ระดับอำเภอ / ศกร.ระดับตำบล)</p>
+            <p id="dashScopeLockBadge" class="text-[11px] text-[#4C7A69] mt-0.5">กำลังแสดงภาพรวมทั้งจังหวัดลำพูน (สามารถเลือกดูราย สกร.ระดับอำเภอ และ ศกร.ระดับตำบล ได้)</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="dashScopeUnit" onchange="onDashScopeUnitChange()" class="px-3 py-2 rounded-xl border border-[#C6DFD5] bg-white text-xs font-semibold text-[#2C5C4E] disabled:bg-[#F3F5F4] disabled:text-[#4A5550] disabled:cursor-not-allowed"></select>
+          <select id="dashScopeSub" onchange="onDashScopeSubChange()" class="px-3 py-2 rounded-xl border border-[#C6DFD5] bg-white text-xs font-medium text-[#2C5C4E] disabled:bg-[#F3F5F4] disabled:text-[#4A5550] disabled:cursor-not-allowed">
+            <option value="">ภาพรวมทุก ศกร.ระดับตำบล</option>
+          </select>
+        </div>
+      </div>
+
       <!-- ===== EXECUTIVE SUMMARY BLOCK (ตามภาพ 1 ในโทนสีละมุนของจังหวัดลำพูน) ===== -->
       <div id="dashboardCaptureArea" class="space-y-5 bg-[#FAF8F5] p-1 sm:p-2 rounded-3xl">
         <!-- Header & Scope Switcher + Export Buttons -->
         <div class="soft-card p-5 space-y-4">
           <div class="text-center space-y-1">
-            <h3 class="text-xl sm:text-2xl font-bold text-[#2C5C4E]">สรุปยอดผลการรายงาน AiPass จังหวัดลำพูน</h3>
-            <p class="text-xs text-[#6E7B75]">ยอดล่าสุด · รวบรวมข้อมูลการเรียนรู้ผ่านแพลตฟอร์ม Ai Pass แยกตามกลุ่มเป้าหมาย (9 หน่วยงาน)</p>
+            <h3 id="dashCaptureTitle" class="text-xl sm:text-2xl font-bold text-[#2C5C4E]">สรุปยอดผลการรายงาน AiPass จังหวัดลำพูน</h3>
+            <p id="dashCaptureSubtitle" class="text-xs text-[#6E7B75]">ยอดล่าสุด · รวบรวมข้อมูลการเรียนรู้ผ่านแพลตฟอร์ม Ai Pass แยกตามกลุ่มเป้าหมาย (9 หน่วยงาน)</p>
           </div>
 
           <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
             <div class="flex flex-wrap items-center justify-center gap-2">
               <button onclick="switchDashScope('overview')" id="dscope-overview" class="tab-btn active px-4 py-1.5 rounded-full border border-[#EAE4DC] bg-white text-xs font-medium text-[#4A5550] transition flex items-center gap-1.5">
-                <i data-lucide="globe" class="w-3.5 h-3.5"></i> ภาพรวมจังหวัดลำพูน
+                <i data-lucide="globe" class="w-3.5 h-3.5"></i> <span id="dscope-overview-label">ภาพรวมจังหวัดลำพูน</span>
               </button>
               <button onclick="switchDashScope('units')" id="dscope-units" class="tab-btn px-4 py-1.5 rounded-full border border-[#EAE4DC] bg-white text-xs font-medium text-[#4A5550] transition flex items-center gap-1.5">
-                <i data-lucide="building-2" class="w-3.5 h-3.5"></i> เปรียบเทียบ 9 หน่วยงาน
+                <i data-lucide="building-2" class="w-3.5 h-3.5"></i> <span id="dscope-units-label">เปรียบเทียบ 9 หน่วยงาน</span>
               </button>
             </div>
             <div class="flex items-center gap-2 no-print">
@@ -187,8 +206,8 @@
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-1">
             <div class="p-4 rounded-2xl bg-[#F0F7FF] border border-[#D4E6FF] text-center space-y-1 transition hover:shadow-sm">
               <div class="w-8 h-8 mx-auto rounded-xl bg-[#DCEBFF] text-[#3568A3] flex items-center justify-center"><i data-lucide="building" class="w-4 h-4"></i></div>
-              <p class="text-xl font-bold text-[#1E436B]"><span id="kpi6-units-sent">0</span><span class="text-xs font-normal text-[#6C8CB3]">/9</span></p>
-              <p class="text-xs font-medium text-[#355E8C]">หน่วยที่ส่งรายงาน</p>
+              <p class="text-xl font-bold text-[#1E436B]"><span id="kpi6-units-sent">0</span><span id="kpi6-units-denom" class="text-xs font-normal text-[#6C8CB3]">/9</span></p>
+              <p id="kpi6-units-label" class="text-xs font-medium text-[#355E8C]">หน่วยที่ส่งรายงาน</p>
               <p class="text-[10px] text-[#5F81A8]" id="kpi6-units-sub">0% ตรวจแล้ว 0 หน่วย</p>
             </div>
 
@@ -414,12 +433,12 @@
 
         <!-- View 2: Compare 9 Units Table (when toggled) -->
         <div id="dash-panel-units" class="hidden soft-card p-5 overflow-x-auto">
-          <h4 class="text-sm font-bold text-[#2C5C4E] mb-3">เปรียบเทียบผลการดำเนินงาน 9 หน่วยงาน จังหวัดลำพูน</h4>
+          <h4 id="dashUnitsCompareTitle" class="text-sm font-bold text-[#2C5C4E] mb-3">เปรียบเทียบผลการดำเนินงาน 9 หน่วยงาน จังหวัดลำพูน</h4>
           <table class="w-full text-xs text-left">
             <thead class="bg-[#FAF8F5] text-[#6E7B75] border-y border-[#EAE4DC]">
               <tr>
                 <th class="px-3 py-2.5">รหัส</th>
-                <th class="px-3 py-2.5">หน่วยงาน</th>
+                <th id="dashUnitsCompareColName" class="px-3 py-2.5">หน่วยงาน</th>
                 <th class="px-3 py-2.5 text-center">บุคลากร (คน)</th>
                 <th class="px-3 py-2.5 text-center">นักศึกษา (คน)</th>
                 <th class="px-3 py-2.5 text-center">ประชาชน (คน)</th>
@@ -447,7 +466,7 @@
 
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="p-4 rounded-2xl bg-[#F0F7FF] border border-[#D4E6FF]">
-            <p class="text-xs text-[#3568A3] font-medium">ยอดลงทะเบียนรวมทั้งจังหวัด</p>
+            <p id="dash-quota-grand-label" class="text-xs text-[#3568A3] font-medium">ยอดลงทะเบียนรวมทั้งจังหวัด</p>
             <p id="dash-quota-grand" class="text-2xl font-bold text-[#1E436B] mt-1">0</p>
             <p class="text-[11px] text-[#5F81A8]">คน (รวมทุกกลุ่ม)</p>
           </div>
@@ -502,17 +521,17 @@
         </div>
       </div>
 
-      <!-- Renamed DOLE LD & Gemini Enterprise Summary (4-Color Status Mapping + Denominator Separation + Action List) -->
-      <div class="soft-card p-6 space-y-5">
+      <!-- DOLE LD & Google Gemini Enterprise Status + Interactive Drill-Down Explorer -->
+      <div class="soft-card p-6 space-y-6">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h3 class="text-base font-semibold text-[#2C5C4E]">สรุปสถานะการสมัครบนแพลตฟอร์ม DOLE LD การรับสิทธิ์ Google Gemini Enterprise</h3>
+            <h3 class="text-base sm:text-lg font-bold text-[#2C5C4E]">สรุปสถานะการสมัคร DOLE LD, TH AI Passport และการรับสิทธิ์ Google Gemini Enterprise Education</h3>
             <p class="text-xs text-[#6E7B75] mt-0.5">
-              จำแนก 4 สีสถานะมาตรฐาน (Dual-Track Unified Schema) · ได้รับสิทธิ์ Gemini Enterprise รวม <strong id="kpi-gemini-active" class="text-[#9E6B1E]">0</strong> คน
+              แสดงสถานะเป็นภาษาไทยเข้าใจง่าย · <strong>คลิกที่การ์ดหรือตัวเลขในตารางเพื่อเจาะลึกดูรายชื่อแยกตาม ศกร.ระดับตำบล ได้ทันที</strong> · ได้รับสิทธิ์ Gemini รวม <strong id="kpi-gemini-active" class="text-[#9E6B1E]">0</strong> คน
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <select id="dashTierGroupFilter" onchange="renderDashboard4ColorTiers()" class="px-3 py-1.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs font-medium text-[#2C5C4E]">
+            <select id="dashTierGroupFilter" onchange="onDashTierGroupFilterChange()" class="px-3 py-1.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs font-medium text-[#2C5C4E]">
               <option value="all">ทุกกลุ่มเป้าหมาย (3 กลุ่ม)</option>
               <option value="staff">เฉพาะบุคลากร</option>
               <option value="student">เฉพาะนักศึกษา</option>
@@ -522,63 +541,68 @@
               <i data-lucide="presentation" class="w-3.5 h-3.5"></i> ดูอินโฟกราฟิก 1 หน้า
             </button>
             <button onclick="exportDoleGeminiReportExcel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs font-medium text-[#277358] hover:bg-[#DCF3E9] transition shrink-0">
-              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> ส่งออก Excel
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> ส่งออกสรุป Excel
             </button>
           </div>
         </div>
 
-        <!-- Status Mapping Cards (4 Active Tiers + Gray Ineligible) -->
+        <!-- 5 Clear Plain-Thai Clickable Status Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-sm">
-          <div class="p-4 rounded-2xl bg-[#EEFAF5] border border-[#BFE8D6]">
+          <button type="button" onclick="openDashDrilldown({ tier: 'green_active' })" class="text-left p-4 rounded-2xl bg-[#EEFAF5] border border-[#BFE8D6] hover:shadow-md hover:border-[#34D399] transition group">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#1B4E3C] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#22C55E]"></span> สีเขียว · ใช้งานจริง</p>
-              <span id="tier-green-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#277358]">0%</span>
+              <p class="text-xs font-bold text-[#1B4E3C] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#22C55E] shrink-0"></span> ใช้งานครบทั้งระบบแล้ว</p>
+              <span id="tier-green-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/90 text-[#277358]">0%</span>
             </div>
             <p id="tier-green-cnt" class="text-2xl font-bold text-[#1B4E3C] mt-1.5">0 คน</p>
-            <p class="text-[11px] text-[#4C8772] mt-0.5">Active · ยืนยัน AiPASS + ใช้ Gemini แล้ว</p>
-          </div>
+            <p class="text-[11px] text-[#4C8772] mt-0.5">ยืนยันตัวตน AiPASS และเข้าใช้งาน Gemini แล้ว</p>
+            <p class="text-[10px] font-semibold text-[#277358] mt-2 group-hover:underline">คลิกดูรายชื่อทั้งหมด →</p>
+          </button>
 
-          <div class="p-4 rounded-2xl bg-[#F0F7FF] border border-[#C7E0FF]">
+          <button type="button" onclick="openDashDrilldown({ tier: 'blue_pipeline' })" class="text-left p-4 rounded-2xl bg-[#F0F7FF] border border-[#C7E0FF] hover:shadow-md hover:border-[#60A5FA] transition group">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#1E436B] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#3B82F6]"></span> สีฟ้า · รอจัดสรร</p>
-              <span id="tier-blue-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#3568A3]">0%</span>
+              <p class="text-xs font-bold text-[#1E436B] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#3B82F6] shrink-0"></span> รอเปิดบัญชี / รอเปิดสิทธิ์</p>
+              <span id="tier-blue-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/90 text-[#3568A3]">0%</span>
             </div>
             <p id="tier-blue-cnt" class="text-2xl font-bold text-[#1E436B] mt-1.5">0 คน</p>
-            <p class="text-[11px] text-[#5F81A8] mt-0.5">In Pipeline · รอเปิดบัญชี / รอเปิดสิทธิ์</p>
-          </div>
+            <p class="text-[11px] text-[#5F81A8] mt-0.5">ยินยอมครบ 4 ข้อ รอเปิดบัญชี หรือรอกดเข้าใช้ Gemini</p>
+            <p class="text-[10px] font-semibold text-[#2563EB] mt-2 group-hover:underline">คลิกดูรายชื่อทั้งหมด →</p>
+          </button>
 
-          <div class="p-4 rounded-2xl bg-[#FFF9EB] border border-[#F8DF9D]">
+          <button type="button" onclick="openDashDrilldown({ tier: 'yellow_quick_win' })" class="text-left p-4 rounded-2xl bg-[#FFF9EB] border border-[#F8DF9D] hover:shadow-md hover:border-[#F59E0B] transition group">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#754D08] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span> สีเหลือง · เร่งรัดได้</p>
-              <span id="tier-yellow-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#A87010]">0%</span>
+              <p class="text-xs font-bold text-[#754D08] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shrink-0"></span> กำลังดำเนินการ (เร่งรัดได้)</p>
+              <span id="tier-yellow-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/90 text-[#A87010]">0%</span>
             </div>
             <p id="tier-yellow-cnt" class="text-2xl font-bold text-[#754D08] mt-1.5">0 คน</p>
-            <p class="text-[11px] text-[#AD853B] mt-0.5">Quick Win · ยินยอมไม่ครบ / เก็บครบ 1,000</p>
-          </div>
+            <p class="text-[11px] text-[#AD853B] mt-0.5">ยินยอมไม่ครบ 4 ข้อ / กำลังเก็บคะแนนให้ครบ 1,000</p>
+            <p class="text-[10px] font-semibold text-[#B45309] mt-2 group-hover:underline">คลิกดูรายชื่อเพื่อติดตาม →</p>
+          </button>
 
-          <div class="p-4 rounded-2xl bg-[#FFF2EE] border border-[#F8C8BB]">
+          <button type="button" onclick="openDashDrilldown({ tier: 'red_action' })" class="text-left p-4 rounded-2xl bg-[#FFF2EE] border border-[#F8C8BB] hover:shadow-md hover:border-[#EF4444] transition group">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#7A3525] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#EF4444]"></span> สีแดง · ตกหล่น</p>
-              <span id="tier-red-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/85 text-[#B55039]">0%</span>
+              <p class="text-xs font-bold text-[#7A3525] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#EF4444] shrink-0"></span> ยังไม่ดำเนินการ / กดข้าม</p>
+              <span id="tier-red-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/90 text-[#B55039]">0%</span>
             </div>
             <p id="tier-red-cnt" class="text-2xl font-bold text-[#7A3525] mt-1.5">0 คน</p>
-            <p class="text-[11px] text-[#AD6B5B] mt-0.5">Action Required · กดข้าม / ยังไม่สมัคร</p>
-          </div>
+            <p class="text-[11px] text-[#AD6B5B] mt-0.5">ยังไม่สมัคร หรือเผลอกดปุ่ม "ข้ามขั้นตอนนี้"</p>
+            <p class="text-[10px] font-semibold text-[#DC2626] mt-2 group-hover:underline">คลิกดูรายชื่อเพื่อเร่งรัด →</p>
+          </button>
 
-          <div class="p-4 rounded-2xl bg-[#F8FAFC] border border-[#CBD5E1] sm:col-span-2 lg:col-span-1">
+          <button type="button" onclick="openDashDrilldown({ tier: 'gray_ineligible' })" class="text-left p-4 rounded-2xl bg-[#F8FAFC] border border-[#CBD5E1] hover:shadow-md hover:border-[#94A3B8] transition group sm:col-span-2 lg:col-span-1">
             <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold text-[#334155] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#94A3B8]"></span> ไม่เข้าเกณฑ์สิทธิ์</p>
+              <p class="text-xs font-bold text-[#334155] flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#94A3B8] shrink-0"></span> ไม่เข้าเกณฑ์รับสิทธิ์</p>
               <span id="tier-gray-pct" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white text-[#475569] border border-[#E2E8F0]">0%</span>
             </div>
             <p id="tier-gray-cnt" class="text-2xl font-bold text-[#1E293B] mt-1.5">0 คน</p>
-            <p class="text-[11px] text-[#64748B] mt-0.5">นศ. อายุ &lt; 15 ปี / ต่างด้าว (แยกจากสีแดง)</p>
-          </div>
+            <p class="text-[11px] text-[#64748B] mt-0.5">นักศึกษาอายุต่ำกว่า 15 ปี หรือคนต่างด้าว</p>
+            <p class="text-[10px] font-semibold text-[#475569] mt-2 group-hover:underline">คลิกดูรายชื่อกลุ่มนี้ →</p>
+          </button>
         </div>
 
         <!-- DOLE LD Denominator Strip (Staff + Student ONLY — Excludes Public) -->
         <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-[#EAE4DC] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div>
-            <p class="text-[#6E7B75] font-medium">อัตราสมัคร DOLE LD (บุคลากร+นักศึกษา)</p>
+            <p class="text-[#6E7B75] font-medium">อัตราสมัคร DOLE LD (บุคลากร + นักศึกษา)</p>
             <p class="text-lg font-bold text-[#2C5C4E] mt-0.5"><span id="stat-dole-reg-pct">0.0%</span> <span class="text-xs font-normal text-[#6E7B75]">(<span id="stat-dole-reg-cnt">0</span>/<span id="stat-dole-denom">0</span> คน)</span></p>
             <p class="text-[10px] text-[#8C9893]">ไม่นำกลุ่มประชาชนมารวมในตัวหาร DOLE LD</p>
           </div>
@@ -593,61 +617,197 @@
             <p class="text-[10px] text-[#8C9893]">กลุ่มผู้สมัครใหม่ที่ควรเร่งรัดกดยินยอมเพิ่มเติม</p>
           </div>
           <div>
-            <p class="text-[#6E7B75] font-medium">กลุ่มเสี่ยงสูง: เผลอกด "ข้ามขั้นตอนนี้"</p>
+            <p class="text-[#6E7B75] font-medium">กลุ่มต้องแก้ไขด่วน: เผลอกด "ข้ามขั้นตอนนี้"</p>
             <p id="stat-dole-skipped" class="text-lg font-bold text-[#B55039] mt-0.5">0 คน</p>
-            <p class="text-[10px] text-[#8C9893]">ระบบจะไม่ส่งรายชื่อจัดสรรสิทธิ์จนกว่าจะกดใหม่</p>
+            <p class="text-[10px] text-[#8C9893]">ระบบจะไม่ส่งรายชื่อจัดสรรสิทธิ์จนกว่าจะกดยินยอมใหม่</p>
           </div>
         </div>
 
-        <!-- 3-Group Breakdown Table (Unified Schema) -->
+        <!-- 3-Group Breakdown Table (Plain Thai Headers + Clickable Counts) -->
+        <div class="space-y-2">
+          <h4 class="text-sm font-bold text-[#2C5C4E] flex items-center gap-1.5">
+            <i data-lucide="layers" class="w-4 h-4 text-[#3D7A68]"></i> ตารางสรุปภาพรวมแยกตามกลุ่มเป้าหมาย (คลิกที่ตัวเลขเพื่อเจาะลึกรายชื่อ)
+          </h4>
+          <div class="overflow-x-auto rounded-2xl border border-[#EAE4DC]">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#FAF8F5] text-[#4A5550] border-b border-[#EAE4DC]">
+                <tr>
+                  <th class="px-3.5 py-2.5">กลุ่มเป้าหมาย</th>
+                  <th class="px-3 py-2.5 text-center">ผู้รายงาน</th>
+                  <th class="px-3 py-2.5 text-center text-[#277358]">DOLE LD เรียบร้อย</th>
+                  <th class="px-3 py-2.5 text-center text-[#6649AD]">สมัคร AiPASS แล้ว</th>
+                  <th class="px-3 py-2.5 text-center text-[#A87010]">ถึง 1,000 คะแนน</th>
+                  <th class="px-3 py-2.5 text-center text-[#1B4E3C]">ใช้งานครบแล้ว</th>
+                  <th class="px-3 py-2.5 text-center text-[#3568A3]">รอเปิดบัญชี/สิทธิ์</th>
+                  <th class="px-3 py-2.5 text-center text-[#A87010]">กำลังดำเนินการ<br><span class="text-[10px] font-normal">(เร่งรัดได้)</span></th>
+                  <th class="px-3 py-2.5 text-center text-[#B55039]">ยังไม่ดำเนินการ<br><span class="text-[10px] font-normal">(หรือกดข้าม)</span></th>
+                  <th class="px-3 py-2.5 text-center text-[#475569]">ไม่เข้าเกณฑ์</th>
+                  <th class="px-3 py-2.5 text-center">เปิดหน้ากลุ่ม</th>
+                </tr>
+              </thead>
+              <tbody id="dashDoleGeminiGroupBody" class="divide-y divide-[#F2EFE9] bg-white">
+                <tr><td colspan="11" class="text-center py-5 text-[#6E7B75]">กำลังประมวลผลข้อมูล...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 9-Unit District Tracking Table (Plain Thai + Clickable Numbers -> Drill down to Tambon & Names!) -->
+        <div class="space-y-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h4 class="text-sm font-bold text-[#2C5C4E] flex items-center gap-1.5">
+              <i data-lucide="map-pin" class="w-4 h-4 text-[#C98A2B]"></i> <span id="dashActionListTitle">ตารางสรุปและติดตามรายหน่วยงาน / สกร.ระดับอำเภอ (9 แห่ง)</span>
+            </h4>
+            <span class="text-[11px] text-[#6E7B75]">เรียงตามจำนวนผู้ต้องติดตามมากที่สุด · <strong>คลิกที่ตัวเลขในแต่ละช่องเพื่อดูว่าอยู่ ศกร.ระดับตำบลไหน และชื่ออะไร</strong></span>
+          </div>
+          <div class="overflow-x-auto rounded-2xl border border-[#EAE4DC]">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#FAF8F5] text-[#4A5550] border-b border-[#EAE4DC]">
+                <tr>
+                  <th id="dashActionListColName" class="px-3 py-2.5">หน่วยงาน / สกร.ระดับอำเภอ</th>
+                  <th class="px-3 py-2.5 text-center">DOLE LD เรียบร้อย</th>
+                  <th class="px-3 py-2.5 text-center text-[#1B4E3C]">ใช้งานครบแล้ว</th>
+                  <th class="px-3 py-2.5 text-center text-[#3568A3]">รอเปิดบัญชี/สิทธิ์</th>
+                  <th class="px-3 py-2.5 text-center text-[#A87010]">กำลังดำเนินการ<br><span class="text-[10px] font-normal">(เร่งรัดได้)</span></th>
+                  <th class="px-3 py-2.5 text-center text-[#B55039]">ยังไม่ดำเนินการ<br><span class="text-[10px] font-normal">(หรือกดข้าม)</span></th>
+                  <th class="px-3 py-2.5 text-center text-[#475569]">ไม่เข้าเกณฑ์</th>
+                  <th class="px-3 py-2.5">ประเด็นที่ควรติดตาม</th>
+                  <th class="px-3 py-2.5 text-center">เจาะลึกตำบล/รายชื่อ</th>
+                </tr>
+              </thead>
+              <tbody id="dashActionListBody" class="divide-y divide-[#F2EFE9] bg-white">
+                <tr><td colspan="9" class="text-center py-4 text-[#6E7B75]">กำลังโหลดข้อมูล...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== INTERACTIVE DRILL-DOWN EXPLORER & EXECUTIVE CUSTOM REPORT PANEL ===== -->
+      <div id="dash-drilldown-panel" class="soft-card p-6 space-y-5 border-2 border-[#D4E6DF]">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#277358] flex items-center justify-center shrink-0 mt-0.5">
+              <i data-lucide="search-check" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-[#1B4E3C]">ระบบเจาะลึกติดตามรายชื่อ (แยกอำเภอ → ศกร.ระดับตำบล → รายชื่อบุคคล)</h3>
+              <p class="text-xs text-[#6E7B75] mt-0.5">ตรวจสอบได้ทันทีว่าผู้ที่ต้องติดตามอยู่ใน <strong>ศกร.ระดับตำบลไหน ชื่อ-สกุลอะไร และต้องแก้ไขขั้นตอนใด</strong> พร้อมส่งออกเป็นใบรายชื่อ Excel แยกรายตำบลได้ทันที</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onclick="resetDashDrilldownFilters()" class="px-3 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#FAF8F5] transition">
+              ล้างตัวกรอง
+            </button>
+            <button type="button" onclick="exportDashDrilldownExcel()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition shadow-xs">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> ส่งออกใบรายชื่อชุดนี้ (Excel)
+            </button>
+          </div>
+        </div>
+
+        <!-- 1-Click Executive Report Presets (Powered by Modular REPORT_ENGINE) -->
+        <div class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-[#EAE4DC] space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-[11px] font-bold text-[#2C5C4E] flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#3D7A68]"></i> หัวข้อรายงานด่วนสำหรับผู้บริหาร (เลือกดูได้ใน 1 คลิก):
+            </p>
+            <span class="text-[10px] text-[#6E7B75]">รองรับการเพิ่มหัวข้อแดชบอร์ดเฉพาะกิจตามการสั่งการในอนาคต</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="dd-preset-bar">
+            <button type="button" onclick="applyExecutivePreset('followup_all')" id="preset-followup_all" class="px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#FFF9EB] hover:border-[#F8DF9D] transition">📌 กลุ่มต้องติดตามทั้งหมด</button>
+            <button type="button" onclick="applyExecutivePreset('ready_1000')" id="preset-ready_1000" class="px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#EEFAF5] hover:border-[#BFE8D6] transition">🎉 คะแนนครบ 1,000 พร้อมกดรับสิทธิ์</button>
+            <button type="button" onclick="applyExecutivePreset('near_1000')" id="preset-near_1000" class="px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#FFF9EB] hover:border-[#F8DF9D] transition">🔥 ใกล้ครบ 1,000 คะแนน (500–999)</button>
+            <button type="button" onclick="applyExecutivePreset('dole_skipped')" id="preset-dole_skipped" class="px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#FFF2EE] hover:border-[#F8C8BB] transition">⚠ เผลอกด "ข้ามขั้นตอนนี้" บน DOLE LD</button>
+            <button type="button" onclick="applyExecutivePreset('waiting_aipass')" id="preset-waiting_aipass" class="px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#F0F7FF] hover:border-[#C7E0FF] transition">⏳ รอเปิดบัญชี TH AI Passport</button>
+            <button type="button" onclick="applyExecutivePreset('ineligible_students')" id="preset-ineligible_students" class="px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#F8FAFC] hover:border-[#CBD5E1] transition">⚪ นักศึกษาไม่เข้าเกณฑ์ (&lt;15 ปี / ต่างด้าว)</button>
+            <button type="button" onclick="applyExecutivePreset('all_records')" id="preset-all_records" class="px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#EBF4F0] hover:border-[#C6DFD5] transition">📋 แสดงรายชื่อทั้งหมด</button>
+          </div>
+        </div>
+
+        <!-- 6 Filter Controls -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+          <div>
+            <label class="block text-[11px] font-medium text-[#6E7B75] mb-1">1. หน่วยงาน / สกร.ระดับอำเภอ</label>
+            <select id="dd-unit" onchange="onDashDrilldownUnitChange()" class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs font-medium text-[#2F3633]"></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#6E7B75] mb-1">2. ศกร.ระดับตำบล / หน่วยย่อย</label>
+            <select id="dd-subdistrict" onchange="renderDashDrilldown()" class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs text-[#2F3633]">
+              <option value="">ทุก ศกร.ระดับตำบล</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#6E7B75] mb-1">3. กลุ่มเป้าหมาย</label>
+            <select id="dd-group" onchange="renderDashDrilldown()" class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs text-[#2F3633]">
+              <option value="all">ทุกกลุ่มเป้าหมาย (3 กลุ่ม)</option>
+              <option value="staff">บุคลากร</option>
+              <option value="student">นักศึกษา</option>
+              <option value="public">ประชาชนทั่วไป</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#6E7B75] mb-1">4. ระดับชั้น (นักศึกษา)</label>
+            <select id="dd-level" onchange="renderDashDrilldown()" class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs text-[#2F3633]">
+              <option value="">ทุกระดับชั้น</option>
+              <option value="ประถม">ประถมศึกษา</option>
+              <option value="ม.ต้น">ม.ต้น</option>
+              <option value="ม.ปลาย">ม.ปลาย</option>
+              <option value="ปวช.">ปวช.</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#6E7B75] mb-1">5. สถานะการติดตาม</label>
+            <select id="dd-tier" onchange="onDashDrilldownManualFilter()" class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs text-[#2F3633]">
+              <option value="">ทุกสถานะ</option>
+              <option value="need_followup">กลุ่มต้องติดตามทั้งหมด (กำลังดำเนินการ + ยังไม่ดำเนินการ)</option>
+              <option value="yellow_quick_win">กำลังดำเนินการ (เร่งรัดได้)</option>
+              <option value="red_action">ยังไม่ดำเนินการ / กดข้ามขั้นตอนนี้</option>
+              <option value="blue_pipeline">รอเปิดบัญชี / รอเปิดสิทธิ์</option>
+              <option value="green_active">ใช้งานครบทั้งระบบแล้ว</option>
+              <option value="gray_ineligible">ไม่เข้าเกณฑ์รับสิทธิ์ (&lt;15 ปี / ต่างด้าว)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#6E7B75] mb-1">6. ค้นหาชื่อ-สกุล / ตำแหน่ง</label>
+            <input type="text" id="dd-search" oninput="renderDashDrilldown()" placeholder="พิมพ์ชื่อ หรือตำแหน่ง..." class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-white text-xs" />
+          </div>
+        </div>
+
+        <!-- Active Filter Banner + Subdistrict / Unit Breakdown Chips -->
+        <div class="p-4 rounded-2xl bg-[#F6FBF9] border border-[#D4E6DF] space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <p class="font-bold text-[#1B4E3C]" id="dd-summary-title">พบรายชื่อทั้งหมด 0 คน</p>
+            <p class="text-[11px] text-[#4C7A69]" id="dd-summary-hint">คลิกที่ป้ายชื่อ ศกร.ระดับตำบล ด้านล่างเพื่อกรองดูรายชื่อเฉพาะตำบลนั้น</p>
+          </div>
+          <div id="dd-tambon-chips" class="flex flex-wrap gap-1.5 text-xs"></div>
+        </div>
+
+        <!-- Individual Drill-Down Table -->
         <div class="overflow-x-auto rounded-2xl border border-[#EAE4DC]">
           <table class="w-full text-xs text-left">
-            <thead class="bg-[#FAF8F5] text-[#6E7B75] border-b border-[#EAE4DC]">
+            <thead class="bg-[#FAF8F5] text-[#4A5550] border-b border-[#EAE4DC]">
               <tr>
-                <th class="px-3.5 py-2.5">กลุ่มเป้าหมาย</th>
-                <th class="px-3.5 py-2.5 text-center">ผู้รายงาน</th>
-                <th class="px-3.5 py-2.5 text-center text-[#277358]">DOLE LD เรียบร้อย</th>
-                <th class="px-3.5 py-2.5 text-center text-[#6649AD]">TH AI Passport</th>
-                <th class="px-3.5 py-2.5 text-center text-[#A87010]">ถึง 1,000 คะแนน</th>
-                <th class="px-3.5 py-2.5 text-center text-[#1B4E3C]">🟢 Active</th>
-                <th class="px-3.5 py-2.5 text-center text-[#3568A3]">🔵 Pipeline</th>
-                <th class="px-3.5 py-2.5 text-center text-[#A87010]">🟡 Quick Win</th>
-                <th class="px-3.5 py-2.5 text-center text-[#B55039]">🔴 Action</th>
-                <th class="px-3.5 py-2.5 text-center text-[#475569]">⚪ ไม่เข้าเกณฑ์</th>
-                <th class="px-3.5 py-2.5 text-center">ดูรายงาน</th>
+                <th class="px-3 py-2.5 w-10 text-center">#</th>
+                <th class="px-3 py-2.5">ชื่อ-สกุล / กลุ่ม / ตำแหน่ง-ระดับชั้น</th>
+                <th class="px-3 py-2.5">สกร.ระดับอำเภอ / ศกร.ระดับตำบล</th>
+                <th class="px-3 py-2.5 text-center">สถานะปัจจุบัน</th>
+                <th class="px-3 py-2.5">สถานะ 3 ระบบ (DOLE LD · AiPASS · Gemini)</th>
+                <th class="px-3 py-2.5 text-right whitespace-nowrap">คะแนน / บทเรียน</th>
+                <th class="px-3 py-2.5">สิ่งที่ต้องติดตาม / แนวทางดำเนินการ</th>
               </tr>
             </thead>
-            <tbody id="dashDoleGeminiGroupBody" class="divide-y divide-[#F2EFE9] bg-white">
-              <tr><td colspan="11" class="text-center py-5 text-[#6E7B75]">กำลังประมวลผลข้อมูล...</td></tr>
+            <tbody id="dd-table-body" class="divide-y divide-[#F2EFE9] bg-white">
+              <tr><td colspan="7" class="text-center py-6 text-[#6E7B75]">กำลังโหลดข้อมูลรายชื่อ...</td></tr>
             </tbody>
           </table>
         </div>
 
-        <!-- District Action List (Quick Win + Bottleneck Alert per Unit) -->
-        <div class="space-y-2">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h4 class="text-sm font-bold text-[#2C5C4E] flex items-center gap-1.5">
-              <i data-lucide="bell-ring" class="w-4 h-4 text-[#C98A2B]"></i> ตารางติดตามและแจ้งเตือนกลุ่มเร่งรัดรายอำเภอ (Action List)
-            </h4>
-            <span class="text-[11px] text-[#6E7B75]">เรียงตามจำนวนกลุ่มต้องติดตาม (🟡 Quick Win + 🔴 Action)</span>
-          </div>
-          <div class="overflow-x-auto rounded-2xl border border-[#EAE4DC]">
-            <table class="w-full text-xs text-left">
-              <thead class="bg-[#FAF8F5] text-[#6E7B75] border-b border-[#EAE4DC]">
-                <tr>
-                  <th class="px-3 py-2.5">หน่วยงาน / อำเภอ</th>
-                  <th class="px-3 py-2.5 text-center">DOLE LD เรียบร้อย (%)</th>
-                  <th class="px-3 py-2.5 text-center text-[#1B4E3C]">🟢 Active</th>
-                  <th class="px-3 py-2.5 text-center text-[#3568A3]">🔵 Pipeline</th>
-                  <th class="px-3 py-2.5 text-center text-[#A87010]">🟡 Quick Win</th>
-                  <th class="px-3 py-2.5 text-center text-[#B55039]">🔴 Action (กดข้าม/ยังไม่เริ่ม)</th>
-                  <th class="px-3 py-2.5">ประเด็นที่ควรเร่งรัด</th>
-                </tr>
-              </thead>
-              <tbody id="dashActionListBody" class="divide-y divide-[#F2EFE9] bg-white">
-                <tr><td colspan="7" class="text-center py-4 text-[#6E7B75]">กำลังโหลดข้อมูล...</td></tr>
-              </tbody>
-            </table>
+        <!-- Pagination Controls for Large Student Lists -->
+        <div id="dd-pagination-bar" class="hidden flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E7B75]">
+          <span id="dd-showing-info">แสดง 0 จาก 0 รายการ</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="loadMoreDashDrilldown(50)" class="px-3.5 py-1.5 rounded-xl bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4E6DF]">แสดงเพิ่มอีก 50 รายชื่อ</button>
+            <button type="button" onclick="loadMoreDashDrilldown(999999)" class="px-3.5 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-[#4A5550] font-medium hover:bg-[#FAF8F5]">แสดงทั้งหมด</button>
           </div>
         </div>
       </div>
@@ -657,7 +817,7 @@
     <section id="page-infographic" class="page-section hidden space-y-5">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
         <div>
-          <h2 class="text-2xl font-bold text-[#2C5C4E]">อินโฟกราฟิกรายงานผล 1 หน้า (Dual-Track Infographic)</h2>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">อินโฟกราฟิกรายงานผล 1 หน้า (DOLE LD · AiPASS · Gemini)</h2>
           <p class="text-sm text-[#6E7B75]">สรุปความครอบคลุม DOLE LD, TH AI Passport, Google Gemini Enterprise Education และอุปสรรคหลัก</p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -675,13 +835,13 @@
         <!-- Banner Header -->
         <div class="rounded-3xl p-6 bg-gradient-to-r from-[#E9F8F2] via-[#F4F9FF] to-[#F5F1FF] border border-[#D4E6DF] flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <span class="inline-block px-3 py-1 rounded-full bg-white/90 border border-[#C6ECDC] text-[11px] font-semibold text-[#277358]">สำนักงานส่งเสริมการเรียนรู้ประจำจังหวัดลำพูน</span>
+            <span id="info-scope-badge" class="inline-block px-3 py-1 rounded-full bg-white/90 border border-[#C6ECDC] text-[11px] font-semibold text-[#277358]">สำนักงานส่งเสริมการเรียนรู้ประจำจังหวัดลำพูน</span>
             <h3 class="text-xl sm:text-2xl font-bold text-[#1B4E3C] mt-2">รายงานผลความก้าวหน้า DOLE LD · TH AI Passport · Google Gemini Enterprise</h3>
-            <p class="text-xs text-[#4C7A69] mt-0.5">ข้อมูลแบบ Dual-Track (แยกเส้นทางบุคลากร/นักศึกษา และประชาชน) · ภาคเรียน <span class="term-label-inline font-semibold">2/2569</span> · อัปเดตเมื่อ <span id="info-updated-at">-</span></p>
+            <p class="text-xs text-[#4C7A69] mt-0.5">แยกเส้นทางการสมัครสำหรับบุคลากร/นักศึกษา (ผ่าน DOLE LD) และประชาชนทั่วไป (ผ่าน AiPASS) · ภาคเรียน <span class="term-label-inline font-semibold">2/2569</span> · อัปเดตเมื่อ <span id="info-updated-at">-</span></p>
           </div>
           <div class="flex items-center gap-3 bg-white/85 px-4 py-3 rounded-2xl border border-[#D4E6DF] shrink-0">
             <div class="text-center">
-              <p class="text-[10px] text-[#6E7B75]">ความสมบูรณ์ครบระบบ (Active)</p>
+              <p class="text-[10px] text-[#6E7B75]">ใช้งานครบทั้งระบบแล้ว</p>
               <p id="info-hero-active-pct" class="text-2xl font-bold text-[#277358]">0.0%</p>
             </div>
             <div class="w-px h-9 bg-[#EAE4DC]"></div>
@@ -728,10 +888,10 @@
             <div class="flex flex-wrap items-center justify-between text-[11px] text-[#4A5550] gap-2">
               <span>สัดส่วน 4 สีสถานะภาพรวมจังหวัด:</span>
               <div class="flex flex-wrap gap-3">
-                <span>🟢 ใช้งานจริง <strong id="info-bar-g-txt">0</strong></span>
-                <span>🔵 รอจัดสรร <strong id="info-bar-b-txt">0</strong></span>
-                <span>🟡 เร่งรัดได้ <strong id="info-bar-y-txt">0</strong></span>
-                <span>🔴 ตกหล่น/ยังไม่เริ่ม <strong id="info-bar-r-txt">0</strong></span>
+                <span>🟢 ใช้งานครบแล้ว <strong id="info-bar-g-txt">0</strong></span>
+                <span>🔵 รอเปิดบัญชี/สิทธิ์ <strong id="info-bar-b-txt">0</strong></span>
+                <span>🟡 กำลังดำเนินการ <strong id="info-bar-y-txt">0</strong></span>
+                <span>🔴 ยังไม่ดำเนินการ/กดข้าม <strong id="info-bar-r-txt">0</strong></span>
                 <span>⚪ ไม่เข้าเกณฑ์ (&lt;15/ต่างด้าว) <strong id="info-bar-gr-txt">0</strong></span>
               </div>
             </div>
@@ -830,7 +990,7 @@
 
             <!-- Public by District Top List -->
             <div class="space-y-2 pt-1 border-t border-[#EAE4DC]">
-              <p class="text-xs font-semibold text-[#422D75]">จำนวนประชาชนที่ลงทะเบียนแยกรายอำเภอ</p>
+              <p id="info-z3-dist-title" class="text-xs font-semibold text-[#422D75]">จำนวนประชาชนที่ลงทะเบียนแยกรายอำเภอ</p>
               <div id="info-z3-district-list" class="grid grid-cols-2 gap-2 text-xs"></div>
             </div>
           </div>
@@ -841,7 +1001,7 @@
           <div class="soft-card p-5 space-y-3">
             <h4 class="text-sm font-bold text-[#2C5C4E] flex items-center gap-2">
               <span class="w-6 h-6 rounded-lg bg-[#FFF9EB] text-[#A87010] inline-flex items-center justify-center text-xs font-bold">4</span>
-              อันดับอำเภอที่มีความสมบูรณ์ครบทั้ง 3 ระบบสูงสุด (DOLE LD + AiPASS + Gemini)
+              <span id="info-z4-rank-title">อันดับหน่วยงานที่มีความสมบูรณ์ครบทั้ง 3 ระบบสูงสุด (DOLE LD + AiPASS + Gemini)</span>
             </h4>
             <div id="info-z4-ranking" class="space-y-2 text-xs"></div>
           </div>
@@ -849,7 +1009,7 @@
           <div class="soft-card p-5 space-y-3">
             <h4 class="text-sm font-bold text-[#7A3525] flex items-center gap-2">
               <i data-lucide="alert-triangle" class="w-4 h-4 text-[#E07A5F]"></i>
-              สรุปอุปสรรคและจุดติดขัดอันดับต้นๆ (Bottleneck Analysis)
+              สรุปปัญหาและอุปสรรคที่พบมากที่สุด (อันดับต้นๆ)
             </h4>
             <div id="info-z4-bottlenecks" class="space-y-2 text-xs"></div>
           </div>
@@ -1826,14 +1986,25 @@
 
     <!-- ==================== PAGE 8: USER & PASSWORD MANAGEMENT (ADMIN) ==================== -->
     <section id="page-users" class="page-section hidden space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 class="text-2xl font-bold text-[#2C5C4E]">จัดการบัญชีผู้ใช้งาน & รีเซ็ตรหัสผ่าน</h2>
-          <p class="text-sm text-[#6E7B75]">ครอบคลุมบัญชีจังหวัด (1), อำเภอ (8), ศกร.ระดับตำบล (51) และบุคลากรในสังกัด</p>
+          <h2 class="text-2xl font-bold text-[#2C5C4E]">จัดการบัญชีผู้ใช้งาน & รีเซ็ตรหัสผ่าน (รองรับบุคลากรครบ 138 คน)</h2>
+          <p class="text-sm text-[#6E7B75]">ครอบคลุมบัญชีจังหวัด (1), สกร.ระดับอำเภอ (8), ศกร.ระดับตำบล (51) และบุคลากรทั้ง 138 คน พร้อมนำเข้าไฟล์ Excel ครั้งเดียว</p>
         </div>
-        <button onclick="openAddUserModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-sm font-medium hover:bg-[#2C5C4E] transition shadow-sm">
-          <i data-lucide="user-plus" class="w-4 h-4"></i> เพิ่มบัญชีผู้ใช้งาน
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="downloadStaffImportTemplate()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
+            <i data-lucide="file-down" class="w-4 h-4"></i> เทมเพลต Excel (138 คน)
+          </button>
+          <button onclick="openBulkImportUsersModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs font-semibold text-[#1B4E3C] hover:bg-[#DCF3E9] transition">
+            <i data-lucide="upload" class="w-4 h-4"></i> นำเข้าบัญชีจาก Excel
+          </button>
+          <button onclick="exportUsersListExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#4A5550] hover:bg-[#FAF8F5] transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> ส่งออกรายชื่อบัญชี
+          </button>
+          <button onclick="openAddUserModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition shadow-sm">
+            <i data-lucide="user-plus" class="w-4 h-4"></i> เพิ่มบัญชีรายคน
+          </button>
+        </div>
       </div>
 
       <div class="soft-card p-4 space-y-4">
@@ -2167,13 +2338,14 @@
 
         <div class="flex flex-wrap gap-2">
           <input type="text" id="rep-staff-search" oninput="renderGroupReportTable('staff')" placeholder="ค้นหาชื่อ-สกุล หรือตำแหน่ง..." class="flex-1 min-w-44 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
-          <select id="rep-staff-unit" onchange="renderGroupReportTable('staff')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></select>
+          <select id="rep-staff-unit" onchange="onGroupReportUnitChange('staff')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-[#F3F5F4] disabled:cursor-not-allowed"></select>
+          <select id="rep-staff-sub" onchange="renderGroupReportTable('staff')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-[#F3F5F4] disabled:cursor-not-allowed"><option value="">ทุก ศกร.ระดับตำบล</option></select>
           <select id="rep-staff-tier" onchange="renderGroupReportTable('staff')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
-            <option value="">ทุกกลุ่มสถานะ 4 สี</option>
-            <option value="green_active">🟢 สีเขียว: ใช้งานจริงแล้ว</option>
-            <option value="blue_pipeline">🔵 สีฟ้า: รอระบบจัดสรร</option>
-            <option value="yellow_quick_win">🟡 สีเหลือง: เร่งรัดได้ทันที</option>
-            <option value="red_action">🔴 สีแดง: ตกหล่น/ยังไม่เริ่ม</option>
+            <option value="">ทุกสถานะการติดตาม</option>
+            <option value="green_active">🟢 ใช้งานครบทั้งระบบแล้ว</option>
+            <option value="blue_pipeline">🔵 รอเปิดบัญชี / รอเปิดสิทธิ์</option>
+            <option value="yellow_quick_win">🟡 กำลังดำเนินการ (เร่งรัดได้)</option>
+            <option value="red_action">🔴 ยังไม่ดำเนินการ / กดข้าม</option>
           </select>
           <select id="rep-staff-gem" onchange="renderGroupReportTable('staff')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
             <option value="">ทุกสถานะ Gemini Enterprise</option>
@@ -2192,7 +2364,7 @@
                 <th class="px-3 py-2.5 w-10 text-center">#</th>
                 <th class="px-3 py-2.5">ชื่อ-สกุล / ตำแหน่ง</th>
                 <th class="px-3 py-2.5">สังกัด</th>
-                <th class="px-3 py-2.5 text-center">สถานะ 4 สี</th>
+                <th class="px-3 py-2.5 text-center">สถานะปัจจุบัน</th>
                 <th class="px-3 py-2.5 text-center">DOLE LD / ยินยอม 4 ข้อ</th>
                 <th class="px-3 py-2.5 text-center">TH AI Passport</th>
                 <th class="px-3 py-2.5 text-center">Gemini Enterprise</th>
@@ -2340,7 +2512,7 @@
             <div id="student-alert-foreign" class="hidden p-3.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs text-[#334155] flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
               <div class="space-y-1.5">
                 <p class="font-bold flex items-center gap-1.5 text-[#1E293B]"><i data-lucide="globe" class="w-4 h-4 shrink-0 text-[#475569]"></i> นักศึกษาต่างด้าว / ไม่มีสัญชาติไทย (ไม่เข้าเกณฑ์รับสิทธิ์ TH AI Passport และ Google Gemini)</p>
-                <p class="text-[11px] text-[#475569]">• <strong>ระบบ DOLE LD:</strong> รองรับกลุ่ม <em>แรงงานต่างด้าว (16 ปีขึ้นไป)</em> และ <em>เด็กไม่มีสัญชาติไทย (8–15 ปี)</em> โดยติดต่อครู/สถานศึกษา สกร.ตำบล หรือ สกร.อำเภอ เพื่อตรวจสอบเลข 13 หลักขึ้นต้น <code>0/6/7</code> หรือออกรหัสประจำตัวผู้เรียน <strong>G-Code</strong> และนำเข้าข้อมูลให้<br>• <strong>สิทธิ์ AiPASS &amp; Gemini:</strong> โครงการจำกัดเฉพาะผู้มี<strong>สัญชาติไทยและอายุ 15 ปีบริบูรณ์ขึ้นไป</strong> จึงไม่สามารถสมัครข้อ 2 และรับสิทธิ์ข้อ 3 ได้ ระบบได้ล็อกข้อ 3 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ให้อัตโนมัติ (ไม่นับเป็นกลุ่มตกหล่นสีแดง)</p>
+                <p class="text-[11px] text-[#475569]">• <strong>ระบบ DOLE LD:</strong> รองรับกลุ่ม <em>แรงงานต่างด้าว (16 ปีขึ้นไป)</em> และ <em>เด็กไม่มีสัญชาติไทย (8–15 ปี)</em> โดยติดต่อครู/สถานศึกษา ศกร.ระดับตำบล หรือ สกร.ระดับอำเภอ เพื่อตรวจสอบเลข 13 หลักขึ้นต้น <code>0/6/7</code> หรือออกรหัสประจำตัวผู้เรียน <strong>G-Code</strong> และนำเข้าข้อมูลให้<br>• <strong>สิทธิ์ AiPASS &amp; Gemini:</strong> โครงการจำกัดเฉพาะผู้มี<strong>สัญชาติไทยและอายุ 15 ปีบริบูรณ์ขึ้นไป</strong> จึงไม่สามารถสมัครข้อ 2 และรับสิทธิ์ข้อ 3 ได้ ระบบได้ล็อกข้อ 3 คะแนน บทเรียน หลักสูตร และการนำไปใช้ประโยชน์ให้อัตโนมัติ (ไม่นับเป็นกลุ่มตกหล่นสีแดง)</p>
               </div>
               <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#334155] font-semibold shrink-0 hover:bg-[#F1F5F9]">ดูคู่มือต่างด้าว</button>
             </div>
@@ -2412,7 +2584,7 @@
               <p class="font-semibold text-[#2C5C4E]">แนวทางการสมัคร DOLE LD และรับสิทธิ์สำหรับนักศึกษา สกร.:</p>
               <ol class="list-decimal list-inside space-y-1 text-[#4A5550]">
                 <li><strong>นักศึกษาสัญชาติไทย (อายุ 15 ปีขึ้นไป):</strong> เข้า <a href="https://learnerdata.dole.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">learnerdata.dole.go.th</a> ด้วยแอป <strong>ThaID</strong> ติ๊กยินยอมครบ 4 ข้อ แล้วกด <strong>"บันทึกและดำเนินการต่อ"</strong> (ห้ามกดข้าม) จากนั้นเปิดบัญชี <a href="https://aipass.go.th" target="_blank" class="text-[#3D7A68] underline font-semibold">aipass.go.th</a> เก็บสะสมครบ <strong>1,000 คะแนน</strong> เพื่อรับสิทธิ์ Gemini</li>
-                <li><strong>นักศึกษาต่างด้าว / ไม่มีสัญชาติไทย:</strong> สมัครเองหน้าเว็บด้วย ThaID ไม่ได้ ให้ติดต่อครู/เจ้าหน้าที่ สกร.ตำบล หรือ สกร.อำเภอ พร้อมเอกสารประจำตัว (บัตร 0/6/7, บัตรชมพู, พาสปอร์ต ฯลฯ) เพื่อออกรหัส <strong>G-Code</strong> เข้าสู่ระบบ DOLE LD (ไม่ได้รับสิทธิ์ AiPASS/Gemini)</li>
+                <li><strong>นักศึกษาต่างด้าว / ไม่มีสัญชาติไทย:</strong> สมัครเองหน้าเว็บด้วย ThaID ไม่ได้ ให้ติดต่อครู/เจ้าหน้าที่ ศกร.ระดับตำบล หรือ สกร.ระดับอำเภอ พร้อมเอกสารประจำตัว (บัตร 0/6/7, บัตรชมพู, พาสปอร์ต ฯลฯ) เพื่อออกรหัส <strong>G-Code</strong> เข้าสู่ระบบ DOLE LD (ไม่ได้รับสิทธิ์ AiPASS/Gemini)</li>
               </ol>
               <button type="button" onclick="switchPage('guide')" class="px-3 py-1.5 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4E6DF]">อ่านคู่มือหลักเกณฑ์ต่างด้าว &amp; ช่วงอายุ ThaID →</button>
             </div>
@@ -2526,7 +2698,8 @@
 
         <div class="flex flex-wrap gap-2">
           <input type="text" id="rep-student-search" oninput="renderGroupReportTable('student')" placeholder="ค้นหาชื่อนักศึกษา..." class="flex-1 min-w-40 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
-          <select id="rep-student-unit" onchange="renderGroupReportTable('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></select>
+          <select id="rep-student-unit" onchange="onGroupReportUnitChange('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-[#F3F5F4] disabled:cursor-not-allowed"></select>
+          <select id="rep-student-sub" onchange="renderGroupReportTable('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-[#F3F5F4] disabled:cursor-not-allowed"><option value="">ทุก ศกร.ระดับตำบล</option></select>
           <select id="rep-student-level" onchange="renderGroupReportTable('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
             <option value="">ทุกระดับชั้น</option>
             <option value="ประถม">ประถม</option>
@@ -2535,11 +2708,11 @@
             <option value="ปวช.">ปวช.</option>
           </select>
           <select id="rep-student-tier" onchange="renderGroupReportTable('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
-            <option value="">ทุกกลุ่มสถานะ</option>
-            <option value="green_active">🟢 สีเขียว: ใช้งานจริงแล้ว</option>
-            <option value="blue_pipeline">🔵 สีฟ้า: รอระบบจัดสรร</option>
-            <option value="yellow_quick_win">🟡 สีเหลือง: เร่งรัดได้ทันที</option>
-            <option value="red_action">🔴 สีแดง: ตกหล่น/ยังไม่เริ่ม</option>
+            <option value="">ทุกสถานะการติดตาม</option>
+            <option value="green_active">🟢 ใช้งานครบทั้งระบบแล้ว</option>
+            <option value="blue_pipeline">🔵 รอเปิดบัญชี / รอเปิดสิทธิ์</option>
+            <option value="yellow_quick_win">🟡 กำลังดำเนินการ (เร่งรัดได้)</option>
+            <option value="red_action">🔴 ยังไม่ดำเนินการ / กดข้าม</option>
             <option value="gray_ineligible">⚪ ไม่เข้าเกณฑ์รับสิทธิ์ (&lt;15 ปี / ต่างด้าว)</option>
           </select>
           <select id="rep-student-gem" onchange="renderGroupReportTable('student')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
@@ -2561,7 +2734,7 @@
                 <th class="px-3 py-2.5 w-10 text-center">#</th>
                 <th class="px-3 py-2.5">ชื่อ-สกุล / ระดับชั้น</th>
                 <th class="px-3 py-2.5">อำเภอ / ตำบล</th>
-                <th class="px-3 py-2.5 text-center">สถานะ 4 สี</th>
+                <th class="px-3 py-2.5 text-center">สถานะปัจจุบัน</th>
                 <th class="px-3 py-2.5 text-center">DOLE LD / ยินยอม 4 ข้อ</th>
                 <th class="px-3 py-2.5 text-center">TH AI Passport</th>
                 <th class="px-3 py-2.5 text-center">Gemini Enterprise</th>
@@ -2816,13 +2989,14 @@
 
         <div class="flex flex-wrap gap-2">
           <input type="text" id="rep-public-search" oninput="renderGroupReportTable('public')" placeholder="ค้นหาชื่ออ้างอิง หรืออาชีพ..." class="flex-1 min-w-44 px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
-          <select id="rep-public-unit" onchange="renderGroupReportTable('public')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs"></select>
+          <select id="rep-public-unit" onchange="onGroupReportUnitChange('public')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-[#F3F5F4] disabled:cursor-not-allowed"></select>
+          <select id="rep-public-sub" onchange="renderGroupReportTable('public')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-[#F3F5F4] disabled:cursor-not-allowed"><option value="">ทุก ศกร.ระดับตำบล</option></select>
           <select id="rep-public-tier" onchange="renderGroupReportTable('public')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
-            <option value="">ทุกกลุ่มสถานะ 4 สี</option>
-            <option value="green_active">🟢 สีเขียว: ใช้งานจริงแล้ว</option>
-            <option value="blue_pipeline">🔵 สีฟ้า: ครบ 1,000 รอเปิดสิทธิ์</option>
-            <option value="yellow_quick_win">🟡 สีเหลือง: กำลังเก็บคะแนน/รอยืนยัน</option>
-            <option value="red_action">🔴 สีแดง: ยังไม่เริ่มสมัคร</option>
+            <option value="">ทุกสถานะการติดตาม</option>
+            <option value="green_active">🟢 ใช้งานครบทั้งระบบแล้ว</option>
+            <option value="blue_pipeline">🔵 ครบ 1,000 คะแนน รอเปิดสิทธิ์</option>
+            <option value="yellow_quick_win">🟡 กำลังเก็บคะแนน / รอยืนยันตัวตน</option>
+            <option value="red_action">🔴 ยังไม่เริ่มดำเนินการ</option>
           </select>
           <select id="rep-public-gem" onchange="renderGroupReportTable('public')" class="px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
             <option value="">ทุกสถานะ Gemini Enterprise</option>
@@ -2840,7 +3014,7 @@
                 <th class="px-3 py-2.5 w-10 text-center">#</th>
                 <th class="px-3 py-2.5">ชื่ออ้างอิง / เพศ-อายุ / อาชีพ</th>
                 <th class="px-3 py-2.5">อำเภอ / ตำบล</th>
-                <th class="px-3 py-2.5 text-center">สถานะ 4 สี</th>
+                <th class="px-3 py-2.5 text-center">สถานะปัจจุบัน</th>
                 <th class="px-3 py-2.5 text-center">ช่องทางเข้าร่วม</th>
                 <th class="px-3 py-2.5 text-center">TH AI Passport</th>
                 <th class="px-3 py-2.5 text-center">Gemini Enterprise</th>
@@ -2858,8 +3032,23 @@
     <!-- ==================== PAGE 12: ONBOARDING GUIDE & VIDEOS ==================== -->
     <section id="page-guide" class="page-section hidden space-y-6">
       <div>
-        <h2 class="text-2xl font-bold text-[#2C5C4E]">คู่มือสมัครและรับสิทธิ์ AiPASS + Google Gemini Enterprise ฟรี</h2>
-        <p class="text-sm text-[#6E7B75]">แยกขั้นตอนชัดเจนสำหรับบุคลากร/นักศึกษา สกร. และประชาชนทั่วไป พร้อมคลิปวิดีโอสอนทำตามทีละขั้น</p>
+        <h2 class="text-2xl font-bold text-[#2C5C4E]">คู่มือสมัครและรับสิทธิ์ DOLE LD · TH AI Passport + Google Gemini Enterprise ฟรี</h2>
+        <p class="text-sm text-[#6E7B75]">แยกขั้นตอนชัดเจนสำหรับบุคลากร นักศึกษา และประชาชนทั่วไป พร้อมคำอธิบายชื่อเต็มและคลิปวิดีโอสอนทำตามทีละขั้น</p>
+      </div>
+
+      <!-- Glossary Box for Outsiders & New Users -->
+      <div class="soft-card p-5 bg-gradient-to-r from-[#F5FBF8] via-white to-[#F7F5FF] border border-[#D4E6DF] space-y-3">
+        <h3 class="text-sm font-bold text-[#2C5C4E] flex items-center gap-2">
+          <i data-lucide="book-open" class="w-4 h-4 text-[#3D7A68]"></i> คำย่อและชื่อเต็มของหน่วยงานและระบบ (เพื่อให้ผู้ใช้งานและบุคคลภายนอกเข้าใจตรงกัน)
+        </h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs text-[#4A5550]">
+          <div class="p-2.5 rounded-xl bg-white border border-[#EAE4DC]"><strong>DOLE LD</strong> = ระบบฐานข้อมูลผู้เรียน กรมส่งเสริมการเรียนรู้ (DOLE Learner Data: <a href="https://learnerdata.dole.go.th" target="_blank" class="underline text-[#3D7A68]">learnerdata.dole.go.th</a>)</div>
+          <div class="p-2.5 rounded-xl bg-white border border-[#EAE4DC]"><strong>สกร.ประจำจังหวัด</strong> = สำนักงานส่งเสริมการเรียนรู้ประจำจังหวัด</div>
+          <div class="p-2.5 rounded-xl bg-white border border-[#EAE4DC]"><strong>สกร.ระดับอำเภอ</strong> = ศูนย์ส่งเสริมการเรียนรู้ระดับอำเภอ</div>
+          <div class="p-2.5 rounded-xl bg-white border border-[#EAE4DC]"><strong>ศกร.ระดับตำบล</strong> = ศูนย์การเรียนรู้ระดับตำบล</div>
+          <div class="p-2.5 rounded-xl bg-white border border-[#EAE4DC]"><strong>TH AI Passport (AiPASS)</strong> = แพลตฟอร์มการเรียนรู้ด้าน AI โดย สดช. (<a href="https://aipass.go.th" target="_blank" class="underline text-[#3D7A68]">aipass.go.th</a>)</div>
+          <div class="p-2.5 rounded-xl bg-white border border-[#EAE4DC]"><strong>ThaID (ไทยดี)</strong> = แอปพลิเคชันพิสูจน์และยืนยันตัวตนทางดิจิทัลของกรมการปกครอง</div>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -2926,9 +3115,9 @@
           <div class="p-4 rounded-2xl bg-white border border-[#E2E8F0] space-y-2.5">
             <p class="font-bold text-[#1E3A8A] text-sm">1. สิทธิ์เรียนและระบบ DOLE LD สำหรับคนต่างด้าว</p>
             <ul class="space-y-1.5 text-[#475569] list-disc list-inside">
-              <li><strong>รองรับกลุ่มเป้าหมายต่างด้าว:</strong> ระบบ DOLE Learner Data (LD) จำแนกกลุ่ม <strong>"แรงงานต่างด้าว (อายุ 16 ปีขึ้นไป)"</strong> และ <strong>"เด็กไม่มีสัญชาติไทย (อายุ 8–15 ปี)"</strong> ไว้อย่างชัดเจน</li>
-              <li><strong>การออกรหัส G-Code:</strong> ตามประกาศ ศธ. สถานศึกษา สกร. สามารถรับผู้ที่ไม่มีหลักฐานทะเบียนราษฎร/ไม่มีสัญชาติไทยเข้าเรียน และออกรหัสประจำตัวผู้เรียน <strong>(G-Code)</strong> ให้ในระบบ LD ได้</li>
-              <li><strong>ข้อจำกัดหน้าเว็บออนไลน์:</strong> หน้าลงทะเบียน DOLE LD ด้วยตนเองบังคับใช้เลขบัตรประชาชนไทย 13 หลักและแอป <strong>ThaID</strong> ดังนั้นคนต่างด้าว<strong>ต้องสมัครผ่านสถานศึกษา (สกร.ตำบล/อำเภอ) โดยตรง</strong></li>
+              <li><strong>รองรับกลุ่มเป้าหมายต่างด้าว:</strong> ระบบฐานข้อมูลผู้เรียน กรมส่งเสริมการเรียนรู้ (DOLE Learner Data: DOLE LD) จำแนกกลุ่ม <strong>"แรงงานต่างด้าว (อายุ 16 ปีขึ้นไป)"</strong> และ <strong>"เด็กไม่มีสัญชาติไทย (อายุ 8–15 ปี)"</strong> ไว้อย่างชัดเจน</li>
+              <li><strong>การออกรหัส G-Code:</strong> ตามประกาศ ศธ. สถานศึกษา สกร. สามารถรับผู้ที่ไม่มีหลักฐานทะเบียนราษฎร/ไม่มีสัญชาติไทยเข้าเรียน และออกรหัสประจำตัวผู้เรียน <strong>(G-Code)</strong> ให้ในระบบ DOLE LD ได้</li>
+              <li><strong>ข้อจำกัดหน้าเว็บออนไลน์:</strong> หน้าลงทะเบียน DOLE LD ด้วยตนเองบังคับใช้เลขบัตรประชาชนไทย 13 หลักและแอป <strong>ThaID</strong> ดังนั้นคนต่างด้าว<strong>ต้องสมัครผ่านสถานศึกษา (ศกร.ระดับตำบล หรือ สกร.ระดับอำเภอ) โดยตรง</strong></li>
             </ul>
           </div>
 
@@ -2936,8 +3125,8 @@
           <div class="p-4 rounded-2xl bg-white border border-[#E2E8F0] space-y-2.5">
             <p class="font-bold text-[#2C5C4E] text-sm">2. แนวทางสมัครและเอกสารสำหรับคนต่างด้าว</p>
             <ul class="space-y-1.5 text-[#475569] list-disc list-inside">
-              <li><strong>มีบัตรประจำตัวคนไม่มีสัญชาติไทย (เลข 13 หลักขึ้นต้น 0, 6 หรือ 7):</strong> นำเลข 13 หลักติดต่อครู/เจ้าหน้าที่ สกร. ในพื้นที่เพื่อตรวจสอบหรือให้เจ้าหน้าที่นำเข้าข้อมูลในระบบ LD</li>
-              <li><strong>มีเฉพาะพาสปอร์ต ใบอนุญาตทำงาน บัตรสีชมพู หรือไม่มีเอกสารทะเบียนราษฎร:</strong> เตรียมเอกสารที่มี (พาสปอร์ตพร้อมวีซ่า, ใบอนุญาตทำงาน, บัตรสีชมพู หรือบันทึกแจ้งประวัติบุคคล) และวุฒิการศึกษาเดิม (ถ้ามี) ติดต่อ สกร.ตำบล หรือ สกร.อำเภอใกล้บ้าน เพื่อออกรหัส <strong>G-Code</strong> และบันทึกเข้าระบบ LD</li>
+              <li><strong>มีบัตรประจำตัวคนไม่มีสัญชาติไทย (เลข 13 หลักขึ้นต้น 0, 6 หรือ 7):</strong> นำเลข 13 หลักติดต่อครู/เจ้าหน้าที่ สกร. ในพื้นที่เพื่อตรวจสอบหรือให้เจ้าหน้าที่นำเข้าข้อมูลในระบบ DOLE LD</li>
+              <li><strong>มีเฉพาะพาสปอร์ต ใบอนุญาตทำงาน บัตรสีชมพู หรือไม่มีเอกสารทะเบียนราษฎร:</strong> เตรียมเอกสารที่มี (พาสปอร์ตพร้อมวีซ่า, ใบอนุญาตทำงาน, บัตรสีชมพู หรือบันทึกแจ้งประวัติบุคคล) และวุฒิการศึกษาเดิม (ถ้ามี) ติดต่อ ศกร.ระดับตำบล หรือ สกร.ระดับอำเภอใกล้บ้าน เพื่อออกรหัส <strong>G-Code</strong> และบันทึกเข้าระบบ DOLE LD</li>
               <li><strong>การรายงานในระบบนี้:</strong> เลือกข้อ 1 เป็น <em>"มีชื่อในระบบ DOLE LD ผ่านสถานศึกษา / รหัส G-Code"</em> และข้อ 2 เป็น <em>"คนต่างด้าว / ไม่มีสัญชาติไทย"</em></li>
             </ul>
           </div>

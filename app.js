@@ -113,10 +113,230 @@ function restoreSession() {
   applyRoleUI();
 }
 
+// ======================== STRICT RBAC 3-LEVEL ACCESS SCOPE ========================
+// ระดับจังหวัด (super_admin)  : ดูได้ทั้งจังหวัด + สลับดูราย สกร.ระดับอำเภอ และ ศกร.ระดับตำบล ได้ทุกแห่ง
+// ระดับอำเภอ (district_admin) : ล็อกเฉพาะ สกร.ระดับอำเภอของตนเอง (ดูอำเภอและ ศกร.ระดับตำบล ในสังกัดได้)
+// ระดับตำบล (subdistrict_admin): ล็อกเฉพาะ ศกร.ระดับตำบลของตนเองเท่านั้น
+// บุคลากร 138 คน (staff)       : ถ้ามี subdistrict_id -> ล็อกเฉพาะตำบลตน | ถ้าไม่มี -> ล็อกเฉพาะอำเภอ/หน่วยงานตน
+let activeScopeSelection = { unitId: '', subdistrictId: '' };
+
+function getUserAccessScope() {
+  if (!currentUser || currentUser.role === 'super_admin') {
+    return {
+      isLocked: false,
+      roleLevel: 'province',
+      lockedUnitId: null,
+      lockedSubId: null,
+      canSelectUnit: true,
+      canSelectSub: true
+    };
+  }
+  const role = currentUser.role;
+  const uId = currentUser.unit_id ? String(currentUser.unit_id) : null;
+  const sId = currentUser.subdistrict_id ? String(currentUser.subdistrict_id) : null;
+
+  if (role === 'subdistrict_admin') {
+    return {
+      isLocked: true,
+      roleLevel: 'subdistrict',
+      lockedUnitId: uId,
+      lockedSubId: sId,
+      canSelectUnit: false,
+      canSelectSub: false
+    };
+  }
+  if (role === 'district_admin') {
+    return {
+      isLocked: true,
+      roleLevel: 'district',
+      lockedUnitId: uId,
+      lockedSubId: null,
+      canSelectUnit: false,
+      canSelectSub: true
+    };
+  }
+  // role === 'staff' (บุคลากร 138 คน)
+  if (sId) {
+    return {
+      isLocked: true,
+      roleLevel: 'subdistrict',
+      lockedUnitId: uId,
+      lockedSubId: sId,
+      canSelectUnit: false,
+      canSelectSub: false
+    };
+  }
+  const uObj = allUnits.find(u => String(u.unit_id) === String(uId));
+  const isProvOffice = uObj && uObj.unit_type === 'province';
+  return {
+    isLocked: true,
+    roleLevel: 'district',
+    lockedUnitId: uId,
+    lockedSubId: null,
+    canSelectUnit: false,
+    canSelectSub: !isProvOffice
+  };
+}
+
+function getActiveDashboardScope() {
+  const access = getUserAccessScope();
+  const unitId = access.canSelectUnit ? (activeScopeSelection.unitId || '') : (access.lockedUnitId || '');
+  const subdistrictId = access.canSelectSub ? (activeScopeSelection.subdistrictId || '') : (access.lockedSubId || '');
+
+  const uObj = allUnits.find(u => String(u.unit_id) === String(unitId));
+  const sObj = allSubdistricts.find(s => String(s.subdistrict_id) === String(subdistrictId));
+
+  let level = 'province';
+  let label = 'จังหวัดลำพูน';
+  let shortSlug = 'ทั้งจังหวัดลำพูน';
+  if (subdistrictId && sObj) {
+    level = 'subdistrict';
+    label = sObj.subdistrict_name;
+    shortSlug = sObj.subdistrict_name.replace(/\s+/g, '_');
+  } else if (unitId && uObj) {
+    level = 'district';
+    label = uObj.unit_name;
+    shortSlug = uObj.unit_code || uObj.unit_name.replace(/\s+/g, '_');
+  }
+
+  return {
+    ...access,
+    level,
+    unitId,
+    subdistrictId,
+    unitObj: uObj || null,
+    subObj: sObj || null,
+    label,
+    shortSlug
+  };
+}
+
+function syncScopeControlsToUser() {
+  const access = getUserAccessScope();
+  if (!access.canSelectUnit) activeScopeSelection.unitId = access.lockedUnitId || '';
+  if (!access.canSelectSub) activeScopeSelection.subdistrictId = access.lockedSubId || '';
+
+  const uSel = document.getElementById('dashScopeUnit');
+  const sSel = document.getElementById('dashScopeSub');
+  const badge = document.getElementById('dashScopeLockBadge');
+
+  if (uSel && allUnits.length) {
+    if (access.canSelectUnit) {
+      uSel.innerHTML = '<option value="">ภาพรวมทั้งจังหวัดลำพูน (9 หน่วยงาน)</option>' +
+        allUnits.map(u => `<option value="${u.unit_id}">${u.unit_name}</option>`).join('');
+      uSel.value = activeScopeSelection.unitId || '';
+      uSel.disabled = false;
+    } else {
+      const ownUnit = allUnits.find(u => String(u.unit_id) === String(access.lockedUnitId));
+      uSel.innerHTML = ownUnit
+        ? `<option value="${ownUnit.unit_id}">${ownUnit.unit_name}</option>`
+        : '<option value="">หน่วยงานของตนเอง</option>';
+      uSel.value = access.lockedUnitId || '';
+      uSel.disabled = true;
+    }
+  }
+
+  if (sSel) {
+    const curUnit = uSel ? uSel.value : (activeScopeSelection.unitId || '');
+    const subs = allSubdistricts.filter(s => String(s.unit_id) === String(curUnit));
+    if (!access.canSelectSub) {
+      if (access.lockedSubId) {
+        const ownSub = allSubdistricts.find(s => String(s.subdistrict_id) === String(access.lockedSubId));
+        sSel.innerHTML = ownSub
+          ? `<option value="${ownSub.subdistrict_id}">${ownSub.subdistrict_name}</option>`
+          : '<option value="">ศกร.ระดับตำบลของตนเอง</option>';
+        sSel.value = access.lockedSubId;
+      } else {
+        sSel.innerHTML = '<option value="">เฉพาะหน่วยงานต้นสังกัด (ไม่มีตำบล)</option>';
+        sSel.value = '';
+      }
+      sSel.disabled = true;
+    } else if (!curUnit || !subs.length) {
+      sSel.innerHTML = curUnit
+        ? '<option value="">สำนักงานจังหวัด (ไม่มีตำบลในสังกัด)</option>'
+        : '<option value="">ภาพรวมทุก ศกร.ระดับตำบล (เลือกอำเภอก่อน)</option>';
+      sSel.value = '';
+      sSel.disabled = true;
+    } else {
+      sSel.innerHTML = '<option value="">ภาพรวมทั้งอำเภอ (ทุก ศกร.ระดับตำบล)</option>' +
+        subs.map(s => `<option value="${s.subdistrict_id}">${s.subdistrict_name}</option>`).join('');
+      sSel.value = subs.some(s => String(s.subdistrict_id) === String(activeScopeSelection.subdistrictId))
+        ? activeScopeSelection.subdistrictId
+        : '';
+      activeScopeSelection.subdistrictId = sSel.value;
+      sSel.disabled = false;
+    }
+  }
+
+  if (badge) {
+    const sc = getActiveDashboardScope();
+    if (!access.isLocked) {
+      badge.textContent = sc.level === 'province'
+        ? 'กำลังแสดงภาพรวมทั้งจังหวัดลำพูน (สามารถเลือกดูราย สกร.ระดับอำเภอ และ ศกร.ระดับตำบล ได้)'
+        : `กำลังเจาะลึกพื้นที่: ${sc.label}${sc.level === 'subdistrict' && sc.unitObj ? ' · ' + sc.unitObj.unit_name : ''}`;
+    } else if (access.roleLevel === 'subdistrict') {
+      badge.textContent = `🔒 ล็อกสิทธิ์ระดับตำบล: ดูและจัดการข้อมูลได้เฉพาะ ${sc.label} เท่านั้น`;
+    } else {
+      badge.textContent = `🔒 ล็อกสิทธิ์ระดับอำเภอ: ดูได้เฉพาะ ${sc.unitObj ? sc.unitObj.unit_name : 'อำเภอของตนเอง'} และ ศกร.ระดับตำบลในสังกัด`;
+    }
+  }
+
+  // ล็อกฟอร์มส่งรายงาน (บุคลากร / นักศึกษา / ประชาชน) ตามสิทธิ์อำเภอ/ตำบล
+  applyFormScopeLocks();
+}
+
+function applyFormScopeLocks() {
+  const access = getUserAccessScope();
+  const pairs = [
+    { u: 'staff_unit_id', s: 'staff_subdistrict_id', special: false },
+    { u: 'student_unit_id', s: 'student_subdistrict_id', special: true },
+    { u: 'public_unit_id', s: 'public_subdistrict_id', special: false }
+  ];
+  pairs.forEach(p => {
+    const uEl = document.getElementById(p.u);
+    const sEl = document.getElementById(p.s);
+    if (!uEl || !sEl) return;
+    if (access.isLocked && access.lockedUnitId) {
+      const hasOpt = Array.from(uEl.options).some(o => String(o.value) === String(access.lockedUnitId));
+      if (hasOpt) uEl.value = access.lockedUnitId;
+      uEl.disabled = !access.canSelectUnit && hasOpt;
+      populateSubdistricts(p.u, p.s, p.special);
+      if (access.lockedSubId) {
+        const hasSubOpt = Array.from(sEl.options).some(o => String(o.value) === String(access.lockedSubId));
+        if (hasSubOpt) sEl.value = access.lockedSubId;
+        sEl.disabled = !access.canSelectSub && hasSubOpt;
+      } else {
+        sEl.disabled = false;
+      }
+    } else {
+      uEl.disabled = false;
+      sEl.disabled = false;
+    }
+  });
+}
+
+function onDashScopeUnitChange() {
+  const uSel = document.getElementById('dashScopeUnit');
+  activeScopeSelection.unitId = uSel ? uSel.value : '';
+  activeScopeSelection.subdistrictId = '';
+  syncScopeControlsToUser();
+  loadDashboardData();
+}
+
+function onDashScopeSubChange() {
+  const sSel = document.getElementById('dashScopeSub');
+  activeScopeSelection.subdistrictId = sSel ? sSel.value : '';
+  syncScopeControlsToUser();
+  loadDashboardData();
+}
+
 function applyRoleUI() {
   const isLoggedIn = !!currentUser;
   const isSuper = currentUser && currentUser.role === 'super_admin';
   const isDistrict = currentUser && currentUser.role === 'district_admin';
+  const isSubdistrict = currentUser && currentUser.role === 'subdistrict_admin';
+  const isStaff = currentUser && currentUser.role === 'staff';
+  const isLockedRole = isDistrict || isSubdistrict || isStaff;
 
   document.getElementById('authUserBox').classList.toggle('hidden', !isLoggedIn);
   document.getElementById('authGuestBox').classList.toggle('hidden', isLoggedIn);
@@ -128,7 +348,7 @@ function applyRoleUI() {
       super_admin: 'แอดมินจังหวัดลำพูน',
       district_admin: 'แอดมินระดับอำเภอ',
       subdistrict_admin: 'ผู้ดูแล ศกร.ระดับตำบล',
-      staff: 'บุคลากร'
+      staff: 'บุคลากร (รายงานตนเอง)'
     };
     document.getElementById('authRoleBadge').textContent = roleLabelMap[currentUser.role] || currentUser.role;
     document.getElementById('authAvatar').textContent = (currentUser.full_name || 'U').charAt(0);
@@ -136,13 +356,25 @@ function applyRoleUI() {
     const sfName = document.getElementById('staff_full_name');
     const sfPos = document.getElementById('staff_position');
     const sfUnit = document.getElementById('staff_unit_id');
-    if (sfName && !sfName.value) sfName.value = currentUser.full_name || '';
-    if (sfPos && !sfPos.value) sfPos.value = currentUser.position || '';
+    if (sfName && (isStaff || !sfName.value)) sfName.value = currentUser.full_name || '';
+    if (sfPos && (isStaff || !sfPos.value)) sfPos.value = currentUser.position || '';
     if (sfUnit && currentUser.unit_id) {
       sfUnit.value = currentUser.unit_id;
       populateSubdistricts('staff_unit_id', 'staff_subdistrict_id', false);
+      const sfSub = document.getElementById('staff_subdistrict_id');
+      if (sfSub && currentUser.subdistrict_id) sfSub.value = currentUser.subdistrict_id;
     }
   }
+
+  // ซ่อนเมนูเปรียบเทียบทั้งจังหวัด/9 หน่วยงาน สำหรับสิทธิ์ที่ล็อกเฉพาะอำเภอ/ตำบล
+  const nav9 = document.getElementById('nav-aipass9-info');
+  const navDir = document.getElementById('nav-directive');
+  const btnDashDir = document.getElementById('btnDashGoDirective');
+  const navQuotas = document.getElementById('nav-quotas');
+  if (nav9) nav9.classList.toggle('hidden', isLockedRole);
+  if (navDir) navDir.classList.toggle('hidden', isLockedRole);
+  if (btnDashDir) btnDashDir.classList.toggle('hidden', isLockedRole);
+  if (navQuotas) navQuotas.classList.toggle('hidden', isSubdistrict || isStaff);
 
   document.getElementById('btnAddTerm').classList.toggle('hidden', !isSuper);
   document.getElementById('btnSaveProvinceQuotas').classList.toggle('hidden', !isSuper);
@@ -155,6 +387,8 @@ function applyRoleUI() {
   document.getElementById('quotaAuthNotice').classList.toggle('hidden', isSuper || isDistrict);
   document.getElementById('verifyAuthNotice').classList.toggle('hidden', isLoggedIn);
   document.getElementById('nav-users').classList.toggle('hidden', !(isSuper || isDistrict));
+
+  if (allUnits.length) syncScopeControlsToUser();
 }
 
 async function openLoginModal() {
@@ -208,8 +442,12 @@ async function openLoginModal() {
   await db.from('users_staff').update({ last_login_at: new Date().toISOString() }).eq('staff_id', user.staff_id);
   await writeAuditLog('audit', 'เข้าสู่ระบบ', `ผู้ใช้ ${user.username} เข้าสู่ระบบสำเร็จ`);
 
+  activeScopeSelection = { unitId: '', subdistrictId: '' };
   applyRoleUI();
+  syncScopeControlsToUser();
   populateSubdistricts('student_unit_id', 'student_subdistrict_id', true);
+  applyFormScopeLocks();
+  switchPage('dashboard');
 
   if (user.must_change_pwd) {
     await Swal.fire({
@@ -305,8 +543,12 @@ async function openChangePasswordModal(isForced = false) {
 function logoutUser() {
   currentUser = null;
   localStorage.removeItem('aipass_lpn_user');
+  activeScopeSelection = { unitId: '', subdistrictId: '' };
   applyRoleUI();
+  syncScopeControlsToUser();
   populateSubdistricts('student_unit_id', 'student_subdistrict_id', true);
+  applyFormScopeLocks();
+  switchPage('dashboard');
   Swal.fire({ icon: 'info', title: 'ออกจากระบบเรียบร้อยแล้ว', timer: 1200, showConfirmButton: false });
 }
 
@@ -344,6 +586,8 @@ async function loadMasterData() {
       if (repStaffUnit) repStaffUnit.innerHTML = '<option value="">ทุกหน่วยงาน (9 แห่ง)</option>' + allUnitHtml;
       if (repStuUnit) repStuUnit.innerHTML = '<option value="">ทุกอำเภอ (8 แห่ง)</option>' + distOnlyHtml;
       if (repPubUnit) repPubUnit.innerHTML = '<option value="">ทุกอำเภอ (8 แห่ง)</option>' + distOnlyHtml;
+      const ddUnitSel = document.getElementById('dd-unit');
+      if (ddUnitSel) ddUnitSel.innerHTML = '<option value="">ทุกหน่วยงาน / สกร.ระดับอำเภอ (9 แห่ง)</option>' + allUnitHtml;
     }
 
     const { data: subs } = await db.from('master_subdistricts').select('*').order('subdistrict_type', { ascending: false }).order('subdistrict_id');
@@ -354,6 +598,7 @@ async function loadMasterData() {
       populateSubdistricts('public_unit_id', 'public_subdistrict_id', false);
     }
 
+    syncScopeControlsToUser();
     await reloadCoursesMaster();
 
     const { data: options } = await db.from('master_options').select('*').eq('is_active', true).order('sort_order');
@@ -559,22 +804,22 @@ function classifyRecordStatus4Color(row, groupType) {
 
 function getTierBadgeHtml(tier) {
   const map = {
-    green_active: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EEFAF5] text-[#1B4E3C] border border-[#BFE8D6]">🟢 ใช้งานจริง</span>',
-    blue_pipeline: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0F7FF] text-[#1E436B] border border-[#C7E0FF]">🔵 รอจัดสรร</span>',
-    yellow_quick_win: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF9EB] text-[#754D08] border border-[#F8DF9D]">🟡 เร่งรัดได้</span>',
-    red_action: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF2EE] text-[#7A3525] border border-[#F8C8BB]">🔴 ตกหล่น/ยังไม่เริ่ม</span>',
-    gray_ineligible: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">⚪ ไม่เข้าเกณฑ์สิทธิ์</span>'
+    green_active: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EEFAF5] text-[#1B4E3C] border border-[#BFE8D6] whitespace-nowrap">ใช้งานครบแล้ว</span>',
+    blue_pipeline: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0F7FF] text-[#1E436B] border border-[#C7E0FF] whitespace-nowrap">รอเปิดบัญชี/สิทธิ์</span>',
+    yellow_quick_win: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF9EB] text-[#754D08] border border-[#F8DF9D] whitespace-nowrap">กำลังดำเนินการ</span>',
+    red_action: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF2EE] text-[#7A3525] border border-[#F8C8BB] whitespace-nowrap">ยังไม่ดำเนินการ/กดข้าม</span>',
+    gray_ineligible: '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1] whitespace-nowrap">ไม่เข้าเกณฑ์รับสิทธิ์</span>'
   };
   return map[tier] || map.red_action;
 }
 
 function getTierTextThai(tier) {
   const map = {
-    green_active: 'สีเขียว (ใช้งานจริงแล้ว — Active)',
-    blue_pipeline: 'สีฟ้า (รอระบบจัดสรร — In Pipeline)',
-    yellow_quick_win: 'สีเหลือง (เร่งรัดได้ทันที — Quick Win)',
-    red_action: 'สีแดง (ตกหล่น/ยังไม่เริ่ม — Action Required)',
-    gray_ineligible: 'สีเทา (ไม่เข้าเกณฑ์รับสิทธิ์ — อายุต่ำกว่า 15 ปี / คนต่างด้าว)'
+    green_active: 'ใช้งานครบทั้งระบบแล้ว',
+    blue_pipeline: 'รอเปิดบัญชี / รอเปิดสิทธิ์',
+    yellow_quick_win: 'กำลังดำเนินการ (เร่งรัดได้)',
+    red_action: 'ยังไม่ดำเนินการ / กดข้ามขั้นตอนนี้',
+    gray_ineligible: 'ไม่เข้าเกณฑ์รับสิทธิ์ (อายุต่ำกว่า 15 ปี / คนต่างด้าว)'
   };
   return map[tier] || '-';
 }
@@ -684,7 +929,7 @@ async function saveDashboardAsImage() {
   try {
     const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#FAF8F5', useCORS: true });
     const link = document.createElement('a');
-    link.download = `สรุปยอด_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.png`;
+    link.download = `สรุปยอด_AiPass_${getActiveDashboardScope().shortSlug}_${activeTermCode.replace('/', '-')}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
     Swal.close();
@@ -703,7 +948,7 @@ async function saveInfographicAsImage() {
   try {
     const canvas = await html2canvas(area, { scale: 2, backgroundColor: '#FAF8F5', useCORS: true });
     const link = document.createElement('a');
-    link.download = `Infographic_DualTrack_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.png`;
+    link.download = `Infographic_AiPass_${getActiveDashboardScope().shortSlug}_${activeTermCode.replace('/', '-')}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
     Swal.close();
@@ -723,7 +968,7 @@ function exportDashboardSummaryExcel() {
   if (dashSummaryCache.units.length) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.units), 'เปรียบเทียบ9หน่วยงาน');
   }
-  XLSX.writeFile(wb, `สรุปยอดผลการรายงาน_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+  XLSX.writeFile(wb, `สรุปยอดผลการรายงาน_AiPass_${getActiveDashboardScope().shortSlug}_${activeTermCode.replace('/', '-')}.xlsx`);
 }
 
 function exportDoleGeminiReportExcel() {
@@ -734,7 +979,578 @@ function exportDoleGeminiReportExcel() {
   if (dashSummaryCache.doleGeminiUnits.length) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashSummaryCache.doleGeminiUnits), 'ActionList_9หน่วยงาน');
   }
-  XLSX.writeFile(wb, `รายงานสถานะ_DOLE_LD_AiPass_Gemini_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+  XLSX.writeFile(wb, `รายงานสถานะ_DOLE_LD_AiPass_Gemini_${getActiveDashboardScope().shortSlug}_${activeTermCode.replace('/', '-')}.xlsx`);
+}
+
+// =====================================================================
+// MODULAR EXECUTIVE REPORT ENGINE (window.REPORT_ENGINE)
+// ชั้นข้อมูลกลางสำหรับแตกยอด / สร้างแดชบอร์ดเฉพาะกิจตามการสั่งการผู้บริหารในอนาคต
+// ใช้งานได้ทันที:
+//   - REPORT_ENGINE.query({ unitId, subdistrictId, groupType, educationLevel, tier, minScore, maxScore, search, ... })
+//   - REPORT_ENGINE.groupBy(records, 'subdistrict' | 'unit' | 'educationLevel' | 'tier' | 'groupType')
+//   - REPORT_ENGINE.summarize(records)
+//   - REPORT_ENGINE.registerPreset(key, { label, filter })
+//   - REPORT_ENGINE.exportExcel(records, sheetName, fileName)
+// =====================================================================
+const REPORT_ENGINE = {
+  records: [],
+  presets: {
+    followup_all: {
+      label: 'กลุ่มต้องติดตามทั้งหมด',
+      tierSelect: 'need_followup',
+      filter: (r) => r.tier === 'yellow_quick_win' || r.tier === 'red_action'
+    },
+    ready_1000: {
+      label: 'คะแนนครบ 1,000 พร้อมกดรับสิทธิ์ทันที',
+      tierSelect: '',
+      filter: (r) => r.aipassStatus === 'registered' && r.score >= 1000 && ['collecting_points', 'not_registered'].includes(r.geminiStatus)
+    },
+    near_1000: {
+      label: 'ใกล้ครบ 1,000 คะแนน (500–999 คะแนน)',
+      tierSelect: '',
+      filter: (r) => r.aipassStatus === 'registered' && r.score >= 500 && r.score < 1000 && !['active', 'pending_activation'].includes(r.geminiStatus)
+    },
+    dole_skipped: {
+      label: 'เผลอกด "ข้ามขั้นตอนนี้" บน DOLE LD',
+      tierSelect: '',
+      filter: (r) => r.groupType !== 'public' && r.doleConsent === 'skipped'
+    },
+    waiting_aipass: {
+      label: 'รอเปิดบัญชี TH AI Passport',
+      tierSelect: '',
+      filter: (r) => r.aipassStatus === 'via_dole_ld' || r.aipassStatus === 'account_unverified'
+    },
+    ineligible_students: {
+      label: 'นักศึกษาไม่เข้าเกณฑ์ (<15 ปี / คนต่างด้าว)',
+      tierSelect: 'gray_ineligible',
+      filter: (r) => r.tier === 'gray_ineligible'
+    },
+    all_records: {
+      label: 'รายชื่อทั้งหมด',
+      tierSelect: '',
+      filter: () => true
+    }
+  },
+
+  registerPreset(key, presetDef) {
+    this.presets[key] = presetDef;
+  },
+
+  computeNextAction(row, groupType) {
+    const dole = getEffectiveDoleStatus(row, groupType);
+    const consent = getEffectiveDoleConsent(row, groupType);
+    const aipass = getEffectiveAipassStatus(row);
+    const gem = getEffectiveGeminiStatus(row, groupType);
+    const score = Number(row.aipass_score || 0);
+    const missing = parseJsonArrayField(row.dole_missing_consents);
+
+    if (groupType === 'student' && (aipass === 'foreign_ineligible' || dole === 'registered_gcode_foreign')) {
+      return dole === 'registered_gcode_foreign'
+        ? 'นักศึกษาต่างด้าว (มีรหัส G-Code ใน DOLE LD แล้ว) ไม่เข้าเกณฑ์รับสิทธิ์ AiPASS/Gemini'
+        : 'นักศึกษาต่างด้าว — ติดต่อครู ศกร.ระดับตำบล เพื่อออกรหัส G-Code เข้า DOLE LD (ไม่ได้รับสิทธิ์ AiPASS/Gemini)';
+    }
+    if (groupType === 'student' && (aipass === 'under_15' || dole === 'under_15')) {
+      return 'ผู้เรียนอายุต่ำกว่า 15 ปี ไม่เข้าเกณฑ์รับสิทธิ์ AiPASS/Gemini (อายุ 7–14 ปี ยืนยันตัวตน DOLE LD ผ่าน ThaID ได้)';
+    }
+    if (groupType !== 'public' && consent === 'skipped') {
+      return 'เผลอกด "ข้ามขั้นตอนนี้" — ให้ล็อกอิน DOLE LD ด้วย ThaID เพื่อกดยินยอมใหม่ให้ครบ 4 ข้อ';
+    }
+    if (groupType !== 'public' && dole === 'not_registered') {
+      return 'ยังไม่ได้สมัคร DOLE LD — แนะนำให้เข้า learnerdata.dole.go.th ด้วยแอป ThaID และยินยอมครบ 4 ข้อ';
+    }
+    if (groupType !== 'public' && consent === 'consented_partial') {
+      const mTxt = missing.length ? `ข้อ ${missing.join(', ')}` : 'บางข้อ';
+      return `กดยินยอมไม่ครบ 4 ข้อ (ขาด${mTxt}) — ให้ล็อกอิน DOLE LD กดยินยอมเพิ่มเติม`;
+    }
+    if (groupType !== 'public' && consent === 'unsure') {
+      return 'ยังไม่แน่ใจสถานะยินยอม — ให้ล็อกอิน DOLE LD ตรวจสอบว่ากดยินยอมครบ 4 ข้อแล้วหรือไม่';
+    }
+    if (aipass === 'not_registered') {
+      return 'ยังไม่ได้สมัคร TH AI Passport — แนะนำให้เปิดบัญชีที่ aipass.go.th';
+    }
+    if (aipass === 'via_dole_ld') {
+      return 'รอเปิดบัญชีเข้าใช้งาน TH AI Passport (aipass.go.th) ก่อนเริ่มสะสมคะแนนครบ 1,000';
+    }
+    if (aipass === 'account_unverified') {
+      return 'สมัครบัญชีแล้วแต่ยังไม่ยืนยันตัวตน — ให้ยืนยันตัวตนผ่านทางรัฐหรือ ThaID บน aipass.go.th';
+    }
+    if (gem === 'active') {
+      return 'เรียบร้อยครบทุกขั้นตอน (ใช้งาน Gemini Enterprise แล้ว)';
+    }
+    if (gem === 'pending_activation') {
+      return 'กดยืนยันรับสิทธิ์แล้ว — ติดตามการเข้าใช้งานครั้งแรกใน Google Gemini';
+    }
+    if (score >= 1000) {
+      return 'คะแนนครบ 1,000 แล้ว! ให้เข้าหน้าโปรไฟล์บน aipass.go.th เพื่อกดรับสิทธิ์ Gemini ทันที';
+    }
+    if (gem === 'collecting_points' || gem === 'not_registered') {
+      const rem = Math.max(0, 1000 - score);
+      return `กำลังเก็บคะแนน (ขาดอีก ${rem.toLocaleString()} คะแนน จะครบ 1,000 คะแนนเพื่อกดรับสิทธิ์ Gemini)`;
+    }
+    return 'ตรวจสอบสถานะเพิ่มเติม';
+  },
+
+  buildUnifiedRecords(staffRows, studentRows, publicRows, unitsList, subsList) {
+    const unitMap = {};
+    (unitsList || []).forEach(u => { unitMap[u.unit_id] = u; });
+    const subMap = {};
+    (subsList || []).forEach(s => { subMap[s.subdistrict_id] = s; });
+
+    const normalize = (row, groupType) => {
+      const u = unitMap[row.unit_id];
+      const s = subMap[row.subdistrict_id];
+      const doleStatus = getEffectiveDoleStatus(row, groupType);
+      const doleConsent = getEffectiveDoleConsent(row, groupType);
+      const aipassStatus = getEffectiveAipassStatus(row);
+      const geminiStatus = getEffectiveGeminiStatus(row, groupType);
+      const tier = classifyRecordStatus4Color(row, groupType);
+      const score = Number(row.aipass_score || 0);
+      const lessons = Number(row.aipass_lessons || 0);
+      const groupLabelMap = { staff: 'บุคลากร', student: 'นักศึกษา', public: 'ประชาชนทั่วไป' };
+
+      let subInfo = '';
+      if (groupType === 'staff') subInfo = `${row.position || '-'} · ${row.staff_category || '-'}`;
+      else if (groupType === 'student') subInfo = `ระดับ${row.education_level || '-'}`;
+      else subInfo = `${row.gender || '-'} · ${row.age || '-'} ปี · ${row.occupation_other || row.occupation_type || '-'}`;
+
+      return {
+        id: `${groupType}_${row.staff_id || row.student_id || row.public_id || Math.random()}`,
+        groupType,
+        groupLabel: groupLabelMap[groupType],
+        fullName: row.full_name || 'ผู้ไม่ประสงค์ออกนาม',
+        subInfo,
+        position: row.position || '',
+        staffCategory: row.staff_category || '',
+        educationLevel: row.education_level || '',
+        occupation: row.occupation_other || row.occupation_type || '',
+        unitId: row.unit_id || null,
+        unitCode: u ? u.unit_code : '',
+        unitName: u ? u.unit_name : 'ไม่ระบุหน่วยงาน',
+        subdistrictId: row.subdistrict_id || null,
+        subdistrictName: s ? s.subdistrict_name : (u && u.unit_type === 'province' ? 'สำนักงานจังหวัดลำพูน' : 'ไม่ระบุ ศกร.ระดับตำบล'),
+        tier,
+        tierLabel: getTierTextThai(tier),
+        isEligible: tier !== 'gray_ineligible',
+        doleStatus,
+        doleConsent,
+        doleMissing: parseJsonArrayField(row.dole_missing_consents),
+        aipassStatus,
+        geminiStatus,
+        score,
+        lessons,
+        citizenChannel: row.citizen_channel || '',
+        issueFlags: parseJsonArrayField(row.issue_flags),
+        nextActionText: this.computeNextAction(row, groupType),
+        raw: row
+      };
+    };
+
+    this.records = [
+      ...(staffRows || []).map(r => normalize(r, 'staff')),
+      ...(studentRows || []).map(r => normalize(r, 'student')),
+      ...(publicRows || []).map(r => normalize(r, 'public'))
+    ];
+    return this.records;
+  },
+
+  query(filters = {}) {
+    const f = filters || {};
+    return this.records.filter(r => {
+      if (f.unitId && String(r.unitId) !== String(f.unitId)) return false;
+      if (f.subdistrictId) {
+        if (f.subdistrictId === '__none__') {
+          if (r.subdistrictId) return false;
+        } else if (String(r.subdistrictId) !== String(f.subdistrictId)) {
+          return false;
+        }
+      }
+      if (f.groupType && f.groupType !== 'all' && r.groupType !== f.groupType) return false;
+      if (f.educationLevel && r.educationLevel !== f.educationLevel) return false;
+      if (f.staffCategory && r.staffCategory !== f.staffCategory) return false;
+      if (f.tier) {
+        if (f.tier === 'need_followup') {
+          if (r.tier !== 'yellow_quick_win' && r.tier !== 'red_action') return false;
+        } else if (r.tier !== f.tier) {
+          return false;
+        }
+      }
+      if (Array.isArray(f.tiers) && f.tiers.length && !f.tiers.includes(r.tier)) return false;
+      if (f.doleStatus && r.doleStatus !== f.doleStatus) return false;
+      if (f.doleConsent && r.doleConsent !== f.doleConsent) return false;
+      if (f.aipassStatus && r.aipassStatus !== f.aipassStatus) return false;
+      if (f.geminiStatus && r.geminiStatus !== f.geminiStatus) return false;
+      if (typeof f.minScore === 'number' && r.score < f.minScore) return false;
+      if (typeof f.maxScore === 'number' && r.score > f.maxScore) return false;
+      if (f.onlyEligible && !r.isEligible) return false;
+      if (f.issueFlag && !r.issueFlags.includes(f.issueFlag)) return false;
+      if (typeof f.customFilter === 'function' && !f.customFilter(r)) return false;
+      if (f.search) {
+        const kw = f.search.toLowerCase().trim();
+        const hay = `${r.fullName} ${r.subInfo} ${r.unitName} ${r.subdistrictName} ${r.nextActionText}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  },
+
+  groupBy(records, dimension) {
+    const map = {};
+    (records || []).forEach(r => {
+      let key = '', label = '';
+      if (dimension === 'subdistrict') {
+        key = r.subdistrictId ? String(r.subdistrictId) : '__none__';
+        label = r.subdistrictName;
+      } else if (dimension === 'unit') {
+        key = r.unitId ? String(r.unitId) : '__none__';
+        label = r.unitName;
+      } else if (dimension === 'educationLevel') {
+        key = r.educationLevel || 'ไม่ระบุระดับชั้น';
+        label = key;
+      } else if (dimension === 'groupType') {
+        key = r.groupType;
+        label = r.groupLabel;
+      } else {
+        key = String(r[dimension] || 'ไม่ระบุ');
+        label = key;
+      }
+      if (!map[key]) map[key] = { key, label, count: 0, records: [] };
+      map[key].count++;
+      map[key].records.push(r);
+    });
+    return Object.values(map).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'th'));
+  },
+
+  summarize(records) {
+    const list = records || [];
+    const total = list.length;
+    const byTier = { green_active: 0, blue_pipeline: 0, yellow_quick_win: 0, red_action: 0, gray_ineligible: 0 };
+    let scoreSum = 0, lessonsSum = 0;
+    list.forEach(r => {
+      if (byTier[r.tier] !== undefined) byTier[r.tier]++;
+      scoreSum += r.score;
+      lessonsSum += r.lessons;
+    });
+    return {
+      total,
+      eligible: total - byTier.gray_ineligible,
+      byTier,
+      followupCount: byTier.yellow_quick_win + byTier.red_action,
+      scoreSum,
+      lessonsSum
+    };
+  },
+
+  exportExcel(records, sheetName = 'รายชื่อติดตาม', fileName = 'รายชื่อติดตาม_AiPass_ลำพูน.xlsx') {
+    if (!records || !records.length) {
+      Swal.fire('ไม่พบรายชื่อ', 'ไม่มีข้อมูลที่ตรงกับเงื่อนไขสำหรับส่งออก Excel', 'info');
+      return;
+    }
+    const rows = records.map((r, i) => ({
+      'ลำดับ': i + 1,
+      'ชื่อ-สกุล / ชื่ออ้างอิง': r.fullName,
+      'กลุ่มเป้าหมาย': r.groupLabel,
+      'ตำแหน่ง / ระดับชั้น / อาชีพ': r.subInfo,
+      'หน่วยงาน / สกร.ระดับอำเภอ': r.unitName,
+      'ศกร.ระดับตำบล / หน่วยย่อย': r.subdistrictName,
+      'สถานะปัจจุบัน': r.tierLabel,
+      'การสมัคร DOLE LD': getStatusTextThai('dole', r.doleStatus, r.groupType),
+      'สถานะยินยอม 4 ข้อ DOLE LD': r.groupType === 'public' ? 'ไม่เข้าข่าย (เส้นทางตรง AiPASS)' : getStatusTextThai('consent', r.doleConsent, r.groupType),
+      'สถานะ TH AI Passport': getStatusTextThai('aipass', r.aipassStatus, r.groupType),
+      'สถานะ Google Gemini Enterprise': getStatusTextThai('gemini', r.geminiStatus, r.groupType),
+      'คะแนนสะสม': r.score,
+      'จำนวนบทเรียน': r.lessons,
+      'สิ่งที่ต้องติดตาม / แนวทางดำเนินการ': r.nextActionText
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [
+      { wch: 7 }, { wch: 28 }, { wch: 14 }, { wch: 24 }, { wch: 26 },
+      { wch: 22 }, { wch: 26 }, { wch: 30 }, { wch: 26 }, { wch: 28 },
+      { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 46 }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+    XLSX.writeFile(wb, fileName);
+  }
+};
+window.REPORT_ENGINE = REPORT_ENGINE;
+
+// State สำหรับส่วนเจาะลึกรายชื่อบนแดชบอร์ด
+let dashDrilldownState = {
+  presetKey: 'followup_all',
+  limit: 50,
+  lastFiltered: []
+};
+
+function onDashTierGroupFilterChange() {
+  renderDashboard4ColorTiers();
+  const grpVal = document.getElementById('dashTierGroupFilter')?.value || 'all';
+  const ddGrp = document.getElementById('dd-group');
+  if (ddGrp) ddGrp.value = grpVal;
+  renderDashDrilldown();
+}
+
+function openDashDrilldown(opts = {}) {
+  const scope = getActiveDashboardScope();
+  const unitSel = document.getElementById('dd-unit');
+  const subSel = document.getElementById('dd-subdistrict');
+  const grpSel = document.getElementById('dd-group');
+  const lvlSel = document.getElementById('dd-level');
+  const tierSel = document.getElementById('dd-tier');
+  const searchEl = document.getElementById('dd-search');
+
+  dashDrilldownState.presetKey = opts.presetKey || null;
+  dashDrilldownState.limit = 50;
+
+  const targetUnit = !scope.canSelectUnit
+    ? (scope.lockedUnitId || '')
+    : (opts.unitId !== undefined && opts.unitId !== null ? String(opts.unitId) : (scope.unitId || ''));
+  if (unitSel) unitSel.value = targetUnit;
+  populateDashDrilldownSubdistricts();
+  const targetSub = !scope.canSelectSub
+    ? (scope.lockedSubId || '')
+    : (opts.subdistrictId ? String(opts.subdistrictId) : (scope.subdistrictId || ''));
+  if (subSel) subSel.value = targetSub;
+  if (grpSel) {
+    const topGrp = document.getElementById('dashTierGroupFilter')?.value || 'all';
+    grpSel.value = opts.groupType !== undefined ? opts.groupType : topGrp;
+  }
+  if (lvlSel) lvlSel.value = opts.educationLevel || '';
+  if (tierSel) tierSel.value = opts.tier !== undefined ? opts.tier : '';
+  if (searchEl) searchEl.value = opts.search || '';
+
+  updateExecutivePresetHighlight();
+  renderDashDrilldown();
+
+  const panel = document.getElementById('dash-drilldown-panel');
+  if (panel) {
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    panel.classList.add('ring-2', 'ring-[#3D7A68]');
+    setTimeout(() => panel.classList.remove('ring-2', 'ring-[#3D7A68]'), 1400);
+  }
+}
+
+function populateDashDrilldownSubdistricts() {
+  const unitVal = document.getElementById('dd-unit')?.value || '';
+  const subSel = document.getElementById('dd-subdistrict');
+  if (!subSel) return;
+  if (!unitVal) {
+    subSel.innerHTML = '<option value="">ทุก ศกร.ระดับตำบล (เลือกอำเภอก่อนเพื่อกรองรายตำบล)</option>';
+    return;
+  }
+  const subs = allSubdistricts.filter(s => String(s.unit_id) === String(unitVal));
+  if (!subs.length) {
+    subSel.innerHTML = '<option value="">สำนักงานจังหวัด (ไม่มีตำบลในสังกัด)</option>';
+    return;
+  }
+  subSel.innerHTML = '<option value="">ทุก ศกร.ระดับตำบลในอำเภอนี้</option>' +
+    subs.map(s => `<option value="${s.subdistrict_id}">${s.subdistrict_name}</option>`).join('') +
+    '<option value="__none__">ไม่ระบุ ศกร.ระดับตำบล</option>';
+}
+
+function onDashDrilldownUnitChange() {
+  dashDrilldownState.limit = 50;
+  populateDashDrilldownSubdistricts();
+  renderDashDrilldown();
+}
+
+function onDashDrilldownManualFilter() {
+  dashDrilldownState.presetKey = null;
+  dashDrilldownState.limit = 50;
+  updateExecutivePresetHighlight();
+  renderDashDrilldown();
+}
+
+function applyExecutivePreset(presetKey) {
+  const preset = REPORT_ENGINE.presets[presetKey];
+  if (!preset) return;
+  dashDrilldownState.presetKey = presetKey;
+  dashDrilldownState.limit = 50;
+  const tierSel = document.getElementById('dd-tier');
+  if (tierSel) tierSel.value = preset.tierSelect || '';
+  updateExecutivePresetHighlight();
+  renderDashDrilldown();
+}
+
+function updateExecutivePresetHighlight() {
+  Object.keys(REPORT_ENGINE.presets).forEach(k => {
+    const btn = document.getElementById(`preset-${k}`);
+    if (!btn) return;
+    const isAct = dashDrilldownState.presetKey === k;
+    btn.classList.toggle('bg-[#2C5C4E]', isAct);
+    btn.classList.toggle('text-white', isAct);
+    btn.classList.toggle('border-[#2C5C4E]', isAct);
+    btn.classList.toggle('bg-white', !isAct);
+    btn.classList.toggle('text-[#4A5550]', !isAct);
+    btn.classList.toggle('border-[#EAE4DC]', !isAct);
+  });
+}
+
+function resetDashDrilldownFilters() {
+  const scope = getActiveDashboardScope();
+  dashDrilldownState.presetKey = 'all_records';
+  dashDrilldownState.limit = 50;
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setVal('dd-unit', scope.canSelectUnit ? (scope.unitId || '') : (scope.lockedUnitId || ''));
+  populateDashDrilldownSubdistricts();
+  setVal('dd-subdistrict', scope.canSelectSub ? (scope.subdistrictId || '') : (scope.lockedSubId || ''));
+  setVal('dd-group', 'all');
+  setVal('dd-level', '');
+  setVal('dd-tier', '');
+  setVal('dd-search', '');
+  updateExecutivePresetHighlight();
+  renderDashDrilldown();
+}
+
+function selectDashDrilldownChip(dim, keyVal) {
+  const scope = getActiveDashboardScope();
+  dashDrilldownState.limit = 50;
+  if (dim === 'unit') {
+    if (!scope.canSelectUnit) return;
+    const uEl = document.getElementById('dd-unit');
+    if (uEl) {
+      uEl.value = keyVal === '__all__' ? '' : keyVal;
+      populateDashDrilldownSubdistricts();
+    }
+  } else {
+    if (!scope.canSelectSub) return;
+    const sEl = document.getElementById('dd-subdistrict');
+    if (sEl) sEl.value = keyVal === '__all__' ? '' : keyVal;
+  }
+  renderDashDrilldown();
+}
+
+function loadMoreDashDrilldown(addCount) {
+  dashDrilldownState.limit += addCount;
+  renderDashDrilldown();
+}
+
+function renderDashDrilldown() {
+  const unitId = document.getElementById('dd-unit')?.value || '';
+  const subdistrictId = document.getElementById('dd-subdistrict')?.value || '';
+  const groupType = document.getElementById('dd-group')?.value || 'all';
+  const educationLevel = document.getElementById('dd-level')?.value || '';
+  const tier = document.getElementById('dd-tier')?.value || '';
+  const search = document.getElementById('dd-search')?.value || '';
+  const preset = dashDrilldownState.presetKey ? REPORT_ENGINE.presets[dashDrilldownState.presetKey] : null;
+
+  const baseFilters = {
+    unitId: unitId || null,
+    groupType,
+    educationLevel: educationLevel || null,
+    tier: preset ? null : (tier || null),
+    customFilter: preset ? preset.filter : null,
+    search
+  };
+
+  // รายการก่อนกรองตำบล เพื่อใช้สร้างป้ายสรุปยอดแยกราย ศกร.ระดับตำบล (หรือรายอำเภอ)
+  const beforeTambonList = REPORT_ENGINE.query(baseFilters);
+  const finalList = subdistrictId
+    ? REPORT_ENGINE.query({ ...baseFilters, subdistrictId })
+    : beforeTambonList;
+
+  dashDrilldownState.lastFiltered = finalList;
+
+  const titleEl = document.getElementById('dd-summary-title');
+  const hintEl = document.getElementById('dd-summary-hint');
+  const chipsEl = document.getElementById('dd-tambon-chips');
+  const tbody = document.getElementById('dd-table-body');
+  const pagBar = document.getElementById('dd-pagination-bar');
+  const showInfo = document.getElementById('dd-showing-info');
+
+  const unitObj = allUnits.find(u => String(u.unit_id) === String(unitId));
+  const scopeTxt = unitObj ? unitObj.unit_name : 'ทั้งจังหวัดลำพูน (9 หน่วยงาน)';
+  const modeTxt = preset ? preset.label : (tier === 'need_followup' ? 'กลุ่มต้องติดตามทั้งหมด' : (tier ? getTierTextThai(tier) : 'ทุกสถานะ'));
+
+  if (titleEl) {
+    titleEl.textContent = `พบรายชื่อ ${finalList.length.toLocaleString()} คน · พื้นที่: ${scopeTxt} · เงื่อนไข: ${modeTxt}`;
+  }
+
+  // สร้างป้ายสรุปยอดแยกตาม ศกร.ระดับตำบล (เมื่อเลือกอำเภอ) หรือแยกตาม สกร.ระดับอำเภอ (เมื่อดูภาพรวมจังหวัด)
+  if (chipsEl) {
+    const dim = unitId ? 'subdistrict' : 'unit';
+    const grouped = REPORT_ENGINE.groupBy(beforeTambonList, dim);
+    const selectedKey = unitId ? (subdistrictId || '__all__') : (unitId || '__all__');
+    if (hintEl) {
+      hintEl.textContent = unitId
+        ? 'ยอดแยกตาม ศกร.ระดับตำบล ในอำเภอนี้ (คลิกที่ป้ายชื่อตำบลเพื่อกรองดูรายชื่อเฉพาะตำบลนั้น)'
+        : 'ยอดแยกตาม สกร.ระดับอำเภอ / หน่วยงาน (คลิกที่ป้ายชื่ออำเภอเพื่อเจาะลึกต่อถึงระดับ ศกร.ระดับตำบล)';
+    }
+    if (!grouped.length) {
+      chipsEl.innerHTML = '<span class="text-[#6E7B75] text-[11px]">ไม่พบรายชื่อในเงื่อนไขที่เลือก</span>';
+    } else {
+      const allActive = selectedKey === '__all__';
+      const allChip = `<button type="button" onclick="selectDashDrilldownChip('${dim}', '__all__')" class="px-3 py-1 rounded-full text-[11px] font-semibold border transition ${allActive ? 'bg-[#2C5C4E] text-white border-[#2C5C4E]' : 'bg-white text-[#2C5C4E] border-[#C6DFD5] hover:bg-[#EEFAF5]'}">ทั้งหมด (${beforeTambonList.length.toLocaleString()} คน)</button>`;
+      const itemChips = grouped.map(g => {
+        const isAct = String(selectedKey) === String(g.key);
+        const safeKey = String(g.key).replace(/'/g, "\\'");
+        return `<button type="button" onclick="selectDashDrilldownChip('${dim}', '${safeKey}')" class="px-3 py-1 rounded-full text-[11px] font-medium border transition ${isAct ? 'bg-[#2C5C4E] text-white border-[#2C5C4E]' : 'bg-white text-[#2F3633] border-[#EAE4DC] hover:border-[#3D7A68] hover:bg-[#EEFAF5]'}">${g.label} <strong class="${isAct ? 'text-[#A7F3D0]' : 'text-[#B55039]'}">(${g.count.toLocaleString()})</strong></button>`;
+      }).join('');
+      chipsEl.innerHTML = allChip + itemChips;
+    }
+  }
+
+  if (!tbody) return;
+  if (!finalList.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-[#6E7B75]">ไม่พบรายชื่อที่ตรงกับเงื่อนไขการค้นหา</td></tr>';
+    if (pagBar) pagBar.classList.add('hidden');
+    return;
+  }
+
+  const visibleRows = finalList.slice(0, dashDrilldownState.limit);
+  const groupPill = {
+    staff: 'bg-[#EEFAF5] text-[#277358]',
+    student: 'bg-[#FFF2EE] text-[#B55039]',
+    public: 'bg-[#F5F1FF] text-[#6649AD]'
+  };
+
+  tbody.innerHTML = visibleRows.map((r, i) => `
+    <tr class="hover:bg-[#FAF8F5] align-top">
+      <td class="px-3 py-2.5 text-center text-[#6E7B75]">${i + 1}</td>
+      <td class="px-3 py-2.5">
+        <p class="font-semibold text-[#2F3633]">${r.fullName}</p>
+        <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${groupPill[r.groupType] || ''}">${r.groupLabel}</span>
+          <span class="text-[10px] text-[#6E7B75]">${r.subInfo}</span>
+        </div>
+      </td>
+      <td class="px-3 py-2.5 text-[#4A5550]">
+        <p class="font-medium text-[#2F3633]">${r.unitName}</p>
+        <p class="text-[11px] text-[#277358] font-medium mt-0.5">${r.subdistrictName}</p>
+      </td>
+      <td class="px-3 py-2.5 text-center">${getTierBadgeHtml(r.tier)}</td>
+      <td class="px-3 py-2.5 space-y-1">
+        <div class="flex flex-wrap gap-1">
+          ${getDoleCombinedBadgeHtml(r.raw, r.groupType)}
+          ${getAipassBadgeHtml(r.raw)}
+          ${getGeminiBadgeHtml(r.geminiStatus, r.groupType)}
+        </div>
+      </td>
+      <td class="px-3 py-2.5 text-right whitespace-nowrap text-[#4A5550]">
+        <span class="font-bold text-[#2C5C4E]">${r.score.toLocaleString()}</span> คะแนน
+        <br><span class="text-[10px] text-[#6E7B75]">${r.lessons.toLocaleString()} บทเรียน</span>
+      </td>
+      <td class="px-3 py-2.5 text-[11px] text-[#4A5550] leading-relaxed min-w-[200px]">
+        ${r.nextActionText}
+      </td>
+    </tr>
+  `).join('');
+
+  if (pagBar && showInfo) {
+    const hasMore = finalList.length > visibleRows.length;
+    pagBar.classList.toggle('hidden', !hasMore);
+    showInfo.textContent = `กำลังแสดง ${visibleRows.length.toLocaleString()} จากทั้งหมด ${finalList.length.toLocaleString()} รายชื่อ`;
+  }
+}
+
+function exportDashDrilldownExcel() {
+  const unitId = document.getElementById('dd-unit')?.value || '';
+  const unitObj = allUnits.find(u => String(u.unit_id) === String(unitId));
+  const slug = unitObj ? unitObj.unit_code : 'ทั้งจังหวัดลำพูน';
+  REPORT_ENGINE.exportExcel(
+    dashDrilldownState.lastFiltered,
+    'ใบรายชื่อติดตาม',
+    `ใบรายชื่อติดตาม_AiPass_${slug}_${activeTermCode.replace('/', '-')}.xlsx`
+  );
 }
 
 function renderDashboard4ColorTiers() {
@@ -778,52 +1594,139 @@ function renderDashboard4ColorTiers() {
 
 async function loadDashboardData() {
   try {
-    const [viewRes, recRes, stfRes, stuRes, pubRes, reconRes, submRes, areaRes] = await Promise.all([
-      db.from('v_export_course_graduates').select('*'),
-      db.from('learning_records').select('learner_type, cert_drive_url, record_mode').eq('term_id', activeTermId),
+    syncScopeControlsToUser();
+    const scope = getActiveDashboardScope();
+
+    const [recRes, stfRes, stuRes, pubRes, reconRes, subQuotaRes, submRes] = await Promise.all([
+      db.from('learning_records').select('unit_id, subdistrict_id, learner_type, learner_ref_id, course_id, cert_drive_url, record_mode').eq('term_id', activeTermId),
       db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true),
       db.from('learners_students').select('*').eq('academic_term', activeTermCode),
       db.from('learners_public').select('*'),
       db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
-      db.from('unit_report_submissions').select('unit_id, status').eq('term_id', activeTermId).eq('round_id', activeRoundId).eq('scope_level', 'district'),
-      db.from('v_area_rankings').select('*').eq('term_id', activeTermId)
+      db.from('subdistrict_student_quotas').select('*').eq('term_id', activeTermId),
+      db.from('unit_report_submissions').select('unit_id, subdistrict_id, scope_level, status').eq('term_id', activeTermId).eq('round_id', activeRoundId)
     ]);
 
-    const allStf = stfRes.data || [];
-    const allStu = stuRes.data || [];
-    const allPub = pubRes.data || [];
-    dashUnifiedRows = { staff: allStf, student: allStu, public: allPub };
+    const matchesScope = (row) => {
+      if (scope.unitId && String(row.unit_id) !== String(scope.unitId)) return false;
+      if (scope.subdistrictId && String(row.subdistrict_id) !== String(scope.subdistrictId)) return false;
+      return true;
+    };
 
-    // 1. คอร์สเรียนจบและชั่วโมงเรียนรู้
+    const allStf = (stfRes.data || []).filter(matchesScope);
+    const allStu = (stuRes.data || []).filter(matchesScope);
+    const allPub = (pubRes.data || []).filter(matchesScope);
+    const scopedRecs = (recRes.data || []).filter(matchesScope);
+    const allSubm = submRes.data || [];
+
+    dashUnifiedRows = { staff: allStf, student: allStu, public: allPub };
+    REPORT_ENGINE.buildUnifiedRecords(allStf, allStu, allPub, allUnits, allSubdistricts);
+
+    // ซิงก์ตัวกรองในแผงเจาะลึกรายชื่อให้เคารพสิทธิ์และขอบเขตพื้นที่ปัจจุบัน
+    const ddUnit = document.getElementById('dd-unit');
+    const ddSub = document.getElementById('dd-subdistrict');
+    if (ddUnit) {
+      if (!scope.canSelectUnit) {
+        ddUnit.innerHTML = scope.unitObj
+          ? `<option value="${scope.unitObj.unit_id}">${scope.unitObj.unit_name}</option>`
+          : '<option value="">หน่วยงานของตนเอง</option>';
+        ddUnit.value = scope.unitId || '';
+        ddUnit.disabled = true;
+      } else {
+        ddUnit.disabled = false;
+        ddUnit.value = scope.unitId || '';
+      }
+      populateDashDrilldownSubdistricts();
+    }
+    if (ddSub) {
+      if (!scope.canSelectSub) {
+        if (scope.subdistrictId && scope.subObj) {
+          ddSub.innerHTML = `<option value="${scope.subObj.subdistrict_id}">${scope.subObj.subdistrict_name}</option>`;
+          ddSub.value = scope.subdistrictId;
+        } else {
+          ddSub.innerHTML = '<option value="">เฉพาะหน่วยงานต้นสังกัด</option>';
+          ddSub.value = '';
+        }
+        ddSub.disabled = true;
+      } else {
+        ddSub.disabled = false;
+        ddSub.value = scope.subdistrictId || '';
+      }
+    }
+
+    // อัปเดตหัวข้อและปุ่มสลับตามระดับพื้นที่ (จังหวัด / อำเภอ / ศกร.ระดับตำบล)
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    if (scope.level === 'province') {
+      setTxt('dashMainHeading', 'แดชบอร์ดภาพรวมจังหวัดลำพูน');
+      setTxt('dashCaptureTitle', 'สรุปยอดผลการรายงาน AiPass จังหวัดลำพูน');
+      setTxt('dashCaptureSubtitle', 'ยอดล่าสุด · รวบรวมข้อมูลการเรียนรู้ผ่านแพลตฟอร์ม Ai Pass แยกตามกลุ่มเป้าหมาย (9 หน่วยงาน)');
+      setTxt('dscope-overview-label', 'ภาพรวมจังหวัดลำพูน');
+      setTxt('dscope-units-label', 'เปรียบเทียบ 9 หน่วยงาน');
+      setTxt('dashUnitsCompareTitle', 'เปรียบเทียบผลการดำเนินงาน 9 หน่วยงาน จังหวัดลำพูน');
+      setTxt('dashUnitsCompareColName', 'หน่วยงาน / สกร.ระดับอำเภอ');
+      setTxt('dash-quota-grand-label', 'ยอดลงทะเบียนรวมทั้งจังหวัด');
+      setTxt('dashActionListTitle', 'ตารางสรุปและติดตามรายหน่วยงาน / สกร.ระดับอำเภอ (9 แห่ง)');
+      setTxt('dashActionListColName', 'หน่วยงาน / สกร.ระดับอำเภอ');
+    } else if (scope.level === 'district') {
+      const distSubsCnt = allSubdistricts.filter(s => String(s.unit_id) === String(scope.unitId) && s.is_collectable).length;
+      setTxt('dashMainHeading', `แดชบอร์ดภาพรวม — ${scope.label}`);
+      setTxt('dashCaptureTitle', `สรุปยอดผลการรายงาน AiPass — ${scope.label}`);
+      setTxt('dashCaptureSubtitle', distSubsCnt > 0
+        ? `ภาพรวมระดับอำเภอ · ครอบคลุม ${distSubsCnt} ศกร.ระดับตำบลในสังกัด (ตรวจสอบรายตำบลได้ทันที)`
+        : 'ภาพรวมเฉพาะหน่วยงานต้นสังกัด (บุคลากร นักศึกษา และประชาชน)');
+      setTxt('dscope-overview-label', `ภาพรวม ${scope.label}`);
+      setTxt('dscope-units-label', distSubsCnt > 0 ? 'เปรียบเทียบราย ศกร.ระดับตำบล' : 'สรุปรายกลุ่มในหน่วยงาน');
+      setTxt('dashUnitsCompareTitle', distSubsCnt > 0 ? `เปรียบเทียบผลการดำเนินงานราย ศกร.ระดับตำบล — ${scope.label}` : `สรุปผลการดำเนินงาน — ${scope.label}`);
+      setTxt('dashUnitsCompareColName', distSubsCnt > 0 ? 'ศกร.ระดับตำบล / หน่วยย่อย' : 'กลุ่มเป้าหมาย');
+      setTxt('dash-quota-grand-label', `ยอดลงทะเบียนรวม (${scope.label})`);
+      setTxt('dashActionListTitle', distSubsCnt > 0 ? `ตารางสรุปและติดตามราย ศกร.ระดับตำบล — ${scope.label}` : `ตารางสรุปและติดตามแยกตามกลุ่มเป้าหมาย — ${scope.label}`);
+      setTxt('dashActionListColName', distSubsCnt > 0 ? 'ศกร.ระดับตำบล / หน่วยย่อย' : 'กลุ่มเป้าหมาย');
+    } else {
+      const parentName = scope.unitObj ? scope.unitObj.unit_name : '';
+      setTxt('dashMainHeading', `แดชบอร์ดภาพรวม — ${scope.label}`);
+      setTxt('dashCaptureTitle', `สรุปยอดผลการรายงาน AiPass — ${scope.label}`);
+      setTxt('dashCaptureSubtitle', `สังกัด ${parentName} · ข้อมูลเฉพาะ ศกร.ระดับตำบล (บุคลากร นักศึกษา และประชาชน)`);
+      setTxt('dscope-overview-label', `ภาพรวม ${scope.label}`);
+      setTxt('dscope-units-label', 'สรุปรายกลุ่มในตำบล');
+      setTxt('dashUnitsCompareTitle', `สรุปผลการดำเนินงานแยกกลุ่มเป้าหมาย — ${scope.label}`);
+      setTxt('dashUnitsCompareColName', 'กลุ่มเป้าหมายในตำบล');
+      setTxt('dash-quota-grand-label', `ยอดนักศึกษาเป้าหมาย (${scope.label})`);
+      setTxt('dashActionListTitle', `ตารางสรุปและติดตามแยกกลุ่มเป้าหมาย — ${scope.label}`);
+      setTxt('dashActionListColName', 'กลุ่มเป้าหมายในตำบล');
+    }
+
+    // 1. คอร์สเรียนจบ ชั่วโมงเรียนรู้ และใบรับรอง (คำนวณตรงจาก learning_records ในขอบเขตพื้นที่)
+    const courseHoursMap = {};
+    allCourses.forEach(c => { courseHoursMap[c.course_id] = Number(c.learning_hours || 0); });
+
     let totalRec = 0, totalHours = 0;
     let sumStaff = 0, sumPri = 0, sumJun = 0, sumSen = 0, sumVoc = 0, sumPub = 0;
-    (viewRes.data || []).forEach(r => {
-      sumStaff += Number(r['บุคลากร'] || 0);
-      sumPri += Number(r['ประถม'] || 0);
-      sumJun += Number(r['ม.ต้น'] || 0);
-      sumSen += Number(r['ม.ปลาย'] || 0);
-      sumVoc += Number(r['ปวช.'] || 0);
-      sumPub += Number(r['ประชาชนทั่วไป'] || 0);
-      totalRec += Number(r['รวม'] || 0);
-      totalHours += Number(r['ชั่วโมงเรียนรู้'] || 0);
-    });
-
-    // 2. นับใบรับรองแยกตามกลุ่ม
     let certStf = 0, certPri = 0, certJun = 0, certSen = 0, certVoc = 0, certPub = 0;
-    (recRes.data || []).forEach(r => {
-      const hasCert = r.cert_drive_url && r.cert_drive_url.trim() !== '';
-      if (!hasCert) return;
-      if (r.learner_type === 'staff') certStf++;
-      else if (r.learner_type === 'student_primary') certPri++;
-      else if (r.learner_type === 'student_junior') certJun++;
-      else if (r.learner_type === 'student_senior') certSen++;
-      else if (r.learner_type === 'student_vocational') certVoc++;
-      else if (r.learner_type === 'public') certPub++;
+
+    scopedRecs.forEach(r => {
+      if (r.record_mode === 'course_completed') {
+        totalRec++;
+        totalHours += courseHoursMap[r.course_id] || 0;
+        if (r.learner_type === 'staff') sumStaff++;
+        else if (r.learner_type === 'student_primary') sumPri++;
+        else if (r.learner_type === 'student_junior') sumJun++;
+        else if (r.learner_type === 'student_senior') sumSen++;
+        else if (r.learner_type === 'student_vocational') sumVoc++;
+        else if (r.learner_type === 'public') sumPub++;
+      }
+      if (r.cert_drive_url && r.cert_drive_url.trim() !== '') {
+        if (r.learner_type === 'staff') certStf++;
+        else if (r.learner_type === 'student_primary') certPri++;
+        else if (r.learner_type === 'student_junior') certJun++;
+        else if (r.learner_type === 'student_senior') certSen++;
+        else if (r.learner_type === 'student_vocational') certVoc++;
+        else if (r.learner_type === 'public') certPub++;
+      }
     });
     const certStu = certPri + certJun + certSen + certVoc;
     const totalCerts = certStf + certStu + certPub;
 
-    // 3. นับผู้เข้าอบรม คะแนน และบทเรียนแยก 3 กลุ่ม
+    // 2. นับผู้เข้าอบรม คะแนน และบทเรียนแยก 3 กลุ่มในขอบเขตพื้นที่
     const stfList = allStf.filter(x => isAipassRegistered(x));
     const stuList = allStu.filter(x => isAipassRegistered(x));
     const pubList = allPub.filter(x => isAipassRegistered(x));
@@ -850,12 +1753,12 @@ async function loadDashboardData() {
     const totalLessons = stfLessons + stuLessons + pubLessons;
     const avgScoreAll = totalPeople > 0 ? (totalScore / totalPeople).toFixed(2) : '0.00';
 
-    // สถิติ Unified Schema + 4 สีสถานะ แยก 3 กลุ่ม
+    // สถิติ Unified Schema + 4 สีสถานะ แยก 3 กลุ่มในขอบเขตพื้นที่
     const dgStf = calcGroupUnifiedStats(allStf, 'staff');
     const dgStu = calcGroupUnifiedStats(allStu, 'student');
     const dgPub = calcGroupUnifiedStats(allPub, 'public');
 
-    // แยกตัวหาร (Denominator) ของ DOLE LD เฉพาะบุคลากร + นักศึกษาเท่านั้น (ไม่รวมประชาชน!)
+    // แยกตัวหาร DOLE LD เฉพาะบุคลากร + นักศึกษาเท่านั้น (ไม่รวมประชาชน)
     const doleDenom = dgStf.total + dgStu.total;
     const doleRegTotal = dgStf.doleReg + dgStu.doleReg;
     const doleConsented4Total = dgStf.doleReady + dgStu.doleReady;
@@ -867,15 +1770,36 @@ async function loadDashboardData() {
     const gemYesAll = dgStf.gemYes + dgStu.gemYes + dgPub.gemYes;
     const aipassAll = dgStf.aipassAnyReg + dgStu.aipassAnyReg + dgPub.aipassAnyReg;
 
-    // หน่วยที่ส่งรายงาน (จาก 9 หน่วย)
-    const submList = submRes.data || [];
-    const sentUnits = submList.filter(x => ['submitted', 'verified'].includes(x.status)).length;
-    const verifiedUnits = submList.filter(x => x.status === 'verified').length;
-    const sentPct = Math.round((sentUnits / 9) * 100);
+    // 3. KPI ใบที่ 1: สถานะการส่งรายงานตามระดับพื้นที่
+    if (scope.level === 'province') {
+      const distSubms = allSubm.filter(x => x.scope_level === 'district');
+      const sentUnits = distSubms.filter(x => ['submitted', 'verified'].includes(x.status)).length;
+      const verifiedUnits = distSubms.filter(x => x.status === 'verified').length;
+      setTxt('kpi6-units-sent', sentUnits);
+      setTxt('kpi6-units-denom', '/9');
+      setTxt('kpi6-units-label', 'หน่วยที่ส่งรายงาน');
+      setTxt('kpi6-units-sub', `${Math.round((sentUnits / 9) * 100)}% ตรวจแล้ว ${verifiedUnits} หน่วย`);
+    } else if (scope.level === 'district') {
+      const reqSubs = allSubdistricts.filter(s => String(s.unit_id) === String(scope.unitId) && s.is_collectable);
+      const subSubms = allSubm.filter(x => x.scope_level === 'subdistrict' && String(x.unit_id) === String(scope.unitId));
+      const sentSubs = subSubms.filter(x => ['submitted', 'verified'].includes(x.status)).length;
+      const verSubs = subSubms.filter(x => x.status === 'verified').length;
+      const denom = reqSubs.length || 1;
+      setTxt('kpi6-units-sent', sentSubs);
+      setTxt('kpi6-units-denom', `/${reqSubs.length}`);
+      setTxt('kpi6-units-label', 'ศกร.ระดับตำบลที่ส่งแล้ว');
+      setTxt('kpi6-units-sub', `${Math.round((sentSubs / denom) * 100)}% ตรวจผ่าน ${verSubs} ตำบล`);
+    } else {
+      const mySubm = allSubm.find(x => x.scope_level === 'subdistrict' && String(x.subdistrict_id) === String(scope.subdistrictId));
+      const stMap = { verified: 'ตรวจแล้ว', submitted: 'ส่งแล้ว', revision_requested: 'รอแก้ไข', draft: 'ฉบับร่าง' };
+      const stTxt = mySubm ? (stMap[mySubm.status] || 'ยังไม่ส่ง') : 'ยังไม่ส่ง';
+      setTxt('kpi6-units-sent', stTxt);
+      setTxt('kpi6-units-denom', '');
+      setTxt('kpi6-units-label', 'สถานะส่งรายงานตำบล');
+      setTxt('kpi6-units-sub', scope.label);
+    }
 
-    // เติม 6 Top KPI Cards
-    document.getElementById('kpi6-units-sent').textContent = sentUnits;
-    document.getElementById('kpi6-units-sub').textContent = `${sentPct}% ตรวจแล้ว ${verifiedUnits} หน่วย`;
+    // เติม 5 KPI Cards ที่เหลือ
     document.getElementById('kpi6-participants').textContent = totalPeople.toLocaleString();
     document.getElementById('kpi6-avg-score').textContent = Number(avgScoreAll).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     document.getElementById('kpi6-total-score').textContent = formatScoreShort(totalScore);
@@ -925,9 +1849,11 @@ async function loadDashboardData() {
       document.getElementById('bar-stu-jun').style.width = `${(stuJunCnt / stuPeople) * 100}%`;
       document.getElementById('bar-stu-sen').style.width = `${(stuSenCnt / stuPeople) * 100}%`;
       document.getElementById('bar-stu-voc').style.width = `${(stuVocCnt / stuPeople) * 100}%`;
+    } else {
+      ['bar-stu-pri', 'bar-stu-jun', 'bar-stu-sen', 'bar-stu-voc'].forEach(id => { document.getElementById(id).style.width = '25%'; });
     }
 
-    // การ์ด 3: ประชาชนทั่วไป (แสดงคะแนน 1,000+ แทน DOLE LD)
+    // การ์ด 3: ประชาชนทั่วไป
     document.getElementById('card-pub-people').textContent = pubPeople.toLocaleString();
     document.getElementById('card-pub-avgscore').textContent = (pubPeople > 0 ? pubScore / pubPeople : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     document.getElementById('card-pub-certs').textContent = certPub.toLocaleString();
@@ -951,26 +1877,98 @@ async function loadDashboardData() {
     document.getElementById('stat-dole-prev').textContent = `${doleQuickWinConsent.toLocaleString()} คน`;
     document.getElementById('stat-dole-skipped').textContent = `${doleSkippedTotal.toLocaleString()} คน`;
 
-    // ตารางเปรียบเทียบ 9 หน่วยงานในหน้าแดชบอร์ด
-    const areaRows = areaRes.data || [];
-    document.getElementById('dashUnitsCompareBody').innerHTML = areaRows.map(r => `
-      <tr class="hover:bg-[#FAF8F5]">
-        <td class="px-3 py-2 text-[#6E7B75]">${r.unit_code}</td>
-        <td class="px-3 py-2 font-medium text-[#2F3633]">${r.unit_name}</td>
-        <td class="px-3 py-2 text-center font-semibold text-[#2C5C4E]">${Number(r.staff_registered).toLocaleString()}</td>
-        <td class="px-3 py-2 text-center font-semibold text-[#B55941]">${Number(r.student_registered).toLocaleString()}</td>
-        <td class="px-3 py-2 text-center text-[#644891]">${Number(r.public_registered).toLocaleString()}</td>
-        <td class="px-3 py-2 text-center font-bold">${Number(r.courses_completed).toLocaleString()}</td>
-        <td class="px-3 py-2 text-center">${Number(r.certs_attached).toLocaleString()}</td>
-        <td class="px-3 py-2 text-right text-[#6E7B75]">${Number(r.staff_score).toLocaleString()}</td>
-      </tr>
-    `).join('');
+    // 4. ตารางเปรียบเทียบ View 2 (จังหวัด -> 9 หน่วย | อำเภอ -> ราย ศกร.ระดับตำบล | ตำบล -> รายกลุ่มในตำบล)
+    const compareExportRows = [];
+    if (scope.level === 'province') {
+      document.getElementById('dashUnitsCompareBody').innerHTML = allUnits.map(u => {
+        const uStf = stfList.filter(x => x.unit_id === u.unit_id);
+        const uStu = stuList.filter(x => x.unit_id === u.unit_id);
+        const uPub = pubList.filter(x => x.unit_id === u.unit_id);
+        const uRecs = scopedRecs.filter(x => x.unit_id === u.unit_id);
+        const uCourses = uRecs.filter(x => x.record_mode === 'course_completed').length;
+        const uCerts = uRecs.filter(x => x.cert_drive_url && x.cert_drive_url.trim() !== '').length;
+        const uStfScore = uStf.reduce((s, x) => s + Number(x.aipass_score || 0), 0);
+        compareExportRows.push({
+          'รหัส': u.unit_code, 'หน่วยงาน': u.unit_name, 'บุคลากร(คน)': uStf.length,
+          'นักศึกษา(คน)': uStu.length, 'ประชาชน(คน)': uPub.length, 'คอร์สจบ': uCourses,
+          'ใบรับรอง': uCerts, 'คะแนนรวมบุคลากร': uStfScore
+        });
+        return `
+          <tr class="hover:bg-[#FAF8F5]">
+            <td class="px-3 py-2 text-[#6E7B75]">${u.unit_code}</td>
+            <td class="px-3 py-2 font-medium text-[#2F3633]">${u.unit_name}</td>
+            <td class="px-3 py-2 text-center font-semibold text-[#2C5C4E]">${uStf.length.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center font-semibold text-[#B55941]">${uStu.length.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center text-[#644891]">${uPub.length.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center font-bold">${uCourses.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center">${uCerts.toLocaleString()}</td>
+            <td class="px-3 py-2 text-right text-[#6E7B75]">${uStfScore.toLocaleString()}</td>
+          </tr>
+        `;
+      }).join('');
+    } else if (scope.level === 'district') {
+      const distSubs = allSubdistricts.filter(s => String(s.unit_id) === String(scope.unitId));
+      const rowsToShow = distSubs.length
+        ? [...distSubs.map((s, idx) => ({ code: idx + 1, id: s.subdistrict_id, name: s.subdistrict_name })), { code: '-', id: null, name: 'ประจำสำนักงานอำเภอ (ไม่ระบุตำบล)' }]
+        : [{ code: '1', id: null, name: scope.label }];
+      document.getElementById('dashUnitsCompareBody').innerHTML = rowsToShow.map(sb => {
+        const matchSub = (x) => sb.id === null ? !x.subdistrict_id : String(x.subdistrict_id) === String(sb.id);
+        const sStf = stfList.filter(matchSub);
+        const sStu = stuList.filter(matchSub);
+        const sPub = pubList.filter(matchSub);
+        const sRecs = scopedRecs.filter(matchSub);
+        const sCourses = sRecs.filter(x => x.record_mode === 'course_completed').length;
+        const sCerts = sRecs.filter(x => x.cert_drive_url && x.cert_drive_url.trim() !== '').length;
+        const sStfScore = sStf.reduce((s, x) => s + Number(x.aipass_score || 0), 0);
+        compareExportRows.push({
+          'ลำดับ': sb.code, 'ศกร.ระดับตำบล': sb.name, 'บุคลากร(คน)': sStf.length,
+          'นักศึกษา(คน)': sStu.length, 'ประชาชน(คน)': sPub.length, 'คอร์สจบ': sCourses,
+          'ใบรับรอง': sCerts, 'คะแนนรวมบุคลากร': sStfScore
+        });
+        return `
+          <tr class="hover:bg-[#FAF8F5]">
+            <td class="px-3 py-2 text-[#6E7B75]">${sb.code}</td>
+            <td class="px-3 py-2 font-medium text-[#2F3633]">${sb.name}</td>
+            <td class="px-3 py-2 text-center font-semibold text-[#2C5C4E]">${sStf.length.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center font-semibold text-[#B55941]">${sStu.length.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center text-[#644891]">${sPub.length.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center font-bold">${sCourses.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center">${sCerts.toLocaleString()}</td>
+            <td class="px-3 py-2 text-right text-[#6E7B75]">${sStfScore.toLocaleString()}</td>
+          </tr>
+        `;
+      }).join('');
+    } else {
+      const tambonBreakdown = [
+        { code: '1', name: 'บุคลากรในตำบล', stf: stfPeople, stu: 0, pub: 0, courses: sumStaff, certs: certStf, score: stfScore },
+        { code: '2', name: 'นักศึกษา (ประถม/ม.ต้น/ม.ปลาย/ปวช.)', stf: 0, stu: stuPeople, pub: 0, courses: stuCourses, certs: certStu, score: stuScore },
+        { code: '3', name: 'ประชาชนทั่วไปในตำบล', stf: 0, stu: 0, pub: pubPeople, courses: sumPub, certs: certPub, score: pubScore }
+      ];
+      document.getElementById('dashUnitsCompareBody').innerHTML = tambonBreakdown.map(b => {
+        compareExportRows.push({
+          'ลำดับ': b.code, 'กลุ่มเป้าหมาย': b.name, 'บุคลากร(คน)': b.stf, 'นักศึกษา(คน)': b.stu,
+          'ประชาชน(คน)': b.pub, 'คอร์สจบ': b.courses, 'ใบรับรอง': b.certs, 'คะแนนรวม': b.score
+        });
+        return `
+          <tr class="hover:bg-[#FAF8F5]">
+            <td class="px-3 py-2 text-[#6E7B75]">${b.code}</td>
+            <td class="px-3 py-2 font-medium text-[#2F3633]">${b.name}</td>
+            <td class="px-3 py-2 text-center font-semibold text-[#2C5C4E]">${b.stf.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center font-semibold text-[#B55941]">${b.stu.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center text-[#644891]">${b.pub.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center font-bold">${b.courses.toLocaleString()}</td>
+            <td class="px-3 py-2 text-center">${b.certs.toLocaleString()}</td>
+            <td class="px-3 py-2 text-right text-[#6E7B75]">${b.score.toLocaleString()}</td>
+          </tr>
+        `;
+      }).join('');
+    }
 
-    // ตารางสรุป 3 กลุ่ม (Unified Schema)
+    // 5. ตารางสรุป 3 กลุ่ม (คลิกตัวเลขเพื่อเจาะลึกรายชื่อได้ทันที)
     const dgRowsMeta = [
-      { label: 'บุคลากร', page: 'form-staff', badge: 'bg-[#EEFAF5] text-[#277358]', stats: dgStf, isPublic: false },
-      { label: 'นักศึกษา', page: 'form-student', badge: 'bg-[#FFF2EE] text-[#B55039]', stats: dgStu, isPublic: false },
-      { label: 'ประชาชนทั่วไป', page: 'form-public', badge: 'bg-[#F5F1FF] text-[#6649AD]', stats: dgPub, isPublic: true }
+      { key: 'staff', label: 'บุคลากร', page: 'form-staff', badge: 'bg-[#EEFAF5] text-[#277358]', stats: dgStf, isPublic: false },
+      { key: 'student', label: 'นักศึกษา', page: 'form-student', badge: 'bg-[#FFF2EE] text-[#B55039]', stats: dgStu, isPublic: false },
+      { key: 'public', label: 'ประชาชนทั่วไป', page: 'form-public', badge: 'bg-[#F5F1FF] text-[#6649AD]', stats: dgPub, isPublic: true }
     ];
     const sumTierG = dgStf.tierGreen + dgStu.tierGreen + dgPub.tierGreen;
     const sumTierB = dgStf.tierBlue + dgStu.tierBlue + dgPub.tierBlue;
@@ -979,44 +1977,47 @@ async function loadDashboardData() {
     const sumTierGray = dgStf.tierGray + dgStu.tierGray + dgPub.tierGray;
     const sumScore1000 = dgStf.score1000Plus + dgStu.score1000Plus + dgPub.score1000Plus;
 
+    const mkGrpBtn = (cnt, grpKey, tierKey, cls) => cnt > 0
+      ? `<button type="button" onclick="openDashDrilldown({ groupType: '${grpKey}', tier: '${tierKey}' })" class="px-2 py-0.5 rounded-lg font-bold underline decoration-dotted hover:bg-[#FAF8F5] ${cls}" title="คลิกเพื่อเจาะลึกดูรายชื่อ">${cnt.toLocaleString()}</button>`
+      : `<span class="text-gray-400">0</span>`;
+
     document.getElementById('dashDoleGeminiGroupBody').innerHTML = dgRowsMeta.map(m => `
       <tr class="hover:bg-[#FAF8F5]">
         <td class="px-3.5 py-2.5"><span class="px-2.5 py-1 rounded-full font-semibold ${m.badge}">${m.label}</span></td>
-        <td class="px-3.5 py-2.5 text-center font-semibold text-[#2F3633]">${m.stats.total.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(m.stats.total, m.key, '', 'text-[#2F3633]')}</td>
         <td class="px-3.5 py-2.5 text-center">${m.isPublic ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">ไม่เข้าข่าย (AiPASS ตรง)</span>' : `<span class="text-[#277358] font-semibold">${m.stats.doleReady.toLocaleString()}</span> <span class="text-[10px] text-[#6E7B75]">(${m.stats.total > 0 ? ((m.stats.doleReady / m.stats.total) * 100).toFixed(0) : 0}%)</span>`}</td>
         <td class="px-3.5 py-2.5 text-center text-[#6649AD] font-medium">${m.stats.aipassAnyReg.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#A87010] font-semibold">${m.stats.score1000Plus.toLocaleString()} <span class="text-[10px] font-normal text-[#6E7B75]">(${m.stats.total > 0 ? ((m.stats.score1000Plus / m.stats.total) * 100).toFixed(0) : 0}%)</span></td>
-        <td class="px-3.5 py-2.5 text-center font-bold text-[#1B4E3C]">${m.stats.tierGreen.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center font-semibold text-[#3568A3]">${m.stats.tierBlue.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center font-semibold text-[#A87010]">${m.stats.tierYellow.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center font-semibold text-[#B55039]">${m.stats.tierRed.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center font-medium text-[#475569]">${m.stats.tierGray.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(m.stats.tierGreen, m.key, 'green_active', 'text-[#1B4E3C]')}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(m.stats.tierBlue, m.key, 'blue_pipeline', 'text-[#3568A3]')}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(m.stats.tierYellow, m.key, 'yellow_quick_win', 'text-[#A87010]')}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(m.stats.tierRed, m.key, 'red_action', 'text-[#B55039]')}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(m.stats.tierGray, m.key, 'gray_ineligible', 'text-[#475569]')}</td>
         <td class="px-3.5 py-2.5 text-center">
-          <button onclick="switchPage('${m.page}')" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC] text-[#2C5C4E] font-medium hover:bg-[#EBF4F0]">ดูรายการ →</button>
+          <button onclick="switchPage('${m.page}')" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC] text-[#2C5C4E] font-medium hover:bg-[#EBF4F0]">เปิดฟอร์ม →</button>
         </td>
       </tr>
     `).join('') + `
       <tr class="bg-[#FAF8F5] font-bold text-[#2C5C4E] border-t-2 border-[#EAE4DC]">
-        <td class="px-3.5 py-2.5">รวมทั้งจังหวัดลำพูน</td>
-        <td class="px-3.5 py-2.5 text-center">${(dgStf.total + dgStu.total + dgPub.total).toLocaleString()}</td>
+        <td class="px-3.5 py-2.5">รวม (${scope.label})</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(dgStf.total + dgStu.total + dgPub.total, 'all', '', 'text-[#2C5C4E]')}</td>
         <td class="px-3.5 py-2.5 text-center text-[#277358]">${doleConsented4Total.toLocaleString()} <span class="text-[10px] font-normal">(${doleC4Pct}% ของ ${doleDenom})</span></td>
         <td class="px-3.5 py-2.5 text-center text-[#6649AD]">${aipassAll.toLocaleString()}</td>
         <td class="px-3.5 py-2.5 text-center text-[#A87010]">${sumScore1000.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center text-[#1B4E3C]">${sumTierG.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center text-[#3568A3]">${sumTierB.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center text-[#A87010]">${sumTierY.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center text-[#B55039]">${sumTierR.toLocaleString()}</td>
-        <td class="px-3.5 py-2.5 text-center text-[#475569]">${sumTierGray.toLocaleString()}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(sumTierG, 'all', 'green_active', 'text-[#1B4E3C]')}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(sumTierB, 'all', 'blue_pipeline', 'text-[#3568A3]')}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(sumTierY, 'all', 'yellow_quick_win', 'text-[#A87010]')}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(sumTierR, 'all', 'red_action', 'text-[#B55039]')}</td>
+        <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(sumTierGray, 'all', 'gray_ineligible', 'text-[#475569]')}</td>
         <td class="px-3.5 py-2.5 text-center text-[11px] font-normal text-[#6E7B75]">ครบ 3 กลุ่ม</td>
       </tr>
     `;
 
-    // ตาราง Action List แจ้งเตือนกลุ่มเร่งรัดรายอำเภอ (9 หน่วยงาน)
-    const unitActionRows = allUnits.map(u => {
-      const uStf = calcGroupUnifiedStats(allStf.filter(x => x.unit_id === u.unit_id), 'staff');
-      const uStu = calcGroupUnifiedStats(allStu.filter(x => x.unit_id === u.unit_id), 'student');
-      const uPub = calcGroupUnifiedStats(allPub.filter(x => x.unit_id === u.unit_id), 'public');
-
+    // 6. ตารางสรุปและติดตามรายหน่วยย่อย (จังหวัด -> 9 หน่วยงาน | อำเภอ -> ราย ศกร.ระดับตำบล | ตำบล -> แยก 3 กลุ่ม)
+    const buildTrackRowStats = (label, code, stfSub, stuSub, pubSub, clickParams) => {
+      const uStf = calcGroupUnifiedStats(stfSub, 'staff');
+      const uStu = calcGroupUnifiedStats(stuSub, 'student');
+      const uPub = calcGroupUnifiedStats(pubSub, 'public');
       const uDoleDenom = uStf.total + uStu.total;
       const uDoleC4 = uStf.doleReady + uStu.doleReady;
       const uDoleSkipped = uStf.doleSkipped + uStu.doleSkipped;
@@ -1040,34 +2041,91 @@ async function loadDashboardData() {
       if (hints.length === 0) hints.push(uYellow + uRed === 0 ? '✓ สถานะปกติ' : 'ติดตามการยืนยันตัวตน/รับสิทธิ์');
 
       return {
-        unit_id: u.unit_id, unit_code: u.unit_code, unit_name: u.unit_name,
-        doleDenom: uDoleDenom, doleC4: uDoleC4, dolePct: uDolePct, doleSkipped: uDoleSkipped,
+        code, name: label, doleDenom: uDoleDenom, doleC4: uDoleC4, dolePct: uDolePct, doleSkipped: uDoleSkipped,
         green: uGreen, blue: uBlue, yellow: uYellow, red: uRed, gray: uGray,
         priorityScore: uYellow + uRed,
-        hintText: hints.join(' · ')
+        hintText: hints.join(' · '),
+        clickParams
       };
-    });
+    };
 
-    const sortedAction = [...unitActionRows].sort((a, b) => b.priorityScore - a.priorityScore);
+    let trackRows = [];
+    if (scope.level === 'province') {
+      trackRows = allUnits.map(u => buildTrackRowStats(
+        u.unit_name, u.unit_code,
+        allStf.filter(x => x.unit_id === u.unit_id),
+        allStu.filter(x => x.unit_id === u.unit_id),
+        allPub.filter(x => x.unit_id === u.unit_id),
+        `unitId: ${u.unit_id}`
+      ));
+    } else if (scope.level === 'district') {
+      const distSubs = allSubdistricts.filter(s => String(s.unit_id) === String(scope.unitId));
+      if (distSubs.length) {
+        trackRows = distSubs.map((s, idx) => buildTrackRowStats(
+          s.subdistrict_name, String(idx + 1),
+          allStf.filter(x => String(x.subdistrict_id) === String(s.subdistrict_id)),
+          allStu.filter(x => String(x.subdistrict_id) === String(s.subdistrict_id)),
+          allPub.filter(x => String(x.subdistrict_id) === String(s.subdistrict_id)),
+          `unitId: ${scope.unitId}, subdistrictId: '${s.subdistrict_id}'`
+        ));
+        const noSubStf = allStf.filter(x => !x.subdistrict_id);
+        const noSubStu = allStu.filter(x => !x.subdistrict_id);
+        const noSubPub = allPub.filter(x => !x.subdistrict_id);
+        if (noSubStf.length || noSubStu.length || noSubPub.length) {
+          trackRows.push(buildTrackRowStats(
+            'ประจำสำนักงานอำเภอ (ไม่ระบุตำบล)', '-',
+            noSubStf, noSubStu, noSubPub,
+            `unitId: ${scope.unitId}, subdistrictId: '__none__'`
+          ));
+        }
+      } else {
+        trackRows = [
+          buildTrackRowStats('บุคลากร', '1', allStf, [], [], `unitId: ${scope.unitId}, groupType: 'staff'`),
+          buildTrackRowStats('นักศึกษา', '2', [], allStu, [], `unitId: ${scope.unitId}, groupType: 'student'`),
+          buildTrackRowStats('ประชาชนทั่วไป', '3', [], [], allPub, `unitId: ${scope.unitId}, groupType: 'public'`)
+        ];
+      }
+    } else {
+      trackRows = [
+        buildTrackRowStats('บุคลากรในตำบล', '1', allStf, [], [], `unitId: ${scope.unitId}, subdistrictId: '${scope.subdistrictId}', groupType: 'staff'`),
+        buildTrackRowStats('นักศึกษาในตำบล', '2', [], allStu, [], `unitId: ${scope.unitId}, subdistrictId: '${scope.subdistrictId}', groupType: 'student'`),
+        buildTrackRowStats('ประชาชนทั่วไปในตำบล', '3', [], [], allPub, `unitId: ${scope.unitId}, subdistrictId: '${scope.subdistrictId}', groupType: 'public'`)
+      ];
+    }
+
+    const sortedAction = [...trackRows].sort((a, b) => b.priorityScore - a.priorityScore);
+    const mkTrackBtn = (cnt, paramsStr, tierKey, cls) => cnt > 0
+      ? `<button type="button" onclick="openDashDrilldown({ ${paramsStr}, tier: '${tierKey}' })" class="px-2 py-0.5 rounded-lg font-bold underline decoration-dotted hover:bg-[#FAF8F5] ${cls}" title="คลิกเพื่อเจาะลึกดูรายชื่อ">${cnt.toLocaleString()}</button>`
+      : `<span class="text-gray-400">0</span>`;
+
     document.getElementById('dashActionListBody').innerHTML = sortedAction.map(u => `
       <tr class="hover:bg-[#FAF8F5]">
-        <td class="px-3 py-2.5 font-medium text-[#2F3633]">${u.unit_name}</td>
+        <td class="px-3 py-2.5 font-medium text-[#2F3633]">${u.name}</td>
         <td class="px-3 py-2.5 text-center"><span class="font-semibold text-[#277358]">${u.dolePct}%</span> <span class="text-[10px] text-[#6E7B75]">(${u.doleC4}/${u.doleDenom})</span></td>
-        <td class="px-3 py-2.5 text-center font-semibold text-[#1B4E3C]">${u.green}</td>
-        <td class="px-3 py-2.5 text-center text-[#3568A3]">${u.blue}</td>
-        <td class="px-3 py-2.5 text-center font-bold text-[#A87010]">${u.yellow}</td>
-        <td class="px-3 py-2.5 text-center font-bold text-[#B55039]">${u.red}</td>
+        <td class="px-3 py-2.5 text-center">${mkTrackBtn(u.green, u.clickParams, 'green_active', 'text-[#1B4E3C]')}</td>
+        <td class="px-3 py-2.5 text-center">${mkTrackBtn(u.blue, u.clickParams, 'blue_pipeline', 'text-[#3568A3]')}</td>
+        <td class="px-3 py-2.5 text-center">${mkTrackBtn(u.yellow, u.clickParams, 'yellow_quick_win', 'text-[#A87010]')}</td>
+        <td class="px-3 py-2.5 text-center">${mkTrackBtn(u.red, u.clickParams, 'red_action', 'text-[#B55039]')}</td>
+        <td class="px-3 py-2.5 text-center">${mkTrackBtn(u.gray, u.clickParams, 'gray_ineligible', 'text-[#475569]')}</td>
         <td class="px-3 py-2.5 text-[11px] text-[#4A5550]">${u.hintText}</td>
+        <td class="px-3 py-2.5 text-center whitespace-nowrap">
+          <button type="button" onclick="openDashDrilldown({ ${u.clickParams}, tier: '${u.priorityScore > 0 ? 'need_followup' : ''}' })" class="px-2.5 py-1 rounded-lg bg-[#EEFAF5] border border-[#C6ECDC] text-[#277358] font-medium hover:bg-[#DCF3E9]">ดูรายชื่อ →</button>
+        </td>
       </tr>
     `).join('');
 
+    // เรนเดอร์ตารางเจาะลึกรายชื่อด้านล่างแดชบอร์ด
+    updateExecutivePresetHighlight();
+    renderDashDrilldown();
+
     // Cache สำหรับ Export Excel
     dashSummaryCache.groups = [
-      { 'กลุ่มเป้าหมาย': 'บุคลากร', 'ผู้เข้าอบรม(คน)': stfPeople, 'คะแนนรวม': stfScore, 'ใบรับรอง': certStf, 'คอร์ส': sumStaff, 'บทเรียน': stfLessons, 'DOLE LD เรียบร้อย': dgStf.doleReady, 'Gemini Active/รอเปิด': dgStf.gemYes },
-      { 'กลุ่มเป้าหมาย': 'นักศึกษา (รวม 4 ระดับ)', 'ผู้เข้าอบรม(คน)': stuPeople, 'คะแนนรวม': stuScore, 'ใบรับรอง': certStu, 'คอร์ส': stuCourses, 'บทเรียน': stuLessons, 'DOLE LD เรียบร้อย': dgStu.doleReady, 'Gemini Active/รอเปิด': dgStu.gemYes },
-      { 'กลุ่มเป้าหมาย': 'ประชาชนทั่วไป', 'ผู้เข้าอบรม(คน)': pubPeople, 'คะแนนรวม': pubScore, 'ใบรับรอง': certPub, 'คอร์ส': sumPub, 'บทเรียน': pubLessons, 'DOLE LD เรียบร้อย': 'NOT_APPLICABLE', 'Gemini Active/รอเปิด': dgPub.gemYes }
+      { 'พื้นที่': scope.label, 'กลุ่มเป้าหมาย': 'บุคลากร', 'ผู้เข้าอบรม(คน)': stfPeople, 'คะแนนรวม': stfScore, 'ใบรับรอง': certStf, 'คอร์ส': sumStaff, 'บทเรียน': stfLessons, 'DOLE LD เรียบร้อย': dgStf.doleReady, 'Gemini Active/รอเปิด': dgStf.gemYes },
+      { 'พื้นที่': scope.label, 'กลุ่มเป้าหมาย': 'นักศึกษา (รวม 4 ระดับ)', 'ผู้เข้าอบรม(คน)': stuPeople, 'คะแนนรวม': stuScore, 'ใบรับรอง': certStu, 'คอร์ส': stuCourses, 'บทเรียน': stuLessons, 'DOLE LD เรียบร้อย': dgStu.doleReady, 'Gemini Active/รอเปิด': dgStu.gemYes },
+      { 'พื้นที่': scope.label, 'กลุ่มเป้าหมาย': 'ประชาชนทั่วไป', 'ผู้เข้าอบรม(คน)': pubPeople, 'คะแนนรวม': pubScore, 'ใบรับรอง': certPub, 'คอร์ส': sumPub, 'บทเรียน': pubLessons, 'DOLE LD เรียบร้อย': 'NOT_APPLICABLE', 'Gemini Active/รอเปิด': dgPub.gemYes }
     ];
     dashSummaryCache.doleGeminiGroups = dgRowsMeta.map(m => ({
+      'พื้นที่': scope.label,
       'กลุ่มเป้าหมาย': m.label,
       'ผู้รายงานทั้งหมด(คน)': m.stats.total,
       'DOLE LD เรียบร้อย (ครบ 4 ข้อ/สมัครเดิม)': m.isPublic ? 'NOT_APPLICABLE' : m.stats.doleReady,
@@ -1076,33 +2134,25 @@ async function loadDashboardData() {
       'รอเปิดบัญชี TH AI Passport (ผ่าน DOLE LD)': m.isPublic ? 'NOT_APPLICABLE' : m.stats.gemWaitingAccount,
       'คะแนนถึง 1,000+ (พร้อมรับสิทธิ์)': m.stats.score1000Plus,
       'ครบ 1,000 รอกดรับสิทธิ์': m.stats.readyToClaim1000,
-      'สีเขียว (Active)': m.stats.tierGreen,
-      'สีฟ้า (In Pipeline)': m.stats.tierBlue,
-      'สีเหลือง (Quick Win)': m.stats.tierYellow,
-      'สีแดง (Action Required)': m.stats.tierRed,
+      'ใช้งานครบทั้งระบบแล้ว': m.stats.tierGreen,
+      'รอเปิดบัญชี / รอเปิดสิทธิ์': m.stats.tierBlue,
+      'กำลังดำเนินการ (เร่งรัดได้)': m.stats.tierYellow,
+      'ยังไม่ดำเนินการ / กดข้าม': m.stats.tierRed,
       'ไม่เข้าเกณฑ์ (<15 ปี/ต่างด้าว)': m.stats.tierGray,
       'DOLE LD รหัส G-Code (ต่างด้าว)': m.isPublic ? 'NOT_APPLICABLE' : m.stats.doleGcode
     }));
     dashSummaryCache.doleGeminiUnits = sortedAction.map(u => ({
-      'รหัส': u.unit_code, 'หน่วยงาน': u.unit_name,
+      'รหัส/ลำดับ': u.code, 'หน่วยงาน/พื้นที่ย่อย': u.name,
       'กลุ่มเป้าหมาย DOLE LD (บุคลากร+นศ.)': u.doleDenom,
       'DOLE LD เรียบร้อย (ครบ 4 ข้อ/สมัครเดิม)': u.doleC4,
       'ร้อยละ DOLE LD เรียบร้อย (%)': u.dolePct,
       'กลุ่มกดข้ามขั้นตอนนี้': u.doleSkipped,
-      'สีเขียว Active': u.green, 'สีฟ้า In Pipeline': u.blue, 'สีเหลือง Quick Win': u.yellow, 'สีแดง Action': u.red, 'ไม่เข้าเกณฑ์ (<15/ต่างด้าว)': u.gray,
+      'ใช้งานครบแล้ว': u.green, 'รอเปิดบัญชี/สิทธิ์': u.blue, 'กำลังดำเนินการ (เร่งรัดได้)': u.yellow, 'ยังไม่ดำเนินการ/กดข้าม': u.red, 'ไม่เข้าเกณฑ์ (<15/ต่างด้าว)': u.gray,
       'ประเด็นเร่งรัด': u.hintText
     }));
-    dashSummaryCache.units = areaRows.map(r => {
-      const ua = unitActionRows.find(x => x.unit_id === r.unit_id) || {};
-      return {
-        'รหัส': r.unit_code, 'หน่วยงาน': r.unit_name, 'บุคลากร(คน)': r.staff_registered,
-        'นักศึกษา(คน)': r.student_registered, 'ประชาชน(คน)': r.public_registered,
-        'คอร์สจบ': r.courses_completed, 'ใบรับรอง': r.certs_attached, 'คะแนนรวมบุคลากร': r.staff_score,
-        'DOLE LD เรียบร้อย (%)': ua.dolePct || '0.0', 'Active (สีเขียว)': ua.green || 0
-      };
-    });
+    dashSummaryCache.units = compareExportRows;
 
-    // 4. เป้าหมายนักศึกษา (Top-Down)
+    // 7. เป้าหมายนักศึกษา (Top-Down) ตามระดับพื้นที่ (จังหวัด / อำเภอ / ตำบล)
     document.getElementById('grp-staff').textContent = sumStaff.toLocaleString();
     document.getElementById('grp-primary').textContent = sumPri.toLocaleString();
     document.getElementById('grp-junior').textContent = sumJun.toLocaleString();
@@ -1111,14 +2161,29 @@ async function loadDashboardData() {
     document.getElementById('grp-public').textContent = sumPub.toLocaleString();
 
     let qGrand = 0, qPrison = 0, qNet = 0, qPri = 0, qJun = 0, qSen = 0, qVoc = 0;
-    (reconRes.data || []).forEach(r => {
-      qGrand += Number(r.target_total || 0);
-      qPrison += Number(r.prison_total || 0);
-      qPri += Number(r.target_primary || 0);
-      qJun += Number(r.target_junior || 0);
-      qSen += Number(r.target_senior || 0);
-      qVoc += Number(r.target_vocational || 0);
-    });
+    if (scope.level === 'subdistrict') {
+      const sq = (subQuotaRes.data || []).find(x => String(x.subdistrict_id) === String(scope.subdistrictId));
+      if (sq) {
+        qPri = Number(sq.qty_primary || 0);
+        qJun = Number(sq.qty_junior || 0);
+        qSen = Number(sq.qty_senior || 0);
+        qVoc = Number(sq.qty_vocational || 0);
+        qGrand = qPri + qJun + qSen + qVoc;
+        qPrison = (scope.subObj && scope.subObj.subdistrict_type === 'prison') ? qGrand : 0;
+      }
+    } else {
+      const filteredRecon = scope.level === 'district'
+        ? (reconRes.data || []).filter(r => String(r.unit_id) === String(scope.unitId))
+        : (reconRes.data || []);
+      filteredRecon.forEach(r => {
+        qGrand += Number(r.target_total || 0);
+        qPrison += Number(r.prison_total || 0);
+        qPri += Number(r.target_primary || 0);
+        qJun += Number(r.target_junior || 0);
+        qSen += Number(r.target_senior || 0);
+        qVoc += Number(r.target_vocational || 0);
+      });
+    }
     qNet = Math.max(0, qGrand - qPrison);
 
     document.getElementById('dash-quota-grand').textContent = qGrand.toLocaleString();
@@ -1137,16 +2202,27 @@ async function loadDashboardData() {
 // ======================== PAGE 1B: DUAL-TRACK INFOGRAPHIC (1 PAGE) ========================
 async function loadInfographicPage() {
   try {
-    const [stfRes, stuRes, pubRes, viewRes] = await Promise.all([
+    syncScopeControlsToUser();
+    const scope = getActiveDashboardScope();
+
+    const [stfRes, stuRes, pubRes, recRes] = await Promise.all([
       db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true),
       db.from('learners_students').select('*').eq('academic_term', activeTermCode),
       db.from('learners_public').select('*'),
-      db.from('v_export_course_graduates').select('*')
+      db.from('learning_records').select('unit_id, subdistrict_id, record_mode').eq('term_id', activeTermId)
     ]);
 
-    const allStf = stfRes.data || [];
-    const allStu = stuRes.data || [];
-    const allPub = pubRes.data || [];
+    const matchesScope = (row) => {
+      if (scope.unitId && String(row.unit_id) !== String(scope.unitId)) return false;
+      if (scope.subdistrictId && String(row.subdistrict_id) !== String(scope.subdistrictId)) return false;
+      return true;
+    };
+
+    const allStf = (stfRes.data || []).filter(matchesScope);
+    const allStu = (stuRes.data || []).filter(matchesScope);
+    const allPub = (pubRes.data || []).filter(matchesScope);
+    const scopedRecs = (recRes.data || []).filter(matchesScope);
+
     const stfStu = [...allStf.map(r => ({ ...r, _g: 'staff' })), ...allStu.map(r => ({ ...r, _g: 'student' }))];
     const allCombined = [...stfStu, ...allPub.map(r => ({ ...r, _g: 'public' }))];
 
@@ -1155,7 +2231,7 @@ async function loadInfographicPage() {
     const sPub = calcGroupUnifiedStats(allPub, 'public');
 
     const totalAll = allCombined.length;
-    const totalCourses = (viewRes.data || []).reduce((s, r) => s + Number(r['รวม'] || 0), 0);
+    const totalCourses = scopedRecs.filter(r => r.record_mode === 'course_completed').length;
     const totalScore = allCombined.reduce((s, r) => s + Number(r.aipass_score || 0), 0);
     const totalLessons = allCombined.reduce((s, r) => s + Number(r.aipass_lessons || 0), 0);
 
@@ -1165,6 +2241,13 @@ async function loadInfographicPage() {
     const tR = sStf.tierRed + sStu.tierRed + sPub.tierRed;
     const tGr = sStf.tierGray + sStu.tierGray + sPub.tierGray;
     const eligibleAll = Math.max(0, totalAll - tGr);
+
+    const badgeEl = document.getElementById('info-scope-badge');
+    if (badgeEl) {
+      badgeEl.textContent = scope.level === 'province'
+        ? 'สำนักงานส่งเสริมการเรียนรู้ประจำจังหวัดลำพูน (ทั้งจังหวัด)'
+        : (scope.level === 'district' ? `${scope.label} (ภาพรวมระดับอำเภอ)` : `${scope.label} · ${scope.unitObj ? scope.unitObj.unit_name : ''}`);
+    }
 
     // Header & Zone 1
     document.getElementById('info-updated-at').textContent = new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
@@ -1191,7 +2274,7 @@ async function loadInfographicPage() {
       if (barGrEl) barGrEl.style.width = `${(tGr / totalAll) * 100}%`;
     }
 
-    // Zone 2: Staff + Student (DOLE LD Track — Denominator EXCLUDES Public!)
+    // Zone 2: Staff + Student (DOLE LD Track)
     const z2Denom = sStf.total + sStu.total;
     const z2DoleReg = sStf.doleReg + sStu.doleReg;
     const z2C4 = sStf.doleReady + sStu.doleReady;
@@ -1234,7 +2317,7 @@ async function loadInfographicPage() {
       renderMiniBar('ไม่เข้าเกณฑ์รับสิทธิ์ (อายุต่ำกว่า 15 ปี / คนต่างด้าว)', sStf.gemIneligible + sStu.gemIneligible, z2Denom, 'bg-[#94A3B8]')
     ].join('');
 
-    // Zone 3: Public Track (Direct AiPASS)
+    // Zone 3: Public Track
     const pubTotal = sPub.total;
     const chTeacher = allPub.filter(x => x.citizen_channel === 'teacher_support').length;
     const chLib = allPub.filter(x => x.citizen_channel === 'library_center').length;
@@ -1252,26 +2335,59 @@ async function loadInfographicPage() {
       renderMiniBar('สมัครและเรียนรู้ด้วยตนเองผ่านสื่อประชาสัมพันธ์', chSelf, pubTotal, 'bg-[#34D399]')
     ].join('');
 
-    const distUnits = allUnits.filter(u => u.unit_type === 'district');
-    document.getElementById('info-z3-district-list').innerHTML = distUnits.map(u => {
-      const cnt = allPub.filter(x => x.unit_id === u.unit_id).length;
-      return `<div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC]"><span class="truncate text-[#4A5550]">${u.unit_name.replace('สกร.ระดับอำเภอ', 'อ.')}</span><strong class="text-[#6649AD] shrink-0">${cnt} คน</strong></div>`;
-    }).join('');
+    const z3DistTitle = document.getElementById('info-z3-dist-title');
+    if (scope.level === 'province') {
+      if (z3DistTitle) z3DistTitle.textContent = 'จำนวนประชาชนที่ลงทะเบียนแยกรายอำเภอ';
+      const distUnits = allUnits.filter(u => u.unit_type === 'district');
+      document.getElementById('info-z3-district-list').innerHTML = distUnits.map(u => {
+        const cnt = allPub.filter(x => x.unit_id === u.unit_id).length;
+        return `<div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC]"><span class="truncate text-[#4A5550]">${u.unit_name.replace('สกร.ระดับอำเภอ', 'อ.')}</span><strong class="text-[#6649AD] shrink-0">${cnt} คน</strong></div>`;
+      }).join('');
+    } else if (scope.level === 'district') {
+      if (z3DistTitle) z3DistTitle.textContent = `จำนวนประชาชนที่ลงทะเบียนแยกราย ศกร.ระดับตำบล (${scope.label})`;
+      const distSubs = allSubdistricts.filter(s => String(s.unit_id) === String(scope.unitId));
+      document.getElementById('info-z3-district-list').innerHTML = distSubs.map(s => {
+        const cnt = allPub.filter(x => String(x.subdistrict_id) === String(s.subdistrict_id)).length;
+        return `<div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white border border-[#EAE4DC]"><span class="truncate text-[#4A5550]">${s.subdistrict_name}</span><strong class="text-[#6649AD] shrink-0">${cnt} คน</strong></div>`;
+      }).join('') || '<p class="text-[#6E7B75] col-span-2">ไม่มีตำบลในสังกัด</p>';
+    } else {
+      if (z3DistTitle) z3DistTitle.textContent = `จำนวนประชาชนในพื้นที่ (${scope.label})`;
+      document.getElementById('info-z3-district-list').innerHTML = `<div class="col-span-2 flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-[#EAE4DC]"><span class="text-[#4A5550]">${scope.label}</span><strong class="text-[#6649AD]">${pubTotal.toLocaleString()} คน</strong></div>`;
+    }
 
-    // Zone 4 Left: Ranking Districts by Complete 3-System Active Rate (DOLE LD + AiPASS + Gemini)
+    // Zone 4 Left: Ranking adapts to scope (Province -> 9 units | District -> Tambons | Subdistrict -> 3 groups)
     const medals = ['🥇', '🥈', '🥉'];
-    const rankRows = allUnits.map(u => {
-      const uStf = allStf.filter(x => x.unit_id === u.unit_id);
-      const uStu = allStu.filter(x => x.unit_id === u.unit_id);
-      const uPub = allPub.filter(x => x.unit_id === u.unit_id);
-      const st1 = calcGroupUnifiedStats(uStf, 'staff');
-      const st2 = calcGroupUnifiedStats(uStu, 'student');
-      const st3 = calcGroupUnifiedStats(uPub, 'public');
-      const tot = st1.total + st2.total + st3.total;
-      const green = st1.tierGreen + st2.tierGreen + st3.tierGreen;
-      const pct = tot > 0 ? (green / tot) * 100 : 0;
-      return { name: u.unit_name, total: tot, green, pct };
-    }).sort((a, b) => b.pct - a.pct || b.green - a.green);
+    const z4RankTitle = document.getElementById('info-z4-rank-title');
+    let rankRows = [];
+    if (scope.level === 'province') {
+      if (z4RankTitle) z4RankTitle.textContent = 'อันดับหน่วยงานที่มีความสมบูรณ์ครบทั้ง 3 ระบบสูงสุด (DOLE LD + AiPASS + Gemini)';
+      rankRows = allUnits.map(u => {
+        const st1 = calcGroupUnifiedStats(allStf.filter(x => x.unit_id === u.unit_id), 'staff');
+        const st2 = calcGroupUnifiedStats(allStu.filter(x => x.unit_id === u.unit_id), 'student');
+        const st3 = calcGroupUnifiedStats(allPub.filter(x => x.unit_id === u.unit_id), 'public');
+        const tot = Math.max(0, (st1.total + st2.total + st3.total) - (st1.tierGray + st2.tierGray + st3.tierGray));
+        const green = st1.tierGreen + st2.tierGreen + st3.tierGreen;
+        return { name: u.unit_name, total: tot, green, pct: tot > 0 ? (green / tot) * 100 : 0 };
+      }).sort((a, b) => b.pct - a.pct || b.green - a.green);
+    } else if (scope.level === 'district') {
+      if (z4RankTitle) z4RankTitle.textContent = `อันดับ ศกร.ระดับตำบลที่มีความสมบูรณ์ครบทั้ง 3 ระบบสูงสุด (${scope.label})`;
+      const distSubs = allSubdistricts.filter(s => String(s.unit_id) === String(scope.unitId));
+      rankRows = distSubs.map(s => {
+        const st1 = calcGroupUnifiedStats(allStf.filter(x => String(x.subdistrict_id) === String(s.subdistrict_id)), 'staff');
+        const st2 = calcGroupUnifiedStats(allStu.filter(x => String(x.subdistrict_id) === String(s.subdistrict_id)), 'student');
+        const st3 = calcGroupUnifiedStats(allPub.filter(x => String(x.subdistrict_id) === String(s.subdistrict_id)), 'public');
+        const tot = Math.max(0, (st1.total + st2.total + st3.total) - (st1.tierGray + st2.tierGray + st3.tierGray));
+        const green = st1.tierGreen + st2.tierGreen + st3.tierGreen;
+        return { name: s.subdistrict_name, total: tot, green, pct: tot > 0 ? (green / tot) * 100 : 0 };
+      }).sort((a, b) => b.pct - a.pct || b.green - a.green);
+    } else {
+      if (z4RankTitle) z4RankTitle.textContent = `ความสมบูรณ์ครบทั้ง 3 ระบบแยกตามกลุ่มเป้าหมาย (${scope.label})`;
+      rankRows = [
+        { name: 'บุคลากร', total: sStf.total, green: sStf.tierGreen, pct: sStf.total > 0 ? (sStf.tierGreen / sStf.total) * 100 : 0 },
+        { name: 'นักศึกษา (เฉพาะผู้เข้าเกณฑ์)', total: Math.max(0, sStu.total - sStu.tierGray), green: sStu.tierGreen, pct: (sStu.total - sStu.tierGray) > 0 ? (sStu.tierGreen / (sStu.total - sStu.tierGray)) * 100 : 0 },
+        { name: 'ประชาชนทั่วไป', total: sPub.total, green: sPub.tierGreen, pct: sPub.total > 0 ? (sPub.tierGreen / sPub.total) * 100 : 0 }
+      ];
+    }
 
     document.getElementById('info-z4-ranking').innerHTML = rankRows.map((r, i) => `
       <div class="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
@@ -1286,22 +2402,21 @@ async function loadInfographicPage() {
       </div>
     `).join('');
 
-    // Zone 4 Right: Bottleneck Analysis (Top issue_flags across all groups)
+    // Zone 4 Right: Bottleneck Analysis
     const flagCounts = {};
     allCombined.forEach(r => {
       const flags = parseJsonArrayField(r.issue_flags);
       flags.forEach(f => {
-        if (f === 'email_valid') return; // Positive check, not a bottleneck
+        if (f === 'email_valid') return;
         flagCounts[f] = (flagCounts[f] || 0) + 1;
       });
     });
-    // Also include skipped count as bottleneck if not explicitly checked
     const sortedFlags = Object.entries(flagCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
     const bnBox = document.getElementById('info-z4-bottlenecks');
     if (!sortedFlags.length) {
       bnBox.innerHTML = `
         <div class="p-4 rounded-2xl bg-[#EEFAF5]/70 border border-[#C6ECDC] text-center text-[#277358]">
-          <p class="font-semibold">ยังไม่พบรายการอุปสรรคที่บันทึกเข้ามาในรอบนี้</p>
+          <p class="font-semibold">ยังไม่พบรายการอุปสรรคที่บันทึกเข้ามาในพื้นที่นี้</p>
           <p class="text-[11px] text-[#558A76] mt-1">เมื่อบุคลากร นักศึกษา หรือประชาชนระบุอุปสรรคในข้อ 4 ระบบจะสรุปอันดับปัญหาให้อัตโนมัติ</p>
         </div>
       `;
@@ -1418,20 +2533,89 @@ function getStatusTextThai(kind, val, groupType = 'staff') {
   return (dict[kind] && dict[kind][val]) || '-';
 }
 
+function populateGroupReportSubdistricts(groupType) {
+  const access = getUserAccessScope();
+  const unitSel = document.getElementById(`rep-${groupType}-unit`);
+  const subSel = document.getElementById(`rep-${groupType}-sub`);
+  if (!subSel) return;
+
+  const uVal = unitSel ? unitSel.value : '';
+  if (!access.canSelectSub && access.lockedSubId) {
+    const ownSub = allSubdistricts.find(s => String(s.subdistrict_id) === String(access.lockedSubId));
+    subSel.innerHTML = ownSub
+      ? `<option value="${ownSub.subdistrict_id}">${ownSub.subdistrict_name}</option>`
+      : '<option value="">ศกร.ระดับตำบลของตนเอง</option>';
+    subSel.value = access.lockedSubId;
+    subSel.disabled = true;
+    return;
+  }
+
+  if (!uVal) {
+    subSel.innerHTML = '<option value="">ทุก ศกร.ระดับตำบล</option>';
+    subSel.value = '';
+    subSel.disabled = !access.canSelectSub;
+    return;
+  }
+
+  const subs = allSubdistricts.filter(s => String(s.unit_id) === String(uVal));
+  if (!subs.length) {
+    subSel.innerHTML = '<option value="">ไม่มีตำบลในสังกัด</option>';
+    subSel.value = '';
+    subSel.disabled = true;
+    return;
+  }
+  subSel.innerHTML = '<option value="">ทุก ศกร.ระดับตำบล</option>' +
+    subs.map(s => `<option value="${s.subdistrict_id}">${s.subdistrict_name}</option>`).join('') +
+    '<option value="__none__">ไม่ระบุ ศกร.ระดับตำบล</option>';
+  subSel.disabled = !access.canSelectSub;
+}
+
+function onGroupReportUnitChange(groupType) {
+  populateGroupReportSubdistricts(groupType);
+  renderGroupReportTable(groupType);
+}
+
 async function loadGroupReportList(groupType) {
   try {
-    let data = [];
+    const access = getUserAccessScope();
+    applyFormScopeLocks();
+
+    let query;
     if (groupType === 'staff') {
-      const res = await db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true).order('staff_id', { ascending: false });
-      data = res.data || [];
+      query = db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true).order('staff_id', { ascending: false });
     } else if (groupType === 'student') {
-      const res = await db.from('learners_students').select('*').eq('academic_term', activeTermCode).order('student_id', { ascending: false });
-      data = res.data || [];
-    } else if (groupType === 'public') {
-      const res = await db.from('learners_public').select('*').order('public_id', { ascending: false });
-      data = res.data || [];
+      query = db.from('learners_students').select('*').eq('academic_term', activeTermCode).order('student_id', { ascending: false });
+    } else {
+      query = db.from('learners_public').select('*').order('public_id', { ascending: false });
     }
+
+    // บังคับล็อกข้อมูลระดับ DB Query ตามสิทธิ์อำเภอ/ตำบล
+    if (access.isLocked && access.lockedUnitId) {
+      query = query.eq('unit_id', parseInt(access.lockedUnitId));
+    }
+    if (access.isLocked && access.lockedSubId) {
+      query = query.eq('subdistrict_id', parseInt(access.lockedSubId));
+    }
+
+    const res = await query;
+    const data = res.data || [];
     groupReportCache[groupType] = data;
+
+    // ล็อก Dropdown ตัวกรองอำเภอ/ตำบลตามสิทธิ์
+    const unitSel = document.getElementById(`rep-${groupType}-unit`);
+    if (unitSel) {
+      if (!access.canSelectUnit && access.lockedUnitId) {
+        const ownUnit = allUnits.find(u => String(u.unit_id) === String(access.lockedUnitId));
+        unitSel.innerHTML = ownUnit
+          ? `<option value="${ownUnit.unit_id}">${ownUnit.unit_name}</option>`
+          : '<option value="">หน่วยงานของตนเอง</option>';
+        unitSel.value = access.lockedUnitId;
+        unitSel.disabled = true;
+      } else {
+        unitSel.disabled = false;
+      }
+    }
+    populateGroupReportSubdistricts(groupType);
 
     const st = calcGroupUnifiedStats(data, groupType);
     document.getElementById(`rep-${groupType}-total`).textContent = `${st.total.toLocaleString()} คน`;
@@ -1451,12 +2635,17 @@ function getFilteredGroupRows(groupType) {
   const rows = groupReportCache[groupType] || [];
   const kw = (document.getElementById(`rep-${groupType}-search`)?.value || '').toLowerCase().trim();
   const unitVal = document.getElementById(`rep-${groupType}-unit`)?.value || '';
+  const subVal = document.getElementById(`rep-${groupType}-sub`)?.value || '';
   const tierVal = document.getElementById(`rep-${groupType}-tier`)?.value || '';
   const gemVal = document.getElementById(`rep-${groupType}-gem`)?.value || '';
   const levelVal = groupType === 'student' ? (document.getElementById('rep-student-level')?.value || '') : '';
 
   return rows.filter(r => {
     if (unitVal && String(r.unit_id) !== String(unitVal)) return false;
+    if (subVal) {
+      if (subVal === '__none__') { if (r.subdistrict_id) return false; }
+      else if (String(r.subdistrict_id) !== String(subVal)) return false;
+    }
     if (tierVal && classifyRecordStatus4Color(r, groupType) !== tierVal) return false;
     if (gemVal && getEffectiveGeminiStatus(r, groupType) !== gemVal) return false;
     if (levelVal && r.education_level !== levelVal) return false;
@@ -2584,15 +3773,20 @@ function exportDirectiveExcel() {
 
 // ======================== PAGE 3: 2-TIER VERIFICATION WORKFLOW ========================
 function loadVerificationPage() {
+  const access = getUserAccessScope();
   const distSel = document.getElementById('verifyDistrictSelect');
-  if (currentUser && (currentUser.role === 'district_admin' || currentUser.role === 'subdistrict_admin')) {
-    distSel.value = currentUser.unit_id;
+  const provTabBtn = document.getElementById('vtab-province');
+  if (provTabBtn) provTabBtn.classList.toggle('hidden', access.isLocked);
+  if (access.isLocked) switchVerifyTab('district');
+
+  if (access.isLocked && access.lockedUnitId) {
+    distSel.value = access.lockedUnitId;
     distSel.disabled = true;
   } else {
     distSel.disabled = false;
   }
   loadDistrictVerificationView();
-  loadProvinceVerificationView();
+  if (!access.isLocked) loadProvinceVerificationView();
 }
 
 function switchVerifyTab(tab) {
@@ -2608,7 +3802,8 @@ async function loadDistrictVerificationView() {
   const unitId = parseInt(document.getElementById('verifyDistrictSelect').value);
   if (!unitId) return;
 
-  const subs = allSubdistricts.filter(s => s.unit_id === unitId);
+  const access = getUserAccessScope();
+  const subs = allSubdistricts.filter(s => s.unit_id === unitId && (!access.lockedSubId || String(s.subdistrict_id) === String(access.lockedSubId)));
   const [submRes, recRes, stfRes] = await Promise.all([
     db.from('unit_report_submissions').select('*').eq('term_id', activeTermId).eq('round_id', activeRoundId).eq('unit_id', unitId),
     db.from('learning_records').select('subdistrict_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId).eq('unit_id', unitId),
@@ -3150,6 +4345,16 @@ async function toggleUserActive(staffId, nextActive) {
   await loadUsersManagement();
 }
 
+function updateAddUserSubdistricts() {
+  const uEl = document.getElementById('au-unit');
+  const sEl = document.getElementById('au-sub');
+  if (!uEl || !sEl) return;
+  const uId = parseInt(uEl.value);
+  const subs = allSubdistricts.filter(s => s.unit_id === uId && s.subdistrict_type === 'tambon');
+  sEl.innerHTML = '<option value="">— ประจำสำนักงาน (ไม่ระบุตำบล) —</option>' +
+    subs.map(s => `<option value="${s.subdistrict_id}">${s.subdistrict_name}</option>`).join('');
+}
+
 async function openAddUserModal() {
   const unitOpts = allUnits
     .filter(u => currentUser.role === 'super_admin' || u.unit_id === currentUser.unit_id)
@@ -3157,26 +4362,41 @@ async function openAddUserModal() {
 
   const { value: val } = await Swal.fire({
     title: 'เพิ่มบัญชีผู้ใช้งานใหม่',
+    width: 560,
     html: `
       <div class="text-left text-xs space-y-2.5">
         <div class="grid grid-cols-2 gap-2">
-          <div><label class="block text-gray-600 mb-1">Username *</label><input id="au-user" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น staff001"></div>
+          <div><label class="block text-gray-600 mb-1">Username *</label><input id="au-user" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น staff001 หรือ t510101"></div>
           <div><label class="block text-gray-600 mb-1">รหัสผ่านเริ่มต้น *</label><input id="au-pwd" class="w-full px-3 py-2 border rounded-xl" value="lpn2569"></div>
         </div>
         <div><label class="block text-gray-600 mb-1">ชื่อ-สกุล *</label><input id="au-name" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น นายสมชาย ใจดี"></div>
         <div class="grid grid-cols-2 gap-2">
           <div><label class="block text-gray-600 mb-1">ตำแหน่ง</label><input id="au-pos" class="w-full px-3 py-2 border rounded-xl" placeholder="ครู ศกร.ระดับตำบล"></div>
-          <div><label class="block text-gray-600 mb-1">บทบาท</label>
-            <select id="au-role" class="w-full px-3 py-2 border rounded-xl">
-              <option value="staff">บุคลากร</option>
-              <option value="subdistrict_admin">ผู้ดูแล ศกร.ระดับตำบล</option>
-              ${currentUser.role === 'super_admin' ? '<option value="district_admin">แอดมินอำเภอ</option>' : ''}
+          <div><label class="block text-gray-600 mb-1">ประเภทบุคลากร</label>
+            <select id="au-cat" class="w-full px-3 py-2 border rounded-xl">
+              <option value="ผู้บริหาร">ผู้บริหาร</option>
+              <option value="ข้าราชการครู">ข้าราชการครู</option>
+              <option value="บุคลากรทางการศึกษาอื่น">บุคลากรทางการศึกษาอื่น</option>
+              <option value="พนักงานราชการ" selected>พนักงานราชการ</option>
+              <option value="ลูกจ้างประจำ">ลูกจ้างประจำ</option>
+              <option value="ลูกจ้างชั่วคราว/จ้างเหมาบริการ">ลูกจ้างชั่วคราว/จ้างเหมาบริการ</option>
             </select>
           </div>
         </div>
-        <div><label class="block text-gray-600 mb-1">สังกัดหน่วยงาน</label><select id="au-unit" class="w-full px-3 py-2 border rounded-xl">${unitOpts}</select></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="block text-gray-600 mb-1">บทบาท (สิทธิ์การดูข้อมูล)</label>
+            <select id="au-role" class="w-full px-3 py-2 border rounded-xl">
+              <option value="staff">บุคลากร (ล็อกตามสังกัดตำบล/อำเภอ)</option>
+              <option value="subdistrict_admin">ผู้ดูแล ศกร.ระดับตำบล (ดูเฉพาะตำบล)</option>
+              ${currentUser.role === 'super_admin' ? '<option value="district_admin">แอดมินระดับอำเภอ (ดูอำเภอ+ตำบล)</option>' : ''}
+            </select>
+          </div>
+          <div><label class="block text-gray-600 mb-1">สังกัดหน่วยงาน / อำเภอ *</label><select id="au-unit" onchange="updateAddUserSubdistricts()" class="w-full px-3 py-2 border rounded-xl">${unitOpts}</select></div>
+        </div>
+        <div><label class="block text-gray-600 mb-1">สังกัด ศกร.ระดับตำบล (กรณีประจำตำบล)</label><select id="au-sub" class="w-full px-3 py-2 border rounded-xl"><option value="">— ประจำสำนักงาน (ไม่ระบุตำบล) —</option></select></div>
       </div>
     `,
+    didOpen: () => updateAddUserSubdistricts(),
     confirmButtonText: 'สร้างบัญชี',
     confirmButtonColor: '#3D7A68',
     showCancelButton: true,
@@ -3185,14 +4405,22 @@ async function openAddUserModal() {
       const username = document.getElementById('au-user').value.trim();
       const pwd = document.getElementById('au-pwd').value.trim();
       const name = document.getElementById('au-name').value.trim();
+      const subVal = document.getElementById('au-sub').value;
+      const role = document.getElementById('au-role').value;
       if (!username || !pwd || !name) { Swal.showValidationMessage('กรุณากรอกข้อมูลให้ครบ'); return false; }
+      if (role === 'subdistrict_admin' && !subVal) {
+        Swal.showValidationMessage('บัญชีผู้ดูแล ศกร.ระดับตำบล ต้องระบุสังกัด ศกร.ระดับตำบล ด้วย');
+        return false;
+      }
       return {
         username,
         password_hash: pwd,
         full_name: name,
         position: document.getElementById('au-pos').value.trim() || 'บุคลากร',
-        role: document.getElementById('au-role').value,
+        staff_category: document.getElementById('au-cat').value,
+        role,
         unit_id: parseInt(document.getElementById('au-unit').value),
+        subdistrict_id: subVal ? parseInt(subVal) : null,
         is_active: true,
         must_change_pwd: true
       };
@@ -3206,10 +4434,299 @@ async function openAddUserModal() {
   Swal.fire({ icon: 'success', title: 'สร้างบัญชีสำเร็จ!', confirmButtonColor: '#3D7A68' });
 }
 
+function downloadStaffImportTemplate() {
+  const sampleRows = [
+    {
+      username: 'lpn001',
+      password: 'lpn2569',
+      full_name: 'นางสาวตัวอย่าง ใจดี',
+      position: 'นักเทคโนโลยีสารสนเทศ',
+      staff_category: 'พนักงานราชการ',
+      role: 'staff',
+      unit_code: 'P51',
+      subdistrict_name: ''
+    },
+    {
+      username: 'stf510101',
+      password: 'lpn2569',
+      full_name: 'นายสมชาย ตัวอย่าง',
+      position: 'ครู ศกร.ระดับตำบล',
+      staff_category: 'พนักงานราชการ',
+      role: 'staff',
+      unit_code: '5101',
+      subdistrict_name: 'ต้นธง'
+    },
+    {
+      username: 't510102',
+      password: 'lpn2569',
+      full_name: 'ครูประจำ ศกร.ระดับตำบลในเมือง',
+      position: 'ครู ศกร.ระดับตำบล',
+      staff_category: 'ข้าราชการครู',
+      role: 'subdistrict_admin',
+      unit_code: '5101',
+      subdistrict_name: 'ในเมือง'
+    }
+  ];
+
+  const refUnits = allUnits.map(u => ({
+    'unit_code (ใส่ในชีตนำเข้า)': u.unit_code,
+    'ชื่อหน่วยงาน / สกร.ระดับอำเภอ': u.unit_name,
+    'ประเภท': u.unit_type
+  }));
+  const refSubs = allSubdistricts.filter(s => s.subdistrict_type === 'tambon').map(s => {
+    const u = allUnits.find(x => x.unit_id === s.unit_id);
+    return {
+      'unit_code': u ? u.unit_code : '',
+      'สกร.ระดับอำเภอ': u ? u.unit_name : '',
+      'subdistrict_name (คัดลอกชื่อไปใส่ได้เลย)': s.subdistrict_name
+    };
+  });
+
+  const wb = XLSX.utils.book_new();
+  const wsMain = XLSX.utils.json_to_sheet(sampleRows);
+  wsMain['!cols'] = [{ wch: 16 }, { wch: 12 }, { wch: 28 }, { wch: 24 }, { wch: 26 }, { wch: 18 }, { wch: 12 }, { wch: 22 }];
+  XLSX.utils.book_append_sheet(wb, wsMain, 'นำเข้าบัญชี_138คน');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(refUnits), 'รหัสหน่วยงาน_9แห่ง');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(refSubs), 'รายชื่อศกร_ระดับตำบล');
+  XLSX.writeFile(wb, 'เทมเพลตนำเข้าบัญชีบุคลากร_138คน_ลำพูน.xlsx');
+}
+
+async function openBulkImportUsersModal() {
+  if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) return;
+
+  const { value: file } = await Swal.fire({
+    title: 'นำเข้าบัญชีบุคลากรจากไฟล์ Excel (รองรับครบ 138 คน)',
+    width: 600,
+    html: `
+      <div class="text-left text-xs space-y-3">
+        <div class="p-3 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#1B4E3C] space-y-1">
+          <p class="font-semibold">คอลัมน์ที่รองรับในไฟล์ Excel (.xlsx / .csv):</p>
+          <p><code>username</code>, <code>password</code>, <code>full_name</code>, <code>position</code>, <code>staff_category</code>, <code>role</code> (<code>staff</code> / <code>subdistrict_admin</code> / <code>district_admin</code>), <code>unit_code</code> (เช่น P51, 5101–5108), <code>subdistrict_name</code> (ชื่อตำบล หรือว่างถ้าอยู่สำนักงาน)</p>
+        </div>
+        <div>
+          <label class="block font-medium text-gray-700 mb-1">เลือกไฟล์ Excel รายชื่อบุคลากร *</label>
+          <input id="bulk-users-file" type="file" accept=".xlsx,.xls,.csv" class="w-full text-xs border border-[#EAE4DC] rounded-xl p-2 bg-[#FAF8F5]">
+        </div>
+        <p class="text-[11px] text-[#6E7B75]">• หาก <code>username</code> ซ้ำกับที่มีอยู่ ระบบจะอัปเดตข้อมูลสังกัด/ชื่อให้ตรงกัน (Upsert)<br>• ระบบจะตั้งค่าบังคับให้ผู้ใช้เปลี่ยนรหัสผ่านเมื่อเข้าสู่ระบบครั้งแรกเพื่อความปลอดภัย (PDPA)</p>
+      </div>
+    `,
+    confirmButtonText: 'อ่านไฟล์และตรวจสอบข้อมูล',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => {
+      const inp = document.getElementById('bulk-users-file');
+      if (!inp || !inp.files || !inp.files.length) {
+        Swal.showValidationMessage('กรุณาเลือกไฟล์ Excel ก่อนดำเนินการ');
+        return false;
+      }
+      return inp.files[0];
+    }
+  });
+  if (!file) return;
+
+  Swal.fire({ title: 'กำลังอ่านและตรวจสอบไฟล์ Excel...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const firstSheet = wb.Sheets[wb.SheetNames[0]];
+    const rawRows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+    if (!rawRows.length) {
+      Swal.fire('ไม่พบข้อมูลในไฟล์', 'ชีตแรกของไฟล์ Excel ไม่มีแถวข้อมูล', 'warning');
+      return;
+    }
+
+    const pick = (row, keys) => {
+      for (const k of keys) {
+        if (row[k] !== undefined && String(row[k]).trim() !== '') return String(row[k]).trim();
+      }
+      return '';
+    };
+    const normSub = (s) => String(s || '').replace(/^(ศกร\.ระดับตำบล|ศกร\.ตำบล|กศน\.ตำบล|ตำบล|ต\.)\s*/g, '').trim();
+
+    const validPayloads = [];
+    const warnings = [];
+
+    rawRows.forEach((row, idx) => {
+      const rowNo = idx + 2;
+      const username = pick(row, ['username', 'Username', 'ชื่อผู้ใช้', 'ชื่อผู้ใช้งาน']);
+      const password = pick(row, ['password', 'Password', 'รหัสผ่าน']) || 'lpn2569';
+      const fullName = pick(row, ['full_name', 'ชื่อ-สกุล', 'ชื่อสกุล', 'ชื่อ']);
+      const position = pick(row, ['position', 'ตำแหน่ง']) || 'บุคลากร';
+      const staffCategory = pick(row, ['staff_category', 'ประเภทบุคลากร']) || 'พนักงานราชการ';
+      let role = pick(row, ['role', 'บทบาท', 'สิทธิ์']) || 'staff';
+      if (!['staff', 'subdistrict_admin', 'district_admin'].includes(role)) role = 'staff';
+      if (currentUser.role === 'district_admin' && role === 'district_admin') role = 'staff';
+
+      const unitRaw = pick(row, ['unit_code', 'รหัสหน่วยงาน', 'หน่วยงาน', 'อำเภอ', 'สกร.ระดับอำเภอ']);
+      const subRaw = pick(row, ['subdistrict_name', 'ศกร.ระดับตำบล', 'ตำบล']);
+
+      if (!username || !fullName) {
+        warnings.push(`แถวที่ ${rowNo}: ข้าม (ไม่มี username หรือชื่อ-สกุล)`);
+        return;
+      }
+
+      let unitObj = allUnits.find(u =>
+        String(u.unit_code).toLowerCase() === unitRaw.toLowerCase() ||
+        u.unit_name.includes(unitRaw)
+      );
+      if (!unitObj && currentUser.role === 'district_admin') {
+        unitObj = allUnits.find(u => u.unit_id === currentUser.unit_id);
+      }
+      if (!unitObj) {
+        warnings.push(`แถวที่ ${rowNo} (${username}): ไม่พบหน่วยงาน "${unitRaw}"`);
+        return;
+      }
+      if (currentUser.role === 'district_admin' && unitObj.unit_id !== currentUser.unit_id) {
+        warnings.push(`แถวที่ ${rowNo} (${username}): อยู่นอกเขตอำเภอของคุณ (ข้าม)`);
+        return;
+      }
+
+      let subId = null;
+      if (subRaw) {
+        const cleanSub = normSub(subRaw);
+        const subObj = allSubdistricts.find(s =>
+          s.unit_id === unitObj.unit_id &&
+          (normSub(s.subdistrict_name) === cleanSub || s.subdistrict_name.includes(cleanSub))
+        );
+        if (subObj) subId = subObj.subdistrict_id;
+        else warnings.push(`แถวที่ ${rowNo} (${username}): ไม่พบตำบล "${subRaw}" ใน ${unitObj.unit_name} (บันทึกเป็นไม่ระบุตำบล)`);
+      }
+
+      validPayloads.push({
+        username,
+        password_hash: password,
+        full_name: fullName,
+        position,
+        staff_category: staffCategory,
+        role,
+        unit_id: unitObj.unit_id,
+        subdistrict_id: subId,
+        is_active: true,
+        must_change_pwd: true
+      });
+    });
+
+    if (!validPayloads.length) {
+      Swal.fire({
+        icon: 'error',
+        title: 'ไม่มีรายการที่พร้อมนำเข้า',
+        html: `<div class="text-left text-xs max-h-48 overflow-y-auto">${warnings.join('<br>')}</div>`
+      });
+      return;
+    }
+
+    const confirm = await Swal.fire({
+      icon: 'question',
+      title: `ยืนยันนำเข้าบัญชีผู้ใช้งาน ${validPayloads.length} บัญชี?`,
+      html: `
+        <div class="text-left text-xs space-y-2">
+          <p class="p-2.5 rounded-xl bg-[#EEFAF5] text-[#1B4E3C] font-semibold">พร้อมนำเข้า/อัปเดต: ${validPayloads.length} บัญชี</p>
+          ${warnings.length ? `<div class="p-2.5 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] text-[#855A18] max-h-36 overflow-y-auto"><strong>ข้อสังเกต (${warnings.length} รายการ):</strong><br>${warnings.slice(0, 15).join('<br>')}</div>` : ''}
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: `ยืนยันนำเข้า ${validPayloads.length} บัญชี`,
+      confirmButtonColor: '#3D7A68',
+      cancelButtonText: 'ยกเลิก'
+    });
+    if (!confirm.isConfirmed) return;
+
+    Swal.fire({ title: `กำลังบันทึก ${validPayloads.length} บัญชี...`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+    const { error } = await db.from('users_staff').upsert(validPayloads, { onConflict: 'username' });
+    if (error) throw error;
+
+    await writeAuditLog('audit', 'นำเข้าบัญชีบุคลากรแบบกลุ่ม (Excel)', `นำเข้าสำเร็จ ${validPayloads.length} บัญชี`);
+    await loadUsersManagement();
+
+    Swal.fire({
+      icon: 'success',
+      title: `นำเข้าบัญชีผู้ใช้งานสำเร็จ ${validPayloads.length} บัญชี!`,
+      text: 'บุคลากรสามารถเข้าสู่ระบบด้วย Username/Password เพื่อดูแดชบอร์ดเฉพาะตำบล/อำเภอของตนเองและรายงานผลได้ทันที',
+      confirmButtonColor: '#3D7A68'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'นำเข้าไม่สำเร็จ', text: err.message });
+  }
+}
+
+function exportUsersListExcel() {
+  if (!manageUsersList.length) {
+    Swal.fire('ไม่พบข้อมูล', 'ยังไม่มีรายชื่อบัญชีผู้ใช้สำหรับส่งออก', 'info');
+    return;
+  }
+  const roleLabel = { super_admin: 'แอดมินจังหวัด', district_admin: 'แอดมินอำเภอ', subdistrict_admin: 'ผู้ดูแล ศกร.ระดับตำบล', staff: 'บุคลากร' };
+  const rows = manageUsersList.map((u, i) => {
+    const unit = allUnits.find(x => x.unit_id === u.unit_id);
+    const sub = allSubdistricts.find(x => x.subdistrict_id === u.subdistrict_id);
+    return {
+      'ลำดับ': i + 1,
+      'Username': u.username,
+      'ชื่อ-สกุล': u.full_name,
+      'ตำแหน่ง': u.position || '-',
+      'ประเภทบุคลากร': u.staff_category || '-',
+      'บทบาท': roleLabel[u.role] || u.role,
+      'หน่วยงาน / สกร.ระดับอำเภอ': unit ? unit.unit_name : '-',
+      'ศกร.ระดับตำบล': sub ? sub.subdistrict_name : '-',
+      'สถานะ': u.is_active ? 'ใช้งาน' : 'ปิดใช้งาน'
+    };
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'รายชื่อบัญชีผู้ใช้');
+  XLSX.writeFile(wb, `รายชื่อบัญชีผู้ใช้_AiPass_ลำพูน.xlsx`);
+}
+
 // ======================== GRADUATES TABLE & EXCEL EXPORT ========================
 async function loadGraduatesTable() {
-  const { data } = await db.from('v_export_course_graduates').select('*');
-  graduatesData = data || [];
+  const scope = getActiveDashboardScope();
+  if (scope.level === 'province') {
+    const { data } = await db.from('v_export_course_graduates').select('*');
+    graduatesData = data || [];
+    renderGraduatesTable(graduatesData);
+    return;
+  }
+
+  // คำนวณยอดผู้จบหลักสูตรเฉพาะอำเภอหรือเฉพาะ ศกร.ระดับตำบล ตามสิทธิ์/พื้นที่ที่เลือก
+  let q = db.from('learning_records')
+    .select('course_id, learner_type')
+    .eq('term_id', activeTermId)
+    .eq('record_mode', 'course_completed');
+  if (scope.unitId) q = q.eq('unit_id', parseInt(scope.unitId));
+  if (scope.subdistrictId) q = q.eq('subdistrict_id', parseInt(scope.subdistrictId));
+
+  const { data: recs } = await q;
+  const agg = {};
+  (recs || []).forEach(r => {
+    if (!r.course_id) return;
+    if (!agg[r.course_id]) agg[r.course_id] = { staff: 0, pri: 0, jun: 0, sen: 0, voc: 0, pub: 0 };
+    if (r.learner_type === 'staff') agg[r.course_id].staff++;
+    else if (r.learner_type === 'student_primary') agg[r.course_id].pri++;
+    else if (r.learner_type === 'student_junior') agg[r.course_id].jun++;
+    else if (r.learner_type === 'student_senior') agg[r.course_id].sen++;
+    else if (r.learner_type === 'student_vocational') agg[r.course_id].voc++;
+    else if (r.learner_type === 'public') agg[r.course_id].pub++;
+  });
+
+  graduatesData = allCourses.filter(c => c.is_reportable).map(c => {
+    const a = agg[c.course_id] || { staff: 0, pri: 0, jun: 0, sen: 0, voc: 0, pub: 0 };
+    const total = a.staff + a.pri + a.jun + a.sen + a.voc + a.pub;
+    return {
+      'รหัสหลักสูตร': c.export_course_code || c.course_order,
+      'หลักสูตร': c.course_name,
+      'ประเภท': c.course_type,
+      'บุคลากร': a.staff,
+      'ประถม': a.pri,
+      'ม.ต้น': a.jun,
+      'ม.ปลาย': a.sen,
+      'ปวช.': a.voc,
+      'ประชาชนทั่วไป': a.pub,
+      'รวม': total,
+      'ชั่วโมงเรียนรู้': Number((total * Number(c.learning_hours || 0)).toFixed(2))
+    };
+  });
   renderGraduatesTable(graduatesData);
 }
 
@@ -3618,11 +5135,15 @@ async function loadQuotaManagement() {
   recalcProvinceQuotaSums();
 
   const distSel = document.getElementById('quotaDistrictSelect');
+  const provQTab = document.getElementById('qtab-province');
   if (currentUser && currentUser.role === 'district_admin') {
     distSel.value = currentUser.unit_id;
     distSel.disabled = true;
+    if (provQTab) provQTab.classList.add('hidden');
+    switchQuotaTab('district');
   } else {
     distSel.disabled = false;
+    if (provQTab) provQTab.classList.remove('hidden');
   }
 }
 
@@ -4507,8 +6028,10 @@ async function submitMultiReport(event, groupType) {
 
   try {
     const fullName = (fd.get('full_name') || '').trim() || 'ประชาชนผู้ไม่ประสงค์ออกนาม';
-    const unitId = parseInt(fd.get('unit_id'));
-    const subdistrictId = fd.get('subdistrict_id') ? parseInt(fd.get('subdistrict_id')) : null;
+    const rawUnitVal = fd.get('unit_id') || document.getElementById(`${groupType}_unit_id`)?.value || (currentUser ? currentUser.unit_id : '');
+    const rawSubVal = fd.get('subdistrict_id') || document.getElementById(`${groupType}_subdistrict_id`)?.value || (currentUser ? currentUser.subdistrict_id : '');
+    const unitId = parseInt(rawUnitVal);
+    const subdistrictId = rawSubVal ? parseInt(rawSubVal) : null;
     const certFile = fd.get('cert_file');
     const missingConsents = fd.getAll('missing_consent');
     const issueFlags = fd.getAll('issue_flags');
@@ -4716,6 +6239,8 @@ async function submitMultiReport(event, groupType) {
     document.getElementById(`${groupType}-selected-count`).textContent = '0';
     document.getElementById(`${groupType}-course-picker-wrap`).classList.remove('hidden');
     document.getElementById(`${groupType}-cert-upload-box`).classList.add('hidden');
+    applyRoleUI();
+    applyFormScopeLocks();
     renderMultiCourseList(groupType);
     if (groupType === 'public') evaluatePublicTrackForm();
     else evaluateDualTrackForm(groupType);
