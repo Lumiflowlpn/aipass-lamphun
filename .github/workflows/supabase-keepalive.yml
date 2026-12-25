@@ -1,0 +1,74 @@
+# =====================================================================
+# GitHub Actions: Supabase Keep-Alive (ป้องกัน Supabase Free Tier Auto-Pause)
+# อัปเดต: รองรับทั้งคีย์แบบใหม่ (sb_publishable_...) และคีย์แบบเดิม (eyJ...)
+# วิธีติดตั้ง: อัปโหลดไฟล์นี้ไว้ที่ .github/workflows/supabase-keepalive.yml
+# และตั้งค่า Secrets ใน GitHub Repo -> Settings -> Secrets and variables -> Actions:
+#   1. SUPABASE_URL       (เช่น https://xxxxxxxxxxxx.supabase.co ไม่ต้องมี / ปิดท้าย)
+#   2. SUPABASE_ANON_KEY  (ใส่ค่า Publishable key: sb_publishable_... หรือ legacy anon key: eyJ...)
+# =====================================================================
+name: Supabase Keep-Alive (AiPass Lamphun)
+
+on:
+  schedule:
+    # ทำงานอัตโนมัติทุกๆ 3 วัน เวลา 09:00 น. ตามเวลาประเทศไทย (02:00 UTC)
+    - cron: '0 2 */3 * *'
+  workflow_dispatch:
+    # เปิดปุ่มให้กดทดสอบ Run workflow ด้วยตนเองได้ทันทีจากแท็บ Actions
+
+jobs:
+  keepalive-ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. Ping Supabase REST API (Read Check)
+        env:
+          SB_URL: ${{ secrets.SUPABASE_URL }}
+          SB_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SB_URL" ] || [ -z "$SB_KEY" ]; then
+            echo "❌ Error: กรุณาตั้งค่า Secrets ชื่อ SUPABASE_URL และ SUPABASE_ANON_KEY ใน GitHub Repository ก่อน"
+            exit 1
+          fi
+
+          # ตัดเครื่องหมาย / ท้าย URL ออกอัตโนมัติ (เผื่อเผลอใส่มา)
+          SB_URL="${SB_URL%/}"
+
+          # แยก Header อัตโนมัติ: คีย์ใหม่ (sb_publishable_) ใช้เฉพาะ apikey ส่วนคีย์เก่า (eyJ) ส่ง Bearer ด้วย
+          AUTH_ARGS=(-H "apikey: $SB_KEY")
+          if [[ "$SB_KEY" == eyJ* ]]; then
+            AUTH_ARGS+=(-H "Authorization: Bearer $SB_KEY")
+          fi
+
+          HTTP_CODE=$(curl -s -o /tmp/ping_resp.json -w "%{http_code}"             "${SB_URL}/rest/v1/academic_terms?select=term_id,term_code&limit=1"             "${AUTH_ARGS[@]}")
+
+          echo "Supabase Read HTTP Status: $HTTP_CODE"
+          cat /tmp/ping_resp.json
+          echo ""
+
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            echo "❌ Supabase Keep-Alive Ping Failed (HTTP $HTTP_CODE)"
+            exit 1
+          fi
+          echo "✅ Supabase Read Check Passed!"
+
+      - name: 2. Record Heartbeat in Audit Logs (system_logs_and_tickets)
+        env:
+          SB_URL: ${{ secrets.SUPABASE_URL }}
+          SB_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          SB_URL="${SB_URL%/}"
+
+          AUTH_ARGS=(-H "apikey: $SB_KEY")
+          if [[ "$SB_KEY" == eyJ* ]]; then
+            AUTH_ARGS+=(-H "Authorization: Bearer $SB_KEY")
+          fi
+
+          LOG_CODE=$(curl -s -o /tmp/log_resp.json -w "%{http_code}"             -X POST "${SB_URL}/rest/v1/system_logs_and_tickets"             "${AUTH_ARGS[@]}"             -H "Content-Type: application/json"             -H "Prefer: return=minimal"             -d '{"log_type":"keepalive","actor_username":"github_actions","actor_name":"GitHub Actions Keep-Alive","action_title":"Auto Keep-Alive Ping","details":"ปลุกฐานข้อมูลอัตโนมัติป้องกัน Supabase Auto-Pause","status":"closed"}')
+
+          echo "Audit Heartbeat HTTP Status: $LOG_CODE"
+          if [ "$LOG_CODE" -ge 200 ] && [ "$LOG_CODE" -lt 300 ]; then
+            echo "✅ Heartbeat recorded in system_logs_and_tickets!"
+          else
+            echo "⚠️ Read ping succeeded, but heartbeat log returned HTTP $LOG_CODE"
+            cat /tmp/log_resp.json
+            echo ""
+          fi
