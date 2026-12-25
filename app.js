@@ -115,10 +115,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 // ======================== HELPER: AUDIT LOG ========================
 async function writeAuditLog(logType, actionTitle, details = '') {
   try {
+    let actorName = currentUser ? currentUser.full_name : 'ผู้ใช้งานทั่วไป';
+    if (currentUser && currentUser.role !== 'staff' && sessionOperator && sessionOperator.full_name) {
+      actorName = `${sessionOperator.full_name} [${currentUser.full_name}]`;
+    }
     await db.from('system_logs_and_tickets').insert([{
       log_type: logType,
       actor_username: currentUser ? currentUser.username : 'public',
-      actor_name: currentUser ? currentUser.full_name : 'ผู้ใช้งานทั่วไป',
+      actor_name: actorName,
       unit_id: currentUser ? currentUser.unit_id : null,
       action_title: actionTitle,
       details: details,
@@ -166,6 +170,7 @@ function switchPage(pageId) {
   if (pageId === 'quotas') loadQuotaManagement();
   if (pageId === 'courses') renderCourseCatalogTable();
   if (pageId === 'users') loadUsersManagement();
+  if (pageId === 'audit-backup') loadAuditBackupPage();
   if (pageId === 'form-staff') { evaluateDualTrackForm('staff'); loadStaffRosterForForm(); loadGroupReportList('staff'); }
   if (pageId === 'form-student') { evaluateDualTrackForm('student'); loadStudentRosterForForm(); loadGroupReportList('student'); }
   if (pageId === 'form-public') { evaluatePublicTrackForm(); loadGroupReportList('public'); }
@@ -478,6 +483,8 @@ function applyRoleUI() {
   document.getElementById('quotaAuthNotice').classList.toggle('hidden', isSuper || isDistrict);
   document.getElementById('verifyAuthNotice').classList.toggle('hidden', isLoggedIn);
   document.getElementById('nav-users').classList.toggle('hidden', !(isSuper || isDistrict));
+  const navAB = document.getElementById('nav-audit-backup');
+  if (navAB) navAB.classList.toggle('hidden', !(isSuper || isDistrict));
   const btnStuImp = document.getElementById('btnStudentBulkImport');
   if (btnStuImp) btnStuImp.classList.toggle('hidden', !(isSuper || isDistrict || isSubdistrict));
 
@@ -8131,5 +8138,475 @@ async function deletePersonRecord(groupType, refId) {
     Swal.fire({ icon: 'success', title: 'ลบข้อมูลเรียบร้อยแล้ว', timer: 1200, showConfirmButton: false });
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'ลบข้อมูลไม่สำเร็จ', text: err.message });
+  }
+}
+
+
+// =====================================================================
+// PHASE 5: AUDIT LOGS (PDPA), DATABASE BACKUP (EXCEL / JSON) & KEEP-ALIVE HEALTH
+// =====================================================================
+let auditBackupState = {
+  logs: [],
+  filtered: [],
+  limit: 100
+};
+
+const BACKUP_TABLES_SCHEMA = [
+  { table: 'academic_terms', sheet: '01_ภาคเรียน', orderCol: 'term_id', maskPwd: false },
+  { table: 'reporting_rounds', sheet: '02_รอบรายงาน', orderCol: 'round_id', maskPwd: false },
+  { table: 'master_units', sheet: '03_หน่วยงาน9แห่ง', orderCol: 'unit_code', maskPwd: false },
+  { table: 'master_subdistricts', sheet: '04_ศกร_ระดับตำบล', orderCol: 'subdistrict_id', maskPwd: false },
+  { table: 'master_courses', sheet: '05_หลักสูตร', orderCol: 'course_order', maskPwd: false },
+  { table: 'master_options', sheet: '06_ตัวเลือกมาตรฐาน', orderCol: 'sort_order', maskPwd: false },
+  { table: 'users_staff', sheet: '07_บัญชีและบุคลากร', orderCol: 'staff_id', maskPwd: true },
+  { table: 'learners_students', sheet: '08_นักศึกษา', orderCol: 'student_id', maskPwd: false },
+  { table: 'learners_public', sheet: '09_ประชาชน', orderCol: 'public_id', maskPwd: false },
+  { table: 'learning_records', sheet: '10_ประวัติการเรียน', orderCol: 'record_id', maskPwd: false },
+  { table: 'district_student_quotas', sheet: '11_เป้านักศึกษาอำเภอ', orderCol: 'quota_id', maskPwd: false },
+  { table: 'subdistrict_student_quotas', sheet: '12_เป้านักศึกษาตำบล', orderCol: 'sub_quota_id', maskPwd: false },
+  { table: 'unit_report_submissions', sheet: '13_สถานะตรวจรับรอง', orderCol: 'submission_id', maskPwd: false },
+  { table: 'system_logs_and_tickets', sheet: '14_AuditLogs', orderCol: 'created_at', desc: true, maskPwd: false }
+];
+
+async function loadAuditBackupPage() {
+  if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) {
+    Swal.fire({ icon: 'warning', title: 'เฉพาะผู้ดูแลระบบ', text: 'กรุณาเข้าสู่ระบบด้วยบัญชีแอดมินจังหวัดหรือแอดมินอำเภอ', confirmButtonColor: '#3D7A68' });
+    switchPage('dashboard');
+    return;
+  }
+
+  const isSuper = currentUser.role === 'super_admin';
+  const btnFullXl = document.getElementById('btnFullBackupExcel');
+  const btnFullJson = document.getElementById('btnFullBackupJson');
+  const btnDistXl = document.getElementById('btnDistrictBackupExcel');
+  const descEl = document.getElementById('ab-backup-scope-desc');
+
+  if (btnFullXl) btnFullXl.classList.toggle('hidden', !isSuper);
+  if (btnFullJson) btnFullJson.classList.toggle('hidden', !isSuper);
+  if (btnDistXl) btnDistXl.classList.toggle('hidden', isSuper);
+  if (descEl && !isSuper) {
+    const ownU = allUnits.find(u => u.unit_id === currentUser.unit_id);
+    descEl.textContent = `สิทธิ์แอดมินอำเภอ: สำรองข้อมูลและตรวจสอบประวัติการใช้งานเฉพาะ ${ownU ? ownU.unit_name : 'อำเภอของตนเอง'}`;
+  }
+
+  // ตั้งค่า Dropdown หน่วยงานในตัวกรอง Audit Logs
+  const uSel = document.getElementById('ab-unit-filter');
+  if (uSel) {
+    if (isSuper) {
+      const prev = uSel.value;
+      uSel.innerHTML = '<option value="">ทุกหน่วยงาน (9 แห่ง + ระบบกลาง)</option>' +
+        allUnits.map(u => `<option value="${u.unit_id}">${u.unit_name}</option>`).join('') +
+        '<option value="__sys__">ระบบกลาง / ไม่ระบุหน่วยงาน</option>';
+      uSel.value = prev;
+      uSel.disabled = false;
+    } else {
+      const ownU = allUnits.find(u => u.unit_id === currentUser.unit_id);
+      uSel.innerHTML = ownU
+        ? `<option value="${ownU.unit_id}">${ownU.unit_name}</option>`
+        : '<option value="">อำเภอของตนเอง</option>';
+      uSel.value = currentUser.unit_id || '';
+      uSel.disabled = true;
+    }
+  }
+
+  try {
+    const t0 = performance.now();
+    const countQuery = (tbl) => {
+      let q = db.from(tbl).select('*', { count: 'exact', head: true });
+      if (!isSuper && currentUser.unit_id) q = q.eq('unit_id', currentUser.unit_id);
+      return q;
+    };
+
+    const [cStf, cStu, cPub, cRec, logsRes] = await Promise.all([
+      countQuery('users_staff'),
+      countQuery('learners_students'),
+      countQuery('learners_public'),
+      countQuery('learning_records'),
+      fetchAllRows(() => {
+        let q = db.from('system_logs_and_tickets').select('*').order('created_at', { ascending: false });
+        if (!isSuper && currentUser.unit_id) q = q.eq('unit_id', currentUser.unit_id);
+        return q;
+      }, 1000)
+    ]);
+    const latencyMs = Math.round(performance.now() - t0);
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('ab-cnt-staff', Number(cStf.count || 0).toLocaleString());
+    setTxt('ab-cnt-student', Number(cStu.count || 0).toLocaleString());
+    setTxt('ab-cnt-public', Number(cPub.count || 0).toLocaleString());
+    setTxt('ab-cnt-records', Number(cRec.count || 0).toLocaleString());
+    setTxt('ab-ping-latency', `เชื่อมต่อปกติ (${latencyMs} ms)`);
+
+    const logs = logsRes.data || [];
+    auditBackupState.logs = logs;
+    auditBackupState.limit = 100;
+
+    // หาประวัติ Backup ล่าสุด และ Keep-Alive ล่าสุด
+    const lastBackup = logs.find(l => l.log_type === 'backup');
+    const lastKeepAlive = logs.find(l => l.log_type === 'keepalive');
+    const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+
+    setTxt('ab-last-backup', lastBackup ? fmtDate(lastBackup.created_at) : 'ยังไม่มีประวัติสำรอง');
+    setTxt('ab-last-keepalive', lastKeepAlive ? `ออนไลน์ (${fmtDate(lastKeepAlive.created_at)})` : 'ยังไม่พบสัญญาณ Ping');
+
+    // KPI 4 ช่อง
+    const todayStr = new Date().toLocaleDateString('en-CA');
+    const todayCnt = logs.filter(l => l.created_at && new Date(l.created_at).toLocaleDateString('en-CA') === todayStr).length;
+    const pwdCnt = logs.filter(l => l.log_type === 'pwd_reset' || /รหัสผ่าน/.test(l.action_title || '')).length;
+    const editDelCnt = logs.filter(l => /(แก้ไข|ลบ)/.test(l.action_title || '')).length;
+
+    setTxt('ab-kpi-total', logs.length.toLocaleString());
+    setTxt('ab-kpi-today', todayCnt.toLocaleString());
+    setTxt('ab-kpi-pwd', pwdCnt.toLocaleString());
+    setTxt('ab-kpi-editdel', editDelCnt.toLocaleString());
+
+    renderAuditLogsTable();
+    lucide.createIcons();
+  } catch (err) {
+    console.error('Load Audit & Backup page error:', err);
+    Swal.fire({ icon: 'error', title: 'โหลดข้อมูลไม่สำเร็จ', text: err.message });
+  }
+}
+
+function getAuditLogTypeBadge(logType, actionTitle = '') {
+  if (logType === 'keepalive') {
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#EEFAF5] text-[#277358] border border-[#C6ECDC]">Keep-Alive</span>';
+  }
+  if (logType === 'backup') {
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F5F1FF] text-[#6649AD] border border-[#DFD4FC]">สำรองข้อมูล</span>';
+  }
+  if (logType === 'pwd_reset' || /รหัสผ่าน/.test(actionTitle)) {
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FFF9EB] text-[#A87010] border border-[#FAE5B4]">รหัสผ่าน</span>';
+  }
+  if (/ลบ/.test(actionTitle)) {
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE]">ลบข้อมูล</span>';
+  }
+  if (/นำเข้า/.test(actionTitle)) {
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F0F7FF] text-[#3568A3] border border-[#D4E6FF]">นำเข้า Excel</span>';
+  }
+  return '<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#FAF8F5] text-[#4A5550] border border-[#EAE4DC]">Audit</span>';
+}
+
+function renderAuditLogsTable() {
+  const kw = (document.getElementById('ab-search')?.value || '').toLowerCase().trim();
+  const typeVal = document.getElementById('ab-type-filter')?.value || '';
+  const unitVal = document.getElementById('ab-unit-filter')?.value || '';
+  const rangeVal = document.getElementById('ab-range-filter')?.value || 'all';
+
+  const now = Date.now();
+  const todayStr = new Date().toLocaleDateString('en-CA');
+  const unitMap = {};
+  allUnits.forEach(u => { unitMap[u.unit_id] = u.unit_name; });
+
+  const filtered = (auditBackupState.logs || []).filter(l => {
+    if (typeVal && l.log_type !== typeVal) return false;
+    if (unitVal) {
+      if (unitVal === '__sys__') { if (l.unit_id) return false; }
+      else if (String(l.unit_id || '') !== String(unitVal)) return false;
+    }
+    if (rangeVal !== 'all' && l.created_at) {
+      const dt = new Date(l.created_at);
+      if (rangeVal === 'today' && dt.toLocaleDateString('en-CA') !== todayStr) return false;
+      if (rangeVal === '7d' && (now - dt.getTime()) > 7 * 86400000) return false;
+      if (rangeVal === '30d' && (now - dt.getTime()) > 30 * 86400000) return false;
+    }
+    if (kw) {
+      const uName = unitMap[l.unit_id] || '';
+      const hay = `${l.actor_username || ''} ${l.actor_name || ''} ${l.action_title || ''} ${l.details || ''} ${uName}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+
+  auditBackupState.filtered = filtered;
+
+  const tbody = document.getElementById('auditLogsTableBody');
+  const pagBar = document.getElementById('ab-pagination-bar');
+  const showInfo = document.getElementById('ab-showing-info');
+  if (!tbody) return;
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-[#6E7B75]">ไม่พบประวัติการใช้งานที่ตรงกับเงื่อนไขการค้นหา</td></tr>';
+    if (pagBar) pagBar.classList.add('hidden');
+    return;
+  }
+
+  const visible = filtered.slice(0, auditBackupState.limit);
+  tbody.innerHTML = visible.map(l => {
+    const dtTxt = l.created_at
+      ? new Date(l.created_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'medium' })
+      : '-';
+    const uName = l.unit_id ? (unitMap[l.unit_id] || `Unit #${l.unit_id}`) : 'ระบบกลาง / จังหวัด';
+    return `
+      <tr class="hover:bg-[#FAF8F5] align-top">
+        <td class="px-3 py-2.5 text-[11px] text-[#6E7B75] whitespace-nowrap tabular-nums">${dtTxt}</td>
+        <td class="px-3 py-2.5 text-center whitespace-nowrap">${getAuditLogTypeBadge(l.log_type, l.action_title)}</td>
+        <td class="px-3 py-2.5">
+          <p class="font-medium text-[#2F3633]">${l.actor_name || '-'}</p>
+          <p class="text-[10px] font-mono text-[#6E7B75]">${l.actor_username || '-'}</p>
+        </td>
+        <td class="px-3 py-2.5 text-[11px] text-[#4A5550]">${uName}</td>
+        <td class="px-3 py-2.5 font-semibold text-[#2C5C4E]">${l.action_title || '-'}</td>
+        <td class="px-3 py-2.5 text-[11px] text-[#4A5550] leading-relaxed">${l.details || '-'}</td>
+      </tr>
+    `;
+  }).join('');
+
+  if (pagBar && showInfo) {
+    const hasMore = filtered.length > visible.length;
+    pagBar.classList.toggle('hidden', !hasMore);
+    showInfo.textContent = `กำลังแสดง ${visible.length.toLocaleString()} จากทั้งหมด ${filtered.length.toLocaleString()} รายการ`;
+  }
+}
+
+function loadMoreAuditLogs(addCount) {
+  auditBackupState.limit += addCount;
+  renderAuditLogsTable();
+}
+
+function exportAuditLogsExcel() {
+  const list = auditBackupState.filtered || [];
+  if (!list.length) {
+    Swal.fire('ไม่พบข้อมูล', 'ไม่มีรายการประวัติการใช้งานสำหรับส่งออก', 'info');
+    return;
+  }
+  const unitMap = {};
+  allUnits.forEach(u => { unitMap[u.unit_id] = u.unit_name; });
+
+  const rows = list.map((l, i) => ({
+    'ลำดับ': i + 1,
+    'วัน-เวลา': l.created_at ? new Date(l.created_at).toLocaleString('th-TH') : '-',
+    'ประเภท': l.log_type || '-',
+    'Username': l.actor_username || '-',
+    'ผู้ดำเนินการ': l.actor_name || '-',
+    'หน่วยงาน': l.unit_id ? (unitMap[l.unit_id] || '') : 'ระบบกลาง',
+    'กิจกรรม': l.action_title || '-',
+    'รายละเอียด': l.details || '-'
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [{ wch: 7 }, { wch: 22 }, { wch: 12 }, { wch: 16 }, { wch: 30 }, { wch: 26 }, { wch: 28 }, { wch: 52 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Audit_Logs');
+  const stamp = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `AuditLogs_AiPass_ลำพูน_${stamp}.xlsx`);
+}
+
+async function testSupabaseConnectionPing() {
+  Swal.fire({ title: 'กำลังทดสอบเชื่อมต่อฐานข้อมูล Supabase...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  const t0 = performance.now();
+  try {
+    const { data, error } = await db.from('academic_terms').select('term_id, term_code').limit(1);
+    if (error) throw error;
+    const ms = Math.round(performance.now() - t0);
+    await writeAuditLog('keepalive', 'ทดสอบเชื่อมต่อ Supabase (Manual Ping)', `ตอบสนองปกติใน ${ms} ms`);
+    await loadAuditBackupPage();
+    Swal.fire({
+      icon: 'success',
+      title: 'ฐานข้อมูล Supabase ออนไลน์ปกติ!',
+      html: `<p class="text-sm">เวลาตอบสนอง: <strong>${ms} ms</strong></p><p class="text-xs text-[#6E7B75] mt-1">บันทึกสัญญาณ Keep-Alive ลงในประวัติการใช้งานแล้ว</p>`,
+      confirmButtonColor: '#3D7A68'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'เชื่อมต่อไม่สำเร็จ', text: err.message });
+  }
+}
+
+function sanitizeRowForExcel(row, maskPwd = false) {
+  const out = {};
+  Object.entries(row || {}).forEach(([k, v]) => {
+    if (maskPwd && k === 'password_hash') {
+      out[k] = '[PROTECTED]';
+    } else if (v !== null && typeof v === 'object') {
+      out[k] = JSON.stringify(v);
+    } else {
+      out[k] = v;
+    }
+  });
+  return out;
+}
+
+async function fetchAllBackupTables(includePasswords = false) {
+  const result = {};
+  let totalRows = 0;
+  for (let i = 0; i < BACKUP_TABLES_SCHEMA.length; i++) {
+    const meta = BACKUP_TABLES_SCHEMA[i];
+    const el = document.getElementById('backup-progress-text');
+    if (el) el.textContent = `กำลังดึงตาราง ${i + 1}/${BACKUP_TABLES_SCHEMA.length}: ${meta.table}...`;
+    const { data, error } = await fetchAllRows(() => {
+      let q = db.from(meta.table).select('*');
+      if (meta.orderCol) q = q.order(meta.orderCol, { ascending: !meta.desc });
+      return q;
+    }, 1000);
+    const rows = error ? [] : (data || []);
+    result[meta.table] = rows.map(r => {
+      if (meta.maskPwd && !includePasswords) {
+        return { ...r, password_hash: '[PROTECTED]' };
+      }
+      return r;
+    });
+    totalRows += rows.length;
+  }
+  return { tables: result, totalRows };
+}
+
+async function runFullDatabaseBackupExcel() {
+  if (!currentUser || currentUser.role !== 'super_admin') return;
+  Swal.fire({
+    title: 'กำลังสำรองฐานข้อมูลทั้งหมดลง Excel...',
+    html: '<p id="backup-progress-text" class="text-xs text-[#6E7B75]">กำลังเตรียมดึงข้อมูลครบทุกตาราง...</p>',
+    allowOutsideClick: false,
+    didOpen: () => Swal.showLoading()
+  });
+
+  try {
+    const { tables, totalRows } = await fetchAllBackupTables(false);
+    const wb = XLSX.utils.book_new();
+
+    // ชีตที่ 0: สรุปการสำรองข้อมูล
+    const summaryRows = BACKUP_TABLES_SCHEMA.map((m, i) => ({
+      'ลำดับ': i + 1,
+      'ชื่อชีต': m.sheet,
+      'ชื่อตารางฐานข้อมูล': m.table,
+      'จำนวนแถวที่สำรอง': (tables[m.table] || []).length
+    }));
+    summaryRows.push({ 'ลำดับ': '', 'ชื่อชีต': 'รวมทั้งสิ้น', 'ชื่อตารางฐานข้อมูล': `${BACKUP_TABLES_SCHEMA.length} ตาราง`, 'จำนวนแถวที่สำรอง': totalRows });
+    const wsSum = XLSX.utils.json_to_sheet(summaryRows);
+    wsSum['!cols'] = [{ wch: 8 }, { wch: 24 }, { wch: 28 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, wsSum, '00_สรุปสำรองข้อมูล');
+
+    BACKUP_TABLES_SCHEMA.forEach(m => {
+      const rows = (tables[m.table] || []).map(r => sanitizeRowForExcel(r, m.maskPwd));
+      const ws = rows.length
+        ? XLSX.utils.json_to_sheet(rows)
+        : XLSX.utils.aoa_to_sheet([['(ไม่มีข้อมูลในตารางนี้)']]);
+      XLSX.utils.book_append_sheet(wb, ws, m.sheet.slice(0, 31));
+    });
+
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+    const fname = `Backup_AiPass_Lamphun_Full_${stamp}.xlsx`;
+    XLSX.writeFile(wb, fname);
+
+    await writeAuditLog('backup', 'สำรองฐานข้อมูลทั้งหมด (Excel)', `สำรองครบ ${BACKUP_TABLES_SCHEMA.length} ตาราง รวม ${totalRows.toLocaleString()} แถว (${fname})`);
+    await loadAuditBackupPage();
+
+    Swal.fire({
+      icon: 'success',
+      title: 'สำรองฐานข้อมูล Excel สำเร็จ!',
+      html: `<p class="text-sm">ดาวน์โหลดไฟล์ <strong>${fname}</strong> เรียบร้อยแล้ว</p><p class="text-xs text-[#6E7B75] mt-1">ครบทั้ง ${BACKUP_TABLES_SCHEMA.length} ตาราง (รวม ${totalRows.toLocaleString()} แถว · ปกปิดรหัสผ่านตามหลัก PDPA)</p>`,
+      confirmButtonColor: '#3D7A68'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'สำรองฐานข้อมูลไม่สำเร็จ', text: err.message });
+  }
+}
+
+async function runFullDatabaseBackupJson() {
+  if (!currentUser || currentUser.role !== 'super_admin') return;
+  const confirm = await Swal.fire({
+    icon: 'question',
+    title: 'สำรองฐานข้อมูลแบบ JSON Snapshot?',
+    html: `
+      <div class="text-left text-xs space-y-2.5">
+        <p>ไฟล์ <code>.json</code> ใช้สำหรับเก็บสำรองเพื่อกู้คืนฐานข้อมูลครบทุกตารางและทุกคอลัมน์</p>
+        <label class="flex items-start gap-2 p-2.5 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] text-[#855A18] cursor-pointer">
+          <input type="checkbox" id="bk-json-inc-pwd" class="mt-0.5 rounded accent-[#C98A2B]">
+          <span>รวมคอลัมน์รหัสผ่าน (<code>password_hash</code>) สำหรับการกู้คืนเต็มรูปแบบ <em>(ต้องเก็บไฟล์ไว้ในที่ปลอดภัยเท่านั้น — PDPA)</em></span>
+        </label>
+      </div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: 'เริ่มสำรองไฟล์ JSON',
+    confirmButtonColor: '#6649AD',
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => ({ includePwd: !!document.getElementById('bk-json-inc-pwd')?.checked })
+  });
+  if (!confirm.isConfirmed) return;
+
+  Swal.fire({
+    title: 'กำลังสร้างไฟล์ JSON Snapshot...',
+    html: '<p id="backup-progress-text" class="text-xs text-[#6E7B75]">กำลังดึงข้อมูลจาก Supabase...</p>',
+    allowOutsideClick: false,
+    didOpen: () => Swal.showLoading()
+  });
+
+  try {
+    const incPwd = !!confirm.value?.includePwd;
+    const { tables, totalRows } = await fetchAllBackupTables(incPwd);
+    const snapshot = {
+      app: 'AiPass Lamphun',
+      version: '5.0',
+      exported_at: new Date().toISOString(),
+      exported_by: currentUser.username,
+      active_term: activeTermCode,
+      passwords_included: incPwd,
+      total_tables: BACKUP_TABLES_SCHEMA.length,
+      total_rows: totalRows,
+      tables
+    };
+
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+    const fname = `Backup_AiPass_Lamphun_Snapshot_${stamp}.json`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+    await writeAuditLog('backup', 'สำรองฐานข้อมูลทั้งหมด (JSON Snapshot)', `สำรองครบ ${BACKUP_TABLES_SCHEMA.length} ตาราง รวม ${totalRows.toLocaleString()} แถว (includePwd=${incPwd})`);
+    await loadAuditBackupPage();
+
+    Swal.fire({
+      icon: 'success',
+      title: 'สำรองไฟล์ JSON Snapshot สำเร็จ!',
+      text: `ดาวน์โหลด ${fname} รวม ${totalRows.toLocaleString()} แถวเรียบร้อยแล้ว`,
+      confirmButtonColor: '#3D7A68'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'สำรองไฟล์ JSON ไม่สำเร็จ', text: err.message });
+  }
+}
+
+async function runDistrictScopedBackupExcel() {
+  if (!currentUser || !currentUser.unit_id) return;
+  const uid = parseInt(currentUser.unit_id);
+  const ownUnit = allUnits.find(u => u.unit_id === uid);
+  const unitSlug = ownUnit ? (ownUnit.unit_code || ownUnit.unit_name) : `unit_${uid}`;
+
+  Swal.fire({ title: 'กำลังสำรองข้อมูลเฉพาะอำเภอลง Excel...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    const scopedSpecs = [
+      { table: 'users_staff', sheet: '01_บุคลากร', maskPwd: true, orderCol: 'staff_id' },
+      { table: 'learners_students', sheet: '02_นักศึกษา', maskPwd: false, orderCol: 'student_id' },
+      { table: 'learners_public', sheet: '03_ประชาชน', maskPwd: false, orderCol: 'public_id' },
+      { table: 'learning_records', sheet: '04_ประวัติการเรียน', maskPwd: false, orderCol: 'record_id' },
+      { table: 'subdistrict_student_quotas', sheet: '05_ยอดจัดสรรตำบล', maskPwd: false, orderCol: 'sub_quota_id' },
+      { table: 'unit_report_submissions', sheet: '06_สถานะตรวจรับรอง', maskPwd: false, orderCol: 'submission_id' },
+      { table: 'system_logs_and_tickets', sheet: '07_AuditLogs', maskPwd: false, orderCol: 'created_at', desc: true }
+    ];
+
+    const wb = XLSX.utils.book_new();
+    let totalRows = 0;
+    for (const sp of scopedSpecs) {
+      const { data } = await fetchAllRows(() =>
+        db.from(sp.table).select('*').eq('unit_id', uid).order(sp.orderCol, { ascending: !sp.desc })
+      , 1000);
+      const rows = (data || []).map(r => sanitizeRowForExcel(r, sp.maskPwd));
+      totalRows += rows.length;
+      const ws = rows.length ? XLSX.utils.json_to_sheet(rows) : XLSX.utils.aoa_to_sheet([['(ไม่มีข้อมูล)']]);
+      XLSX.utils.book_append_sheet(wb, ws, sp.sheet);
+    }
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const fname = `Backup_AiPass_${unitSlug}_${stamp}.xlsx`;
+    XLSX.writeFile(wb, fname);
+
+    await writeAuditLog('backup', 'สำรองข้อมูลระดับอำเภอ (Excel)', `สำรองข้อมูล ${ownUnit ? ownUnit.unit_name : unitSlug} รวม ${totalRows.toLocaleString()} แถว`);
+    await loadAuditBackupPage();
+
+    Swal.fire({ icon: 'success', title: 'สำรองข้อมูลอำเภอสำเร็จ!', text: `ดาวน์โหลด ${fname} รวม ${totalRows.toLocaleString()} แถวเรียบร้อยแล้ว`, confirmButtonColor: '#3D7A68' });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'สำรองข้อมูลไม่สำเร็จ', text: err.message });
   }
 }

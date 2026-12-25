@@ -103,6 +103,9 @@
       <button onclick="switchPage('users')" id="nav-users" class="nav-item hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="user-cog" class="w-4 h-4 shrink-0"></i> <span class="truncate">จัดการบัญชีผู้ใช้ & รหัสผ่าน</span>
       </button>
+      <button onclick="switchPage('audit-backup')" id="nav-audit-backup" class="nav-item hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
+        <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i> <span class="truncate">ประวัติการใช้งาน & สำรองข้อมูล</span>
+      </button>
       <button onclick="switchPage('guide')" id="nav-guide" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left whitespace-nowrap text-[#4A5550] hover:bg-[#FAF8F5] transition">
         <i data-lucide="help-circle" class="w-4 h-4 shrink-0"></i> <span class="truncate">คู่มือรับสิทธิ์ DOLE LD / AI</span>
       </button>
@@ -3471,6 +3474,186 @@
             <p class="text-xs font-semibold text-[#2F3633]">3. วิธีกดรับสิทธิ์ในโปรไฟล์ & สอนใช้งานจริง (14:09 นาที)</p>
           </div>
         </div>
+      </div>
+    </section>
+
+
+    <!-- ==================== PAGE 13: AUDIT LOGS, DATABASE BACKUP & SYSTEM HEALTH (PHASE 5) ==================== -->
+    <section id="page-audit-backup" class="page-section hidden space-y-6">
+      <!-- Top Header -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-[#1B4E3C]">ประวัติการใช้งานระบบ (Audit Logs) & สำรองฐานข้อมูล</h2>
+          <p class="text-sm text-[#6E7B75]">ตรวจสอบการเข้าใช้งาน การนำเข้า-แก้ไข-ลบข้อมูลตามหลัก PDPA พร้อมระบบสำรองฐานข้อมูลและตรวจสอบสถานะ Keep-Alive</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="testSupabaseConnectionPing()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
+            <i data-lucide="activity" class="w-4 h-4"></i> ทดสอบเชื่อมต่อ Supabase
+          </button>
+          <button type="button" onclick="loadAuditBackupPage()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#EAE4DC] text-xs font-medium text-[#2C5C4E] hover:bg-[#EBF4F0] transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i> รีเฟรชข้อมูล
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel 1: Database Backup & System Health Monitor -->
+      <div class="soft-card p-5 sm:p-6 space-y-5 bg-gradient-to-br from-[#F5FBF8] via-white to-[#FAF8FF] border border-[#D4E6DF]">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex items-start gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#277358] flex items-center justify-center shrink-0">
+              <i data-lucide="database-backup" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="text-base font-bold text-[#1B4E3C]">ศูนย์สำรองฐานข้อมูล (Database Backup) & สุขภาพระบบ</h3>
+              <p id="ab-backup-scope-desc" class="text-xs text-[#4C7A69] mt-0.5">สำรองข้อมูลทั้งหมดจาก Supabase ลงเครื่องในคลิกเดียว (ปลดล็อก 1,000 แถวครบทุกตาราง + ซ่อนรหัสผ่านตามหลัก PDPA)</p>
+            </div>
+          </div>
+
+          <!-- Action Buttons: Super Admin (Full Backup) vs District Admin (District Backup) -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnFullBackupExcel" onclick="runFullDatabaseBackupExcel()" class="hidden inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-xs font-semibold hover:bg-[#2C5C4E] transition shadow-xs">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> สำรองฐานข้อมูลทั้งหมด (Excel ครบ 14 ตาราง)
+            </button>
+            <button type="button" id="btnFullBackupJson" onclick="runFullDatabaseBackupJson()" class="hidden inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F5F1FF] border border-[#DFD4FC] text-[#5A4296] text-xs font-semibold hover:bg-[#EAE0FC] transition">
+              <i data-lucide="file-json" class="w-4 h-4"></i> สำรอง Snapshot (.JSON กู้คืนระบบ)
+            </button>
+            <button type="button" id="btnDistrictBackupExcel" onclick="runDistrictScopedBackupExcel()" class="hidden inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#3D7A68] text-white text-xs font-semibold hover:bg-[#2C5C4E] transition shadow-xs">
+              <i data-lucide="download" class="w-4 h-4"></i> สำรองข้อมูลเฉพาะอำเภอของตนเอง (Excel)
+            </button>
+          </div>
+        </div>
+
+        <!-- 6 Live System Health & Row Count Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+          <div class="p-3.5 rounded-2xl bg-white border border-[#D4E9E0]">
+            <p class="text-[11px] text-[#558A76] font-medium">บัญชีผู้ใช้ & บุคลากร</p>
+            <p id="ab-cnt-staff" class="text-xl font-bold text-[#1B4E3C] mt-1 tabular-nums">-</p>
+            <p class="text-[10px] text-[#6E7B75]">รายการใน users_staff</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white border border-[#FBD8CE]">
+            <p class="text-[11px] text-[#B55039] font-medium">นักศึกษา (ทุกภาคเรียน)</p>
+            <p id="ab-cnt-student" class="text-xl font-bold text-[#7A3525] mt-1 tabular-nums">-</p>
+            <p class="text-[10px] text-[#6E7B75]">รายการใน learners_students</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white border border-[#DFD4FC]">
+            <p class="text-[11px] text-[#6649AD] font-medium">ประชาชนทั่วไป</p>
+            <p id="ab-cnt-public" class="text-xl font-bold text-[#422D75] mt-1 tabular-nums">-</p>
+            <p class="text-[10px] text-[#6E7B75]">รายการใน learners_public</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white border border-[#D4E6FF]">
+            <p class="text-[11px] text-[#3568A3] font-medium">ประวัติจบหลักสูตร</p>
+            <p id="ab-cnt-records" class="text-xl font-bold text-[#1E436B] mt-1 tabular-nums">-</p>
+            <p class="text-[10px] text-[#6E7B75]">รายการใน learning_records</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white border border-[#FAE5B4]">
+            <p class="text-[11px] text-[#A87010] font-medium">สำรองข้อมูลล่าสุด</p>
+            <p id="ab-last-backup" class="text-xs font-bold text-[#754D08] mt-1.5 leading-snug">ยังไม่มีประวัติ</p>
+            <p class="text-[10px] text-[#AD853B] mt-0.5">แนะนำสำรองสัปดาห์ละ 1 ครั้ง</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-white border border-[#C6ECDC]">
+            <p class="text-[11px] text-[#277358] font-medium">GitHub Keep-Alive</p>
+            <p id="ab-last-keepalive" class="text-xs font-bold text-[#1B4E3C] mt-1.5 leading-snug">รอการเชื่อมต่อรอบแรก</p>
+            <p id="ab-ping-latency" class="text-[10px] text-[#558A76] mt-0.5">ป้องกัน Supabase Auto-Pause</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2: Audit Logs Explorer (PDPA Compliance) -->
+      <div class="soft-card p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-[#2C5C4E] flex items-center gap-2">
+              <i data-lucide="scroll-text" class="w-4 h-4 text-[#3D7A68]"></i> ตารางบันทึกประวัติการใช้งานระบบ (PDPA Audit Logs)
+            </h3>
+            <p class="text-xs text-[#6E7B75]">เก็บประวัติการล็อกอิน เปลี่ยน/รีเซ็ตรหัสผ่าน นำเข้าไฟล์ Excel แก้ไข/ลบรายบุคคล และส่งรับรองรายงานย้อนหลัง</p>
+          </div>
+          <button type="button" onclick="exportAuditLogsExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs font-semibold text-[#277358] hover:bg-[#DCF3E9] transition self-start sm:self-auto">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> ส่งออก Audit Logs (Excel)
+          </button>
+        </div>
+
+        <!-- 4 Mini KPI Strip -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div class="p-3 rounded-2xl bg-[#F0F7FF] border border-[#D4E6FF] flex items-center justify-between">
+            <span class="text-[#3568A3] font-medium">บันทึกทั้งหมด</span>
+            <strong id="ab-kpi-total" class="text-lg text-[#1E436B] tabular-nums">0</strong>
+          </div>
+          <div class="p-3 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC] flex items-center justify-between">
+            <span class="text-[#277358] font-medium">กิจกรรมวันนี้</span>
+            <strong id="ab-kpi-today" class="text-lg text-[#1B4E3C] tabular-nums">0</strong>
+          </div>
+          <div class="p-3 rounded-2xl bg-[#FFF9EB] border border-[#FAE5B4] flex items-center justify-between">
+            <span class="text-[#A87010] font-medium">รีเซ็ต / เปลี่ยนรหัสผ่าน</span>
+            <strong id="ab-kpi-pwd" class="text-lg text-[#754D08] tabular-nums">0</strong>
+          </div>
+          <div class="p-3 rounded-2xl bg-[#FFF2EE] border border-[#FBD8CE] flex items-center justify-between">
+            <span class="text-[#B55039] font-medium">แก้ไข / ลบข้อมูล</span>
+            <strong id="ab-kpi-editdel" class="text-lg text-[#7A3525] tabular-nums">0</strong>
+          </div>
+        </div>
+
+        <!-- Filter Controls -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+          <div class="lg:col-span-2">
+            <input type="text" id="ab-search" oninput="renderAuditLogsTable()" placeholder="ค้นหาชื่อผู้ใช้, ชื่อ-สกุล, กิจกรรม หรือรายละเอียด..." class="w-full px-3.5 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs" />
+          </div>
+          <div>
+            <select id="ab-type-filter" onchange="renderAuditLogsTable()" class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
+              <option value="">ทุกประเภทกิจกรรม</option>
+              <option value="audit">กิจกรรมทั่วไป (เข้าใช้/นำเข้า/แก้ไข/ลบ)</option>
+              <option value="pwd_reset">รีเซ็ตรหัสผ่าน</option>
+              <option value="backup">การสำรองฐานข้อมูล</option>
+              <option value="keepalive">GitHub Actions Keep-Alive</option>
+            </select>
+          </div>
+          <div>
+            <select id="ab-unit-filter" onchange="renderAuditLogsTable()" class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs disabled:bg-[#F3F5F4] disabled:cursor-not-allowed"></select>
+          </div>
+          <div>
+            <select id="ab-range-filter" onchange="renderAuditLogsTable()" class="w-full px-3 py-2 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] text-xs">
+              <option value="all">ทุกช่วงเวลา</option>
+              <option value="today">เฉพาะวันนี้</option>
+              <option value="7d">ย้อนหลัง 7 วัน</option>
+              <option value="30d">ย้อนหลัง 30 วัน</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Audit Table -->
+        <div class="overflow-x-auto rounded-2xl border border-[#EAE4DC]">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-[#FAF8F5] text-[#4A5550] border-b border-[#EAE4DC]">
+              <tr>
+                <th class="px-3 py-2.5 w-36 whitespace-nowrap">วัน-เวลา</th>
+                <th class="px-3 py-2.5 w-28 text-center">ประเภท</th>
+                <th class="px-3 py-2.5 w-48">ผู้ดำเนินการ</th>
+                <th class="px-3 py-2.5 w-40">หน่วยงาน</th>
+                <th class="px-3 py-2.5 w-48">กิจกรรม</th>
+                <th class="px-3 py-2.5">รายละเอียด</th>
+              </tr>
+            </thead>
+            <tbody id="auditLogsTableBody" class="divide-y divide-[#F2EFE9] bg-white">
+              <tr><td colspan="6" class="text-center py-8 text-[#6E7B75]">กำลังโหลดประวัติการใช้งานระบบ...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div id="ab-pagination-bar" class="hidden flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E7B75]">
+          <span id="ab-showing-info">แสดง 0 จาก 0 รายการ</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="loadMoreAuditLogs(100)" class="px-3.5 py-1.5 rounded-xl bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4E6DF]">แสดงเพิ่มอีก 100 รายการ</button>
+            <button type="button" onclick="loadMoreAuditLogs(999999)" class="px-3.5 py-1.5 rounded-xl bg-white border border-[#EAE4DC] text-[#4A5550] font-medium hover:bg-[#FAF8F5]">แสดงทั้งหมด</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 3: GitHub Actions Keep-Alive Reference -->
+      <div class="soft-card p-5 bg-[#FAF8F5] border border-[#EAE4DC] space-y-2 text-xs text-[#4A5550]">
+        <p class="font-bold text-[#2C5C4E] flex items-center gap-1.5">
+          <i data-lucide="clock" class="w-4 h-4 text-[#3D7A68]"></i> การป้องกัน Supabase Auto-Pause อัตโนมัติ (GitHub Actions)
+        </p>
+        <p>Supabase แพ็กเกจฟรีจะพักฐานข้อมูลอัตโนมัติหากไม่มีการเชื่อมต่อเกิน 7 วัน เมื่อติดตั้งไฟล์ <code>.github/workflows/supabase-keepalive.yml</code> พร้อมตั้งค่า Repository Secrets ชื่อ <code>SUPABASE_URL</code> และ <code>SUPABASE_ANON_KEY</code> ระบบจะปลุกฐานข้อมูลทุกๆ 3 วันและบันทึกสถานะไว้ในตารางด้านบนโดยอัตโนมัติ</p>
       </div>
     </section>
 
