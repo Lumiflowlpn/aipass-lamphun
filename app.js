@@ -39,6 +39,22 @@ function canViewPersonalNames() {
   return !!currentUser;
 }
 
+// แสดงเฉพาะคำนำหน้า+ชื่อจริง โดยไม่แสดงนามสกุล (สำหรับคุ้มครองข้อมูลส่วนบุคคล PDPA)
+function formatFirstNameOnly(fullName) {
+  const s = String(fullName || '').trim().replace(/\s+/g, ' ');
+  if (!s) return '-';
+  const prefixRe = /^(ว่าที่\s*ร\.ต\.(?:หญิง)?|ว่าที่ร้อยตรี(?:หญิง)?|ว่าที่ร้อยโท(?:หญิง)?|ว่าที่ร้อยเอก(?:หญิง)?|ดร\.|ผศ\.|รศ\.|ศ\.|น\.ส\.|นางสาว|นาง|นาย|ด\.ช\.|ด\.ญ\.|เด็กชาย|เด็กหญิง|จ\.ส\.อ\.|ส\.อ\.|ร\.ต\.ต\.|ร\.ต\.ท\.|ร\.ต\.อ\.|พ\.ต\.ต\.|พ\.ต\.ท\.|พ\.ต\.อ\.)\s*/;
+  const m = s.match(prefixRe);
+  if (m) {
+    const prefix = m[0];
+    const rest = s.slice(prefix.length).trim();
+    if (!rest) return s;
+    const firstWord = rest.split(' ')[0];
+    return `${prefix}${firstWord}`.trim();
+  }
+  return s.split(' ')[0];
+}
+
 function canManagePersonRecord(groupType, row) {
   if (!currentUser) return false;
   if (currentUser.role === 'super_admin') return true;
@@ -554,13 +570,12 @@ async function openLoginModal() {
       <div class="text-left space-y-3 text-sm">
         <div>
           <label class="block text-xs font-medium text-gray-600 mb-1">ชื่อผู้ใช้งาน (Username)</label>
-          <input id="swal-username" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="เช่น admin, 1251010001, 1251010007 หรือ lpn001">
+          <input id="swal-username" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="กรอกชื่อผู้ใช้งาน" autocomplete="username">
         </div>
         <div>
           <label class="block text-xs font-medium text-gray-600 mb-1">รหัสผ่าน (Password)</label>
-          <input id="swal-password" type="password" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="กรอกรหัสผ่าน">
+          <input id="swal-password" type="password" class="w-full px-3 py-2 border rounded-xl text-sm" placeholder="กรอกรหัสผ่าน" autocomplete="current-password">
         </div>
-        <p class="text-[11px] text-gray-500 leading-relaxed">จังหวัด: <code>admin</code> | สกร.ระดับอำเภอ: <code>1251010001</code>–<code>1251080000</code><br>ศกร.ระดับตำบล: <code>1251010091</code>–<code>1251080003</code> | บุคลากรรายคน: <code>lpn001</code>–<code>lpn138</code></p>
       </div>
     `,
     confirmButtonText: 'เข้าสู่ระบบ',
@@ -3544,7 +3559,10 @@ function getFilteredGroupRows(groupType) {
     if (gemVal && getEffectiveGeminiStatus(r, groupType) !== gemVal) return false;
     if (levelVal && r.education_level !== levelVal) return false;
     if (kw) {
-      const hay = `${r.full_name || ''} ${r.position || ''} ${r.staff_category || ''} ${r.occupation_type || ''} ${r.occupation_other || ''}`.toLowerCase();
+      const searchableName = (!canViewPersonalNames() && groupType === 'staff')
+        ? formatFirstNameOnly(r.full_name)
+        : (r.full_name || '');
+      const hay = `${searchableName} ${r.position || ''} ${r.staff_category || ''} ${r.occupation_type || ''} ${r.occupation_other || ''}`.toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -3556,7 +3574,8 @@ function renderGroupReportTable(groupType) {
   if (!tbody) return;
   const filtered = getFilteredGroupRows(groupType);
 
-  if (!canViewPersonalNames()) {
+  const isGuestStaffView = !canViewPersonalNames() && groupType === 'staff';
+  if (!canViewPersonalNames() && groupType !== 'staff') {
     tbody.innerHTML = renderPdpaLockRowHtml(9, 'รายชื่อผู้รายงาน');
     return;
   }
@@ -3565,7 +3584,18 @@ function renderGroupReportTable(groupType) {
     return;
   }
 
-  tbody.innerHTML = filtered.slice(0, 200).map((r, i) => {
+  const staffGuestBannerRow = isGuestStaffView
+    ? `<tr class="bg-[#FEF7E6]/80">
+         <td colspan="9" class="px-3 py-2 text-[11px] text-[#855A18]">
+           <div class="flex flex-wrap items-center justify-between gap-2">
+             <span>🔒 แสดงเฉพาะชื่อ (ไม่แสดงนามสกุล) ตามหลัก PDPA — เข้าสู่ระบบเพื่อดูชื่อ-สกุลเต็ม แก้ไข หรือส่งออก Excel</span>
+             <button type="button" onclick="openLoginModal()" class="px-2.5 py-1 rounded-lg bg-[#3D7A68] text-white text-[11px] font-medium hover:bg-[#2C5C4E]">เข้าสู่ระบบ</button>
+           </div>
+         </td>
+       </tr>`
+    : '';
+
+  tbody.innerHTML = staffGuestBannerRow + filtered.slice(0, 200).map((r, i) => {
     const refId = groupType === 'staff' ? r.staff_id : (groupType === 'student' ? r.student_id : r.public_id);
     const unit = allUnits.find(u => u.unit_id === r.unit_id);
     const sub = allSubdistricts.find(s => s.subdistrict_id === r.subdistrict_id);
@@ -3578,7 +3608,8 @@ function renderGroupReportTable(groupType) {
 
     let primaryCol = '';
     if (groupType === 'staff') {
-      primaryCol = `<p class="font-medium text-[#2F3633]">${r.full_name || '-'}</p><p class="text-[10px] text-[#6E7B75]">${r.position || '-'} · ${r.staff_category || '-'}</p>${flagNote}`;
+      const staffDispName = isGuestStaffView ? formatFirstNameOnly(r.full_name) : (r.full_name || '-');
+      primaryCol = `<p class="font-medium text-[#2F3633]">${staffDispName}</p><p class="text-[10px] text-[#6E7B75]">${r.position || '-'} · ${r.staff_category || '-'}</p>${flagNote}`;
     } else if (groupType === 'student') {
       primaryCol = `<p class="font-medium text-[#2F3633]">${r.full_name || '-'}</p><span class="inline-block mt-0.5 px-2 py-0.5 rounded-md bg-[#FAF8F5] border border-[#EAE4DC] text-[10px] text-[#4A5550]">${r.education_level || '-'}</span>${flagNote}`;
     } else {
@@ -4672,15 +4703,13 @@ function renderTop10Scores() {
   const pdpaNotice = showNames
     ? ''
     : `<div class="p-2.5 mb-2 rounded-xl bg-[#FEF7E6] border border-[#F3E2BA] flex items-center justify-between gap-2 text-[11px] text-[#855A18]">
-         <span>🔒 สงวนสิทธิ์การแสดงชื่อ-สกุลบุคคล (PDPA) กรุณาเข้าสู่ระบบเพื่อดูรายชื่อ</span>
+         <span>🔒 แสดงเฉพาะชื่อ (ไม่แสดงนามสกุล) ตามหลัก PDPA — เข้าสู่ระบบเพื่อดูชื่อ-สกุลเต็ม</span>
          <button type="button" onclick="openLoginModal()" class="px-2.5 py-1 rounded-lg bg-[#3D7A68] text-white font-medium shrink-0 hover:bg-[#2C5C4E]">เข้าสู่ระบบ</button>
        </div>`;
   box.innerHTML = pdpaNotice + top10ScoreRows.map((s, idx) => {
     const u = allUnits.find(x => x.unit_id === s.unit_id);
-    const displayName = showNames ? s.full_name : `ผู้เข้าอบรมอันดับที่ ${idx + 1} (สงวนชื่อ PDPA)`;
-    const displaySub = showNames
-      ? `${s.position || '-'} • ${u ? u.unit_name : ''}`
-      : `${u ? u.unit_name : 'สังกัด สกร.จังหวัดลำพูน'}`;
+    const displayName = showNames ? s.full_name : formatFirstNameOnly(s.full_name);
+    const displaySub = `${s.position || '-'} • ${u ? u.unit_name : ''}`;
     return `
       <div class="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -6472,17 +6501,7 @@ async function loadStaffRosterForForm() {
       ? parseInt(access.lockedUnitId)
       : (unitSel && unitSel.value ? parseInt(unitSel.value) : null);
 
-    // คุ้มครองข้อมูลส่วนบุคคล (PDPA): หากยังไม่เข้าสู่ระบบ ให้ซ่อนรายชื่อบุคลากรทั้ง 138 คน
     const panel = document.getElementById('staff-roster-panel');
-    if (!canViewPersonalNames()) {
-      staffRosterCache = [];
-      if (panel) panel.classList.add('hidden');
-      const selDrop = document.getElementById('staff-roster-select');
-      if (selDrop) selDrop.innerHTML = '<option value="">🔒 กรุณาเข้าสู่ระบบเพื่อเลือกจากรายชื่อเดิม (PDPA)</option>';
-      staffFormMode = 'new';
-      return;
-    }
-
     const { data } = await fetchAllRows(() => {
       let q = db.from('v_users_staff_public')
         .select('*')
@@ -6552,10 +6571,13 @@ function filterStaffRosterSelect() {
   if (!sel) return;
   const kw = (document.getElementById('staff-roster-search')?.value || '').toLowerCase().trim();
   const access = getUserAccessScope();
+  const showFull = canViewPersonalNames();
 
   let list = staffRosterCache.filter(s => {
     if (!kw) return true;
-    const hay = `${s.full_name || ''} ${s.position || ''} ${s.staff_category || ''} ${s.username || ''}`.toLowerCase();
+    const searchableName = showFull ? (s.full_name || '') : formatFirstNameOnly(s.full_name);
+    const searchableUser = showFull ? (s.username || '') : '';
+    const hay = `${searchableName} ${s.position || ''} ${s.staff_category || ''} ${searchableUser}`.toLowerCase();
     return hay.includes(kw);
   });
 
@@ -6568,12 +6590,14 @@ function filterStaffRosterSelect() {
   }
 
   const curVal = document.getElementById('staff_selected_id')?.value || sel.value || '';
-  sel.innerHTML = `<option value="">— เลือกรายชื่อบุคลากร (${list.length} คน) เพื่อดึงข้อมูลอัตโนมัติ —</option>` +
+  const hintSuffix = showFull ? '' : ' · แสดงเฉพาะชื่อ (PDPA)';
+  sel.innerHTML = `<option value="">— เลือกรายชื่อบุคลากร (${list.length} คน${hintSuffix}) เพื่อดึงข้อมูลอัตโนมัติ —</option>` +
     list.map(s => {
       const subObj = allSubdistricts.find(x => x.subdistrict_id === s.subdistrict_id);
       const subTag = subObj ? ` · ${subObj.subdistrict_name}` : '';
       const repTag = s.gemini_ent_updated_at ? ' ✓ รายงานแล้ว' : ' • รอรายงาน';
-      return `<option value="${s.staff_id}">${s.full_name} — ${s.position || 'บุคลากร'}${subTag}${repTag}</option>`;
+      const dispName = showFull ? (s.full_name || '-') : formatFirstNameOnly(s.full_name);
+      return `<option value="${s.staff_id}">${dispName} — ${s.position || 'บุคลากร'}${subTag}${repTag}</option>`;
     }).join('');
 
   if (curVal && list.some(s => String(s.staff_id) === String(curVal))) {
@@ -6601,7 +6625,7 @@ function onSelectStaffRoster() {
   const scoreEl = document.getElementById('staff_aipass_score');
   const lessEl = document.getElementById('staff_aipass_lessons');
 
-  if (nameEl) nameEl.value = staff.full_name || '';
+  if (nameEl) nameEl.value = canViewPersonalNames() ? (staff.full_name || '') : formatFirstNameOnly(staff.full_name);
   if (posEl) posEl.value = staff.position || '';
   if (catEl && staff.staff_category) catEl.value = staff.staff_category;
 
@@ -7319,6 +7343,13 @@ async function submitMultiReport(event, groupType) {
       }
 
       if (targetStaffId) {
+        // หากยังไม่ได้เข้าสู่ระบบและเลือกจากรายชื่อเดิม (ซึ่งแสดงเฉพาะชื่อ) ห้ามเขียนทับนามสกุลเดิมในฐานข้อมูล
+        if (!canViewPersonalNames()) {
+          const origStaff = staffRosterCache.find(s => String(s.staff_id) === String(targetStaffId));
+          if (origStaff && formatFirstNameOnly(origStaff.full_name) === fullName) {
+            delete staffPayload.full_name;
+          }
+        }
         let { error: updErr } = await db.from('users_staff').update(staffPayload).eq('staff_id', targetStaffId);
         if (updErr && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status|aipass_certs|aipass_courses)/i.test(updErr.message)) {
           ({ error: updErr } = await db.from('users_staff').update(stripNewCols(staffPayload)).eq('staff_id', targetStaffId));
@@ -8682,7 +8713,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.3',
+      version: '5.4',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
