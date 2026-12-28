@@ -101,7 +101,18 @@ let manageUsersList = [];
 let portfolioStaffList = [];
 let districtVerifyCache = { unitId: null, canSubmit: false, rows: [], totalStats: {} };
 
+function ensureInlineFavicon() {
+  if (!document.querySelector('link[rel*="icon"]')) {
+    const link = document.createElement('link');
+    link.rel = 'icon';
+    link.type = 'image/svg+xml';
+    link.href = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"%3E%3Crect width="64" height="64" rx="16" fill="%233D7A68"/%3E%3Ctext x="50%25" y="54%25" dominant-baseline="middle" text-anchor="middle" fill="%23FFFFFF" font-family="sans-serif" font-weight="700" font-size="28"%3EAI%3C/text%3E%3C/svg%3E';
+    document.head.appendChild(link);
+  }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+  ensureInlineFavicon();
   lucide.createIcons();
   setupMobileSidebar();
   restoreSession();
@@ -4082,7 +4093,7 @@ async function loadDirectivePage() {
       db.from('v_directive_staff_summary').select('*'),
       db.from('v_area_rankings').select('*').eq('term_id', activeTermId),
       db.from('v_top10_courses').select('*').limit(30),
-      db.from('users_staff').select('full_name, position, unit_id, aipass_score, aipass_lessons').eq('role', 'staff').order('aipass_score', { ascending: false }).limit(10),
+      db.from('v_users_staff_public').select('full_name, position, unit_id, aipass_score, aipass_lessons').eq('role', 'staff').eq('is_active', true).order('aipass_score', { ascending: false }).limit(10),
       db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
       fetchAllRows(() => db.from('v_users_staff_public').select('*').eq('role', 'staff').eq('is_active', true)),
       fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
@@ -4657,15 +4668,26 @@ function renderTop10Scores() {
     box.innerHTML = '<p class="text-center py-6 text-[#6E7B75]">ยังไม่มีข้อมูลคะแนนสะสมบุคลากร</p>';
     return;
   }
-  box.innerHTML = top10ScoreRows.map((s, idx) => {
+  const showNames = canViewPersonalNames();
+  const pdpaNotice = showNames
+    ? ''
+    : `<div class="p-2.5 mb-2 rounded-xl bg-[#FEF7E6] border border-[#F3E2BA] flex items-center justify-between gap-2 text-[11px] text-[#855A18]">
+         <span>🔒 สงวนสิทธิ์การแสดงชื่อ-สกุลบุคคล (PDPA) กรุณาเข้าสู่ระบบเพื่อดูรายชื่อ</span>
+         <button type="button" onclick="openLoginModal()" class="px-2.5 py-1 rounded-lg bg-[#3D7A68] text-white font-medium shrink-0 hover:bg-[#2C5C4E]">เข้าสู่ระบบ</button>
+       </div>`;
+  box.innerHTML = pdpaNotice + top10ScoreRows.map((s, idx) => {
     const u = allUnits.find(x => x.unit_id === s.unit_id);
+    const displayName = showNames ? s.full_name : `ผู้เข้าอบรมอันดับที่ ${idx + 1} (สงวนชื่อ PDPA)`;
+    const displaySub = showNames
+      ? `${s.position || '-'} • ${u ? u.unit_name : ''}`
+      : `${u ? u.unit_name : 'สังกัด สกร.จังหวัดลำพูน'}`;
     return `
       <div class="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
         <div class="flex items-center gap-2.5 min-w-0">
           <span class="w-6 text-center font-bold">${medals[idx] || (idx + 1)}</span>
           <div class="min-w-0">
-            <p class="font-semibold text-[#2F3633] truncate">${s.full_name}</p>
-            <p class="text-[11px] text-[#6E7B75] truncate">${s.position || '-'} • ${u ? u.unit_name : ''}</p>
+            <p class="font-semibold text-[#2F3633] truncate">${displayName}</p>
+            <p class="text-[11px] text-[#6E7B75] truncate">${displaySub}</p>
           </div>
         </div>
         <div class="text-right shrink-0 pl-2">
@@ -4744,8 +4766,8 @@ async function loadDistrictVerificationView() {
   const subs = allSubdistricts.filter(s => s.unit_id === unitId && (!access.lockedSubId || String(s.subdistrict_id) === String(access.lockedSubId)));
   const [submRes, recRes, stfRes] = await Promise.all([
     db.from('unit_report_submissions').select('*').eq('term_id', activeTermId).eq('round_id', activeRoundId).eq('unit_id', unitId),
-    db.from('learning_records').select('subdistrict_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId).eq('unit_id', unitId),
-    db.from('users_staff').select('subdistrict_id, aipass_score, aipass_lessons').eq('unit_id', unitId).eq('role', 'staff')
+    fetchAllRows(() => db.from('learning_records').select('subdistrict_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId).eq('unit_id', unitId)),
+    fetchAllRows(() => db.from('v_users_staff_public').select('subdistrict_id, aipass_score, aipass_lessons').eq('unit_id', unitId).eq('role', 'staff').eq('is_active', true))
   ]);
 
   const submMap = {};
@@ -5258,7 +5280,7 @@ function renderUsersTable() {
         <td class="px-3 py-2.5 text-center">
           <div class="flex items-center justify-center gap-1.5">
             <button onclick="resetUserPassword(${u.staff_id}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-[#FEF7E6] text-[#9E6B1E] border border-[#F3E2BA] text-[11px] font-medium hover:bg-[#F9ECCB]">รีเซ็ตรหัส</button>
-            <button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active})" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5]">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>
+            ${u.role === 'super_admin' ? '' : `<button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5]">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>`}
           </div>
         </td>
       </tr>
@@ -5293,9 +5315,40 @@ async function resetUserPassword(staffId, username) {
   Swal.fire({ icon: 'success', title: 'รีเซ็ตรหัสผ่านเรียบร้อย', text: `รหัสชั่วคราวของ ${username} คือ: ${newPwd.trim()}`, confirmButtonColor: '#3D7A68' });
 }
 
-async function toggleUserActive(staffId, nextActive) {
-  await db.from('users_staff').update({ is_active: nextActive }).eq('staff_id', staffId);
+async function toggleUserActive(staffId, nextActive, username = '') {
+  const actionLabel = nextActive ? 'เปิดใช้งานบัญชี' : 'ปิดใช้งานบัญชี';
+  const confirm = await Swal.fire({
+    icon: nextActive ? 'question' : 'warning',
+    title: `ยืนยัน${actionLabel}${username ? `: ${username}` : ''}?`,
+    text: nextActive
+      ? 'บัญชีนี้จะกลับมาเข้าสู่ระบบและแสดงในรายงานได้ตามปกติ'
+      : 'บัญชีนี้จะไม่สามารถเข้าสู่ระบบได้ และเซสชันที่เปิดค้างอยู่จะถูกยกเลิกทันที',
+    showCancelButton: true,
+    confirmButtonText: `ยืนยัน${actionLabel}`,
+    confirmButtonColor: nextActive ? '#3D7A68' : '#E07A5F',
+    cancelButtonText: 'ยกเลิก'
+  });
+  if (!confirm.isConfirmed) return;
+
+  const { data: rpcRes, error } = await db.rpc('rpc_toggle_user_active', {
+    p_session_token: getSessionToken(),
+    p_target_staff_id: staffId,
+    p_next_active: nextActive
+  });
+  if (await handleSessionExpiredIfNeeded(rpcRes)) return;
+  if (error || !rpcRes || !rpcRes.ok) {
+    Swal.fire({
+      icon: 'error',
+      title: `${actionLabel}ไม่สำเร็จ`,
+      text: (rpcRes && rpcRes.message) || (error && error.message) || 'ไม่สามารถเปลี่ยนสถานะบัญชีได้'
+    });
+    return;
+  }
+
+  const targetName = (rpcRes && rpcRes.username) || username || `ID:${staffId}`;
+  await writeAuditLog('audit', actionLabel, `${actionLabel} ${targetName} (is_active=${nextActive})`);
   await loadUsersManagement();
+  Swal.fire({ icon: 'success', title: `${actionLabel} ${targetName} เรียบร้อยแล้ว`, timer: 1200, showConfirmButton: false });
 }
 
 function updateAddUserSubdistricts() {
@@ -6419,18 +6472,29 @@ async function loadStaffRosterForForm() {
       ? parseInt(access.lockedUnitId)
       : (unitSel && unitSel.value ? parseInt(unitSel.value) : null);
 
-    let q = db.from('v_users_staff_public')
-      .select('*')
-      .eq('role', 'staff')
-      .eq('is_active', true)
-      .order('full_name');
-    if (targetUnitId) q = q.eq('unit_id', targetUnitId);
+    // คุ้มครองข้อมูลส่วนบุคคล (PDPA): หากยังไม่เข้าสู่ระบบ ให้ซ่อนรายชื่อบุคลากรทั้ง 138 คน
+    const panel = document.getElementById('staff-roster-panel');
+    if (!canViewPersonalNames()) {
+      staffRosterCache = [];
+      if (panel) panel.classList.add('hidden');
+      const selDrop = document.getElementById('staff-roster-select');
+      if (selDrop) selDrop.innerHTML = '<option value="">🔒 กรุณาเข้าสู่ระบบเพื่อเลือกจากรายชื่อเดิม (PDPA)</option>';
+      staffFormMode = 'new';
+      return;
+    }
 
-    const { data } = await q;
+    const { data } = await fetchAllRows(() => {
+      let q = db.from('v_users_staff_public')
+        .select('*')
+        .eq('role', 'staff')
+        .eq('is_active', true)
+        .order('full_name');
+      if (targetUnitId) q = q.eq('unit_id', targetUnitId);
+      return q;
+    });
     staffRosterCache = data || [];
 
     // ถ้าเป็นบัญชีบุคลากร (role === 'staff') ให้ซ่อนแผงสลับโหมด (เพราะบันทึกอัปเดตของตนเองโดยตรง)
-    const panel = document.getElementById('staff-roster-panel');
     if (panel) {
       panel.classList.toggle('hidden', !!(currentUser && currentUser.role === 'staff'));
     }
@@ -7235,12 +7299,23 @@ async function submitMultiReport(event, groupType) {
         targetStaffId = currentUser.staff_id;
       } else if (staffFormMode === 'existing' && selectedStaffIdVal) {
         targetStaffId = parseInt(selectedStaffIdVal);
-      } else if (staffFormMode === 'existing') {
+      } else if (staffFormMode === 'existing' || !canViewPersonalNames()) {
         // ค้นหาว่าชื่อ-สกุลตรงกับรายชื่อที่มีอยู่แล้วในหน่วยงานหรือไม่ เพื่อป้องกันซ้ำซ้อน
         const matched = staffRosterCache.find(s =>
           (s.full_name || '').trim() === fullName && String(s.unit_id) === String(unitId)
         );
-        if (matched) targetStaffId = matched.staff_id;
+        if (matched) {
+          targetStaffId = matched.staff_id;
+        } else if (!canViewPersonalNames()) {
+          const { data: exactStaff } = await db.from('v_users_staff_public')
+            .select('staff_id')
+            .eq('role', 'staff')
+            .eq('is_active', true)
+            .eq('unit_id', unitId)
+            .eq('full_name', fullName)
+            .maybeSingle();
+          if (exactStaff && exactStaff.staff_id) targetStaffId = exactStaff.staff_id;
+        }
       }
 
       if (targetStaffId) {
@@ -8607,7 +8682,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.2',
+      version: '5.3',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
