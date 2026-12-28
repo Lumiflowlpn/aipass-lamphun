@@ -178,15 +178,54 @@ function switchPage(pageId) {
 }
 
 // ======================== LOGIN, CHANGE PASSWORD & RBAC ========================
+function getSessionToken() {
+  return localStorage.getItem('aipass_lpn_session_token') || '';
+}
+
+function setSessionToken(token) {
+  if (token) localStorage.setItem('aipass_lpn_session_token', token);
+  else localStorage.removeItem('aipass_lpn_session_token');
+}
+
+async function handleSessionExpiredIfNeeded(rpcRes) {
+  if (rpcRes && rpcRes.code === 'SESSION_EXPIRED') {
+    const res = await Swal.fire({
+      icon: 'warning',
+      title: 'เซสชันหมดอายุหรือไม่ถูกต้อง',
+      text: rpcRes.message || 'กรุณาออกจากระบบและเข้าสู่ระบบใหม่อีกครั้งเพื่อรับ Session Token ล่าสุด',
+      showCancelButton: true,
+      confirmButtonText: 'เข้าสู่ระบบใหม่ทันที',
+      confirmButtonColor: '#3D7A68',
+      cancelButtonText: 'ปิด'
+    });
+    setSessionToken(null);
+    currentUser = null;
+    sessionOperator = null;
+    localStorage.removeItem('aipass_lpn_user');
+    localStorage.removeItem('aipass_lpn_operator');
+    applyRoleUI();
+    if (res.isConfirmed) openLoginModal();
+    return true;
+  }
+  return false;
+}
+
 function restoreSession() {
   try {
     const saved = localStorage.getItem('aipass_lpn_user');
     if (saved) {
       currentUser = JSON.parse(saved);
+      let dirty = false;
       if (currentUser && 'password_hash' in currentUser) {
         delete currentUser.password_hash;
-        localStorage.setItem('aipass_lpn_user', JSON.stringify(currentUser));
+        dirty = true;
       }
+      if (currentUser && 'session_token' in currentUser) {
+        if (!getSessionToken() && currentUser.session_token) setSessionToken(currentUser.session_token);
+        delete currentUser.session_token;
+        dirty = true;
+      }
+      if (dirty) localStorage.setItem('aipass_lpn_user', JSON.stringify(currentUser));
     }
     const savedOp = localStorage.getItem('aipass_lpn_operator');
     if (savedOp) sessionOperator = JSON.parse(savedOp);
@@ -541,6 +580,9 @@ async function openLoginModal() {
     return;
   }
 
+  const issuedToken = user.session_token || '';
+  setSessionToken(issuedToken);
+  delete user.session_token;
   delete user.password_hash;
   currentUser = user;
   localStorage.setItem('aipass_lpn_user', JSON.stringify(user));
@@ -746,7 +788,12 @@ async function openChangePasswordModal(isForced = false) {
   Swal.fire({ icon: 'success', title: 'เปลี่ยนรหัสผ่านสำเร็จ!', text: 'กรุณาใช้รหัสผ่านใหม่ในการเข้าสู่ระบบครั้งถัดไป', confirmButtonColor: '#3D7A68' });
 }
 
-function logoutUser() {
+async function logoutUser() {
+  const token = getSessionToken();
+  if (token) {
+    try { await db.rpc('rpc_logout', { p_session_token: token }); } catch (e) {}
+  }
+  setSessionToken(null);
   currentUser = null;
   sessionOperator = null;
   localStorage.removeItem('aipass_lpn_user');
@@ -5233,10 +5280,11 @@ async function resetUserPassword(staffId, username) {
   if (!newPwd) return;
 
   const { data: rpcRes, error } = await db.rpc('rpc_reset_password', {
-    p_actor_staff_id: currentUser ? currentUser.staff_id : null,
+    p_session_token: getSessionToken(),
     p_target_staff_id: staffId,
     p_new_password: newPwd.trim()
   });
+  if (await handleSessionExpiredIfNeeded(rpcRes)) return;
   if (error || !rpcRes || !rpcRes.ok) {
     Swal.fire({ icon: 'error', title: 'ไม่สำเร็จ', text: (rpcRes && rpcRes.message) || (error && error.message) || 'ไม่สามารถรีเซ็ตรหัสผ่านได้' });
     return;
@@ -5333,9 +5381,10 @@ async function openAddUserModal() {
   });
   if (!val) return;
   const { data: rpcRes, error } = await db.rpc('rpc_upsert_staff_accounts', {
-    p_actor_staff_id: currentUser ? currentUser.staff_id : null,
+    p_session_token: getSessionToken(),
     p_rows: [val]
   });
+  if (await handleSessionExpiredIfNeeded(rpcRes)) return;
   if (error || !rpcRes || !rpcRes.ok) {
     Swal.fire({ icon: 'error', title: 'สร้างบัญชีไม่สำเร็จ', text: (rpcRes && rpcRes.message) || (error && error.message) || 'ไม่สามารถสร้างบัญชีได้' });
     return;
@@ -5549,10 +5598,11 @@ async function openBulkImportUsersModal() {
     Swal.fire({ title: `กำลังบันทึก ${validPayloads.length} บัญชี...`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
     const { data: rpcRes, error } = await db.rpc('rpc_upsert_staff_accounts', {
-      p_actor_staff_id: currentUser ? currentUser.staff_id : null,
+      p_session_token: getSessionToken(),
       p_rows: validPayloads
     });
     if (error) throw error;
+    if (await handleSessionExpiredIfNeeded(rpcRes)) return;
     if (!rpcRes || !rpcRes.ok) throw new Error((rpcRes && rpcRes.message) || 'นำเข้าบัญชีไม่สำเร็จ');
 
     await writeAuditLog('audit', 'นำเข้าบัญชีบุคลากรแบบกลุ่ม (Excel)', `นำเข้าสำเร็จ ${validPayloads.length} บัญชี`);
@@ -8557,7 +8607,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.1',
+      version: '5.2',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
