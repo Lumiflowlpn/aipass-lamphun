@@ -181,7 +181,13 @@ function switchPage(pageId) {
 function restoreSession() {
   try {
     const saved = localStorage.getItem('aipass_lpn_user');
-    if (saved) currentUser = JSON.parse(saved);
+    if (saved) {
+      currentUser = JSON.parse(saved);
+      if (currentUser && 'password_hash' in currentUser) {
+        delete currentUser.password_hash;
+        localStorage.setItem('aipass_lpn_user', JSON.stringify(currentUser));
+      }
+    }
     const savedOp = localStorage.getItem('aipass_lpn_operator');
     if (savedOp) sessionOperator = JSON.parse(savedOp);
   } catch (e) { currentUser = null; sessionOperator = null; }
@@ -525,21 +531,19 @@ async function openLoginModal() {
   if (!creds) return;
   Swal.fire({ title: 'กำลังตรวจสอบสิทธิ์...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-  const { data: user, error } = await db
-    .from('users_staff')
-    .select('*')
-    .eq('username', creds.username)
-    .eq('is_active', true)
-    .maybeSingle();
+  const { data: user, error } = await db.rpc('rpc_login', {
+    p_username: creds.username,
+    p_password: creds.password
+  });
 
-  if (error || !user || user.password_hash !== creds.password) {
+  if (error || !user || !user.staff_id) {
     Swal.fire({ icon: 'error', title: 'เข้าสู่ระบบไม่สำเร็จ', text: 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง', confirmButtonColor: '#E07A5F' });
     return;
   }
 
+  delete user.password_hash;
   currentUser = user;
   localStorage.setItem('aipass_lpn_user', JSON.stringify(user));
-  await db.from('users_staff').update({ last_login_at: new Date().toISOString() }).eq('staff_id', user.staff_id);
   await writeAuditLog('audit', 'เข้าสู่ระบบ', `ผู้ใช้ ${user.username} เข้าสู่ระบบสำเร็จ`);
 
   activeScopeSelection = { unitId: '', subdistrictId: '' };
@@ -699,10 +703,6 @@ async function openChangePasswordModal(isForced = false) {
         Swal.showValidationMessage('กรุณากรอกข้อมูลให้ครบทั้ง 3 ช่อง');
         return false;
       }
-      if (oldPwd !== currentUser.password_hash) {
-        Swal.showValidationMessage('รหัสผ่านเดิมไม่ถูกต้อง');
-        return false;
-      }
       if (newPwd.length < 6) {
         Swal.showValidationMessage('รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร');
         return false;
@@ -715,7 +715,7 @@ async function openChangePasswordModal(isForced = false) {
         Swal.showValidationMessage('รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม');
         return false;
       }
-      return { newPwd };
+      return { oldPwd, newPwd };
     }
   });
 
@@ -723,17 +723,22 @@ async function openChangePasswordModal(isForced = false) {
 
   Swal.fire({ title: 'กำลังอัปเดตรหัสผ่าน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-  const { error } = await db
-    .from('users_staff')
-    .update({ password_hash: pwdData.newPwd, must_change_pwd: false })
-    .eq('staff_id', currentUser.staff_id);
+  const { data: rpcRes, error } = await db.rpc('rpc_change_password', {
+    p_staff_id: currentUser.staff_id,
+    p_old_password: pwdData.oldPwd,
+    p_new_password: pwdData.newPwd
+  });
 
-  if (error) {
-    Swal.fire({ icon: 'error', title: 'เปลี่ยนรหัสผ่านไม่สำเร็จ', text: error.message });
+  if (error || !rpcRes || !rpcRes.ok) {
+    Swal.fire({
+      icon: 'error',
+      title: 'เปลี่ยนรหัสผ่านไม่สำเร็จ',
+      text: (rpcRes && rpcRes.message) || (error && error.message) || 'รหัสผ่านเดิมไม่ถูกต้อง'
+    });
     return;
   }
 
-  currentUser.password_hash = pwdData.newPwd;
+  delete currentUser.password_hash;
   currentUser.must_change_pwd = false;
   localStorage.setItem('aipass_lpn_user', JSON.stringify(currentUser));
   await writeAuditLog('audit', 'เปลี่ยนรหัสผ่าน', `ผู้ใช้ ${currentUser.username} เปลี่ยนรหัสผ่านด้วยตนเองสำเร็จ`);
@@ -1812,7 +1817,7 @@ async function loadDashboardData() {
 
     const [recRes, stfRes, stuRes, pubRes, reconRes, subQuotaRes, submRes] = await Promise.all([
       fetchAllRows(() => db.from('learning_records').select('unit_id, subdistrict_id, learner_type, learner_ref_id, course_id, cert_drive_url, record_mode').eq('term_id', activeTermId)),
-      fetchAllRows(() => db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true)),
+      fetchAllRows(() => db.from('v_users_staff_public').select('*').eq('role', 'staff').eq('is_active', true)),
       fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
       fetchAllRows(() => db.from('learners_public').select('*')),
       db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
@@ -2515,7 +2520,7 @@ async function loadIndividualReportPage() {
     };
 
     const [stfRes, stuRes, pubRes, recRes] = await Promise.all([
-      fetchAllRows(buildScoped('users_staff', '*', q => q.eq('role', 'staff').eq('is_active', true), 'staff_id')),
+      fetchAllRows(buildScoped('v_users_staff_public', '*', q => q.eq('role', 'staff').eq('is_active', true), 'staff_id')),
       fetchAllRows(buildScoped('learners_students', '*', q => q.eq('academic_term', activeTermCode), 'student_id')),
       fetchAllRows(buildScoped('learners_public', '*', null, 'public_id')),
       fetchAllRows(buildScoped('learning_records', 'learner_type, learner_ref_id, cert_drive_url, record_mode, unit_id, subdistrict_id', q => q.eq('term_id', activeTermId), 'record_id'))
@@ -3042,7 +3047,7 @@ async function loadInfographicPage() {
     const scope = getActiveDashboardScope();
 
     const [stfRes, stuRes, pubRes, recRes] = await Promise.all([
-      fetchAllRows(() => db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true)),
+      fetchAllRows(() => db.from('v_users_staff_public').select('*').eq('role', 'staff').eq('is_active', true)),
       fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
       fetchAllRows(() => db.from('learners_public').select('*')),
       fetchAllRows(() => db.from('learning_records').select('unit_id, subdistrict_id, record_mode').eq('term_id', activeTermId))
@@ -3419,7 +3424,7 @@ async function loadGroupReportList(groupType) {
     const res = await fetchAllRows(() => {
       let query;
       if (groupType === 'staff') {
-        query = db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true).order('staff_id', { ascending: false });
+        query = db.from('v_users_staff_public').select('*').eq('role', 'staff').eq('is_active', true).order('staff_id', { ascending: false });
       } else if (groupType === 'student') {
         query = db.from('learners_students').select('*').eq('academic_term', activeTermCode).order('student_id', { ascending: false });
       } else {
@@ -4008,7 +4013,7 @@ function renderActiveAiPass9Views() {
 async function fetchAndComputeAiPass9Data() {
   await ensureMasterUnitsLoaded();
   const [allStfRes, allStuRes, allPubRes, allRecRes, reconRes] = await Promise.all([
-    fetchAllRows(() => db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true)),
+    fetchAllRows(() => db.from('v_users_staff_public').select('*').eq('role', 'staff').eq('is_active', true)),
     fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
     fetchAllRows(() => db.from('learners_public').select('*')),
     fetchAllRows(() => db.from('learning_records').select('unit_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId)),
@@ -4032,7 +4037,7 @@ async function loadDirectivePage() {
       db.from('v_top10_courses').select('*').limit(30),
       db.from('users_staff').select('full_name, position, unit_id, aipass_score, aipass_lessons').eq('role', 'staff').order('aipass_score', { ascending: false }).limit(10),
       db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId),
-      fetchAllRows(() => db.from('users_staff').select('*').eq('role', 'staff').eq('is_active', true)),
+      fetchAllRows(() => db.from('v_users_staff_public').select('*').eq('role', 'staff').eq('is_active', true)),
       fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
       fetchAllRows(() => db.from('learners_public').select('*')),
       fetchAllRows(() => db.from('learning_records').select('unit_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId))
@@ -5079,7 +5084,7 @@ async function loadPortfolioStaffList() {
     if (tbody) tbody.innerHTML = renderPdpaLockRowHtml(5, 'แฟ้มผลงานรายบุคคล');
     return;
   }
-  let query = db.from('users_staff').select('*').eq('is_active', true).order('full_name');
+  let query = db.from('v_users_staff_public').select('*').eq('is_active', true).order('full_name');
   if (currentUser && currentUser.role === 'staff') {
     query = query.eq('staff_id', currentUser.staff_id);
   } else if (currentUser && currentUser.role === 'district_admin') {
@@ -5171,7 +5176,7 @@ async function renderStaffPortfolio() {
 // ======================== PAGE 8: USER & PASSWORD MANAGEMENT (ADMIN) ========================
 async function loadUsersManagement() {
   if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) return;
-  let query = db.from('users_staff').select('*').order('role').order('username');
+  let query = db.from('v_users_staff_public').select('*').order('role').order('username');
   if (currentUser.role === 'district_admin') query = query.eq('unit_id', currentUser.unit_id);
   const { data } = await query;
   manageUsersList = data || [];
@@ -5227,8 +5232,15 @@ async function resetUserPassword(staffId, username) {
   });
   if (!newPwd) return;
 
-  const { error } = await db.from('users_staff').update({ password_hash: newPwd.trim(), must_change_pwd: true }).eq('staff_id', staffId);
-  if (error) { Swal.fire({ icon: 'error', title: 'ไม่สำเร็จ', text: error.message }); return; }
+  const { data: rpcRes, error } = await db.rpc('rpc_reset_password', {
+    p_actor_staff_id: currentUser ? currentUser.staff_id : null,
+    p_target_staff_id: staffId,
+    p_new_password: newPwd.trim()
+  });
+  if (error || !rpcRes || !rpcRes.ok) {
+    Swal.fire({ icon: 'error', title: 'ไม่สำเร็จ', text: (rpcRes && rpcRes.message) || (error && error.message) || 'ไม่สามารถรีเซ็ตรหัสผ่านได้' });
+    return;
+  }
   await writeAuditLog('pwd_reset', 'แอดมินรีเซ็ตรหัสผ่าน', `รีเซ็ตรหัสผ่านให้บัญชี ${username}`);
   Swal.fire({ icon: 'success', title: 'รีเซ็ตรหัสผ่านเรียบร้อย', text: `รหัสชั่วคราวของ ${username} คือ: ${newPwd.trim()}`, confirmButtonColor: '#3D7A68' });
 }
@@ -5320,8 +5332,14 @@ async function openAddUserModal() {
     }
   });
   if (!val) return;
-  const { error } = await db.from('users_staff').insert([val]);
-  if (error) { Swal.fire({ icon: 'error', title: 'สร้างบัญชีไม่สำเร็จ', text: error.message }); return; }
+  const { data: rpcRes, error } = await db.rpc('rpc_upsert_staff_accounts', {
+    p_actor_staff_id: currentUser ? currentUser.staff_id : null,
+    p_rows: [val]
+  });
+  if (error || !rpcRes || !rpcRes.ok) {
+    Swal.fire({ icon: 'error', title: 'สร้างบัญชีไม่สำเร็จ', text: (rpcRes && rpcRes.message) || (error && error.message) || 'ไม่สามารถสร้างบัญชีได้' });
+    return;
+  }
   await writeAuditLog('audit', 'สร้างบัญชีผู้ใช้ใหม่', `สร้างบัญชี ${val.username}`);
   await loadUsersManagement();
   Swal.fire({ icon: 'success', title: 'สร้างบัญชีสำเร็จ!', confirmButtonColor: '#3D7A68' });
@@ -5530,8 +5548,12 @@ async function openBulkImportUsersModal() {
 
     Swal.fire({ title: `กำลังบันทึก ${validPayloads.length} บัญชี...`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-    const { error } = await db.from('users_staff').upsert(validPayloads, { onConflict: 'username' });
+    const { data: rpcRes, error } = await db.rpc('rpc_upsert_staff_accounts', {
+      p_actor_staff_id: currentUser ? currentUser.staff_id : null,
+      p_rows: validPayloads
+    });
     if (error) throw error;
+    if (!rpcRes || !rpcRes.ok) throw new Error((rpcRes && rpcRes.message) || 'นำเข้าบัญชีไม่สำเร็จ');
 
     await writeAuditLog('audit', 'นำเข้าบัญชีบุคลากรแบบกลุ่ม (Excel)', `นำเข้าสำเร็จ ${validPayloads.length} บัญชี`);
     await loadUsersManagement();
@@ -6347,7 +6369,7 @@ async function loadStaffRosterForForm() {
       ? parseInt(access.lockedUnitId)
       : (unitSel && unitSel.value ? parseInt(unitSel.value) : null);
 
-    let q = db.from('users_staff')
+    let q = db.from('v_users_staff_public')
       .select('*')
       .eq('role', 'staff')
       .eq('is_active', true)
@@ -7950,8 +7972,9 @@ async function editPersonRecord(groupType, refId) {
   }
 
   const tableMap = { staff: 'users_staff', student: 'learners_students', public: 'learners_public' };
+  const readTableMap = { staff: 'v_users_staff_public', student: 'learners_students', public: 'learners_public' };
   const idColMap = { staff: 'staff_id', student: 'student_id', public: 'public_id' };
-  const { data: row, error: fetchErr } = await db.from(tableMap[groupType]).select('*').eq(idColMap[groupType], refId).maybeSingle();
+  const { data: row, error: fetchErr } = await db.from(readTableMap[groupType]).select('*').eq(idColMap[groupType], refId).maybeSingle();
   if (fetchErr || !row) {
     Swal.fire('ไม่พบข้อมูล', 'ไม่สามารถโหลดข้อมูลรายการนี้ได้', 'error');
     return;
@@ -8094,8 +8117,9 @@ async function editPersonRecord(groupType, refId) {
 async function deletePersonRecord(groupType, refId) {
   if (!currentUser || currentUser.role === 'staff') return;
   const tableMap = { staff: 'users_staff', student: 'learners_students', public: 'learners_public' };
+  const readTableMap = { staff: 'v_users_staff_public', student: 'learners_students', public: 'learners_public' };
   const idColMap = { staff: 'staff_id', student: 'student_id', public: 'public_id' };
-  const { data: row } = await db.from(tableMap[groupType]).select('*').eq(idColMap[groupType], refId).maybeSingle();
+  const { data: row } = await db.from(readTableMap[groupType]).select('*').eq(idColMap[groupType], refId).maybeSingle();
   if (!row || !canDeletePersonRecord(groupType, row)) {
     Swal.fire({ icon: 'error', title: 'ไม่มีสิทธิ์ลบรายการนี้', text: 'รายการนี้อยู่นอกขอบเขตพื้นที่ที่คุณดูแล' });
     return;
@@ -8158,7 +8182,7 @@ const BACKUP_TABLES_SCHEMA = [
   { table: 'master_subdistricts', sheet: '04_ศกร_ระดับตำบล', orderCol: 'subdistrict_id', maskPwd: false },
   { table: 'master_courses', sheet: '05_หลักสูตร', orderCol: 'course_order', maskPwd: false },
   { table: 'master_options', sheet: '06_ตัวเลือกมาตรฐาน', orderCol: 'sort_order', maskPwd: false },
-  { table: 'users_staff', sheet: '07_บัญชีและบุคลากร', orderCol: 'staff_id', maskPwd: true },
+  { table: 'users_staff', readTable: 'v_users_staff_public', sheet: '07_บัญชีและบุคลากร', orderCol: 'staff_id', maskPwd: true },
   { table: 'learners_students', sheet: '08_นักศึกษา', orderCol: 'student_id', maskPwd: false },
   { table: 'learners_public', sheet: '09_ประชาชน', orderCol: 'public_id', maskPwd: false },
   { table: 'learning_records', sheet: '10_ประวัติการเรียน', orderCol: 'record_id', maskPwd: false },
@@ -8218,7 +8242,7 @@ async function loadAuditBackupPage() {
     };
 
     const [cStf, cStu, cPub, cRec, logsRes] = await Promise.all([
-      countQuery('users_staff'),
+      countQuery('v_users_staff_public'),
       countQuery('learners_students'),
       countQuery('learners_public'),
       countQuery('learning_records'),
@@ -8433,7 +8457,7 @@ async function fetchAllBackupTables(includePasswords = false) {
     const el = document.getElementById('backup-progress-text');
     if (el) el.textContent = `กำลังดึงตาราง ${i + 1}/${BACKUP_TABLES_SCHEMA.length}: ${meta.table}...`;
     const { data, error } = await fetchAllRows(() => {
-      let q = db.from(meta.table).select('*');
+      let q = db.from(meta.readTable || meta.table).select('*');
       if (meta.orderCol) q = q.order(meta.orderCol, { ascending: !meta.desc });
       return q;
     }, 1000);
@@ -8507,18 +8531,17 @@ async function runFullDatabaseBackupJson() {
     title: 'สำรองฐานข้อมูลแบบ JSON Snapshot?',
     html: `
       <div class="text-left text-xs space-y-2.5">
-        <p>ไฟล์ <code>.json</code> ใช้สำหรับเก็บสำรองเพื่อกู้คืนฐานข้อมูลครบทุกตารางและทุกคอลัมน์</p>
-        <label class="flex items-start gap-2 p-2.5 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] text-[#855A18] cursor-pointer">
-          <input type="checkbox" id="bk-json-inc-pwd" class="mt-0.5 rounded accent-[#C98A2B]">
-          <span>รวมคอลัมน์รหัสผ่าน (<code>password_hash</code>) สำหรับการกู้คืนเต็มรูปแบบ <em>(ต้องเก็บไฟล์ไว้ในที่ปลอดภัยเท่านั้น — PDPA)</em></span>
-        </label>
+        <p>ไฟล์ <code>.json</code> ใช้สำหรับเก็บสำรองเพื่อกู้คืนฐานข้อมูลครบทั้ง 14 ตาราง</p>
+        <div class="p-2.5 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#1B4E3C]">
+          🔒 <strong>มาตรฐานความปลอดภัย PDPA (Phase 5.3):</strong> ระบบล็อกซ่อนคอลัมน์รหัสผ่าน (<code>password_hash</code>) ที่ระดับฐานข้อมูลอัตโนมัติ ไฟล์สำรองจะไม่เปิดเผยรหัสผ่านของผู้ใช้งาน
+        </div>
       </div>
     `,
     showCancelButton: true,
     confirmButtonText: 'เริ่มสำรองไฟล์ JSON',
     confirmButtonColor: '#6649AD',
     cancelButtonText: 'ยกเลิก',
-    preConfirm: () => ({ includePwd: !!document.getElementById('bk-json-inc-pwd')?.checked })
+    preConfirm: () => ({ includePwd: false })
   });
   if (!confirm.isConfirmed) return;
 
@@ -8534,7 +8557,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.0',
+      version: '5.1',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
@@ -8577,7 +8600,7 @@ async function runDistrictScopedBackupExcel() {
   Swal.fire({ title: 'กำลังสำรองข้อมูลเฉพาะอำเภอลง Excel...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
   try {
     const scopedSpecs = [
-      { table: 'users_staff', sheet: '01_บุคลากร', maskPwd: true, orderCol: 'staff_id' },
+      { table: 'users_staff', readTable: 'v_users_staff_public', sheet: '01_บุคลากร', maskPwd: true, orderCol: 'staff_id' },
       { table: 'learners_students', sheet: '02_นักศึกษา', maskPwd: false, orderCol: 'student_id' },
       { table: 'learners_public', sheet: '03_ประชาชน', maskPwd: false, orderCol: 'public_id' },
       { table: 'learning_records', sheet: '04_ประวัติการเรียน', maskPwd: false, orderCol: 'record_id' },
@@ -8590,7 +8613,7 @@ async function runDistrictScopedBackupExcel() {
     let totalRows = 0;
     for (const sp of scopedSpecs) {
       const { data } = await fetchAllRows(() =>
-        db.from(sp.table).select('*').eq('unit_id', uid).order(sp.orderCol, { ascending: !sp.desc })
+        db.from(sp.readTable || sp.table).select('*').eq('unit_id', uid).order(sp.orderCol, { ascending: !sp.desc })
       , 1000);
       const rows = (data || []).map(r => sanitizeRowForExcel(r, sp.maskPwd));
       totalRows += rows.length;
