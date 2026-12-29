@@ -113,6 +113,8 @@ let staffChartInstance = null;
 let areaRankingRows = [];
 let top10CourseRows = [];
 let top10ScoreRows = [];
+let usageReportRecords = [];
+let usageReportGroupFilter = 'all';
 let manageUsersList = [];
 let portfolioStaffList = [];
 let districtVerifyCache = { unitId: null, canSubmit: false, rows: [], totalStats: {} };
@@ -547,6 +549,9 @@ function applyRoleUI() {
   document.getElementById('btnAddTerm').classList.toggle('hidden', !isSuper);
   document.getElementById('btnSaveProvinceQuotas').classList.toggle('hidden', !isSuper);
   document.getElementById('btnAddCourse').classList.toggle('hidden', !isSuper);
+  ensureCourseCatalogToolbarButtons();
+  const btnImpC = document.getElementById('btnImportCoursesExcel');
+  if (btnImpC) btnImpC.classList.toggle('hidden', !isSuper);
   const btnTargets = document.getElementById('btnEditStaffTargets');
   if (btnTargets) btnTargets.classList.toggle('hidden', !isSuper);
   const btnTargetsInfo = document.getElementById('btnEditStaffTargetsInfo');
@@ -4105,7 +4110,7 @@ async function fetchAndComputeAiPass9Data() {
     fetchAllRows(() => db.from('v_users_staff_public').select('*').eq('role', 'staff').eq('is_active', true)),
     fetchAllRows(() => db.from('learners_students').select('*').eq('academic_term', activeTermCode)),
     fetchAllRows(() => db.from('learners_public').select('*')),
-    fetchAllRows(() => db.from('learning_records').select('unit_id, learner_type, learner_ref_id, cert_drive_url, record_mode').eq('term_id', activeTermId)),
+    fetchAllRows(() => db.from('learning_records').select('unit_id, learner_type, learner_ref_id, cert_drive_url, record_mode, usage_choice, usage_custom, future_interest').eq('term_id', activeTermId)),
     db.from('v_quota_reconciliation').select('*').eq('term_id', activeTermId)
   ]);
   buildAllAiPass9Datasets(
@@ -4179,8 +4184,10 @@ async function loadDirectivePage() {
 
     renderDirectiveStaff();
     renderAreaLeaderboard();
+    usageReportRecords = allRecRes.data || [];
     renderTop10Courses();
     renderTop10Scores();
+    renderDirectiveUsageReport();
     lucide.createIcons();
   } catch (err) {
     console.error('Summary 9 units load error:', err);
@@ -4728,6 +4735,332 @@ function renderTop10Scores() {
   }).join('');
 }
 
+// ======================== USAGE IMPACT & FUTURE INTEREST REPORT (ALL 3 GROUPS) ========================
+function normalizeUsageGroupKey(learnerType) {
+  if (learnerType === 'staff') return 'staff';
+  if (learnerType === 'public') return 'public';
+  return 'student';
+}
+
+function computeUsageImpactSummary(records) {
+  const byUsage = {};
+  const peopleSets = { all: new Set(), staff: new Set(), student: new Set(), public: new Set() };
+  const customMap = {};
+  const futureMap = {};
+
+  (records || []).forEach(r => {
+    const g = normalizeUsageGroupKey(r.learner_type);
+    const personKey = `${g}_${r.learner_ref_id}`;
+
+    const rawChoice = String(r.usage_choice || '').trim();
+    const rawCustom = String(r.usage_custom || '').trim();
+    const validChoice = rawChoice && rawChoice !== '-' ? rawChoice : '';
+    const validCustom = rawCustom && rawCustom !== '-' ? rawCustom : '';
+
+    if (validChoice || validCustom) {
+      const label = validChoice || 'อื่นๆ (ระบุเพิ่มเติม)';
+      if (!byUsage[label]) {
+        byUsage[label] = {
+          label,
+          staffSet: new Set(),
+          studentSet: new Set(),
+          publicSet: new Set(),
+          allSet: new Set(),
+          rawCount: 0
+        };
+      }
+      byUsage[label][`${g}Set`].add(personKey);
+      byUsage[label].allSet.add(personKey);
+      byUsage[label].rawCount++;
+
+      peopleSets[g].add(personKey);
+      peopleSets.all.add(personKey);
+
+      if (validCustom) {
+        const ck = `${g}::${validCustom}`;
+        if (!customMap[ck]) customMap[ck] = { group: g, text: validCustom, people: new Set() };
+        customMap[ck].people.add(personKey);
+      }
+    }
+
+    const rawFuture = String(r.future_interest || '').trim();
+    if (rawFuture && rawFuture !== '-') {
+      const fk = `${g}::${rawFuture}`;
+      if (!futureMap[fk]) futureMap[fk] = { group: g, text: rawFuture, people: new Set() };
+      futureMap[fk].people.add(personKey);
+    }
+  });
+
+  const rows = Object.values(byUsage).map(u => ({
+    label: u.label,
+    staff: u.staffSet.size,
+    student: u.studentSet.size,
+    public: u.publicSet.size,
+    total: u.allSet.size,
+    rawCount: u.rawCount
+  })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'th'));
+
+  const customs = Object.values(customMap)
+    .map(x => ({ group: x.group, text: x.text, count: x.people.size }))
+    .sort((a, b) => b.count - a.count);
+
+  const futures = Object.values(futureMap)
+    .map(x => ({ group: x.group, text: x.text, count: x.people.size }))
+    .sort((a, b) => b.count - a.count);
+
+  return {
+    rows,
+    customs,
+    futures,
+    respondents: {
+      all: peopleSets.all.size,
+      staff: peopleSets.staff.size,
+      student: peopleSets.student.size,
+      public: peopleSets.public.size
+    }
+  };
+}
+
+function ensureDirectiveUsageSection() {
+  if (document.getElementById('directive-usage-report-card')) return;
+  const pageEl = document.getElementById('page-directive');
+  if (!pageEl) return;
+
+  const section = document.createElement('div');
+  section.id = 'directive-usage-report-card';
+  section.className = 'bg-white rounded-3xl border border-[#EAE4DC] p-5 sm:p-6 shadow-xs space-y-5 mt-6';
+  section.innerHTML = `
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div>
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EEFAF5] border border-[#C6ECDC] text-[#277358] text-[11px] font-semibold mb-1.5">
+          📊 รายงานผลสัมฤทธิ์การเรียนรู้ (ครบทั้ง 3 ประเภท)
+        </div>
+        <h3 class="text-base sm:text-lg font-bold text-[#2C5C4E]">สรุปการนำไปใช้ประโยชน์ &amp; ความสนใจเรียนรู้เพิ่มเติม</h3>
+        <p class="text-xs text-[#6E7B75] mt-0.5">รวบรวมจากแบบฟอร์มรายงานผลของ บุคลากร นักศึกษา และประชาชนทั่วไป (นับจำนวนผู้รายงานไม่ซ้ำคนต่อหัวข้อ)</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex p-1 rounded-2xl bg-[#FAF8F5] border border-[#EAE4DC] text-xs">
+          <button type="button" id="usage-tab-all" onclick="switchUsageReportGroup('all')" class="px-3 py-1.5 rounded-xl font-medium transition">รวม 3 ประเภท</button>
+          <button type="button" id="usage-tab-staff" onclick="switchUsageReportGroup('staff')" class="px-3 py-1.5 rounded-xl font-medium transition">บุคลากร</button>
+          <button type="button" id="usage-tab-student" onclick="switchUsageReportGroup('student')" class="px-3 py-1.5 rounded-xl font-medium transition">นักศึกษา</button>
+          <button type="button" id="usage-tab-public" onclick="switchUsageReportGroup('public')" class="px-3 py-1.5 rounded-xl font-medium transition">ประชาชน</button>
+        </div>
+        <button type="button" onclick="exportUsageImpactExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#3D7A68] text-white text-xs font-medium hover:bg-[#2C5C4E] transition shadow-xs">
+          ส่งออก Excel การนำไปใช้ประโยชน์
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      <div class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-[#EAE4DC]">
+        <p class="text-[#6E7B75]">ผู้รายงานการนำไปใช้ประโยชน์รวม</p>
+        <p id="usage-kpi-all" class="text-xl font-bold text-[#2C5C4E] mt-0.5">0 คน</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-[#EEFAF5]/70 border border-[#C6ECDC]">
+        <p class="text-[#277358]">บุคลากร</p>
+        <p id="usage-kpi-staff" class="text-xl font-bold text-[#1B4E3C] mt-0.5">0 คน</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-[#FFF2EE]/70 border border-[#FBD8CE]">
+        <p class="text-[#B55039]">นักศึกษา</p>
+        <p id="usage-kpi-student" class="text-xl font-bold text-[#9A3412] mt-0.5">0 คน</p>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-[#F5F1FF]/70 border border-[#DFD4FC]">
+        <p class="text-[#6649AD]">ประชาชนทั่วไป</p>
+        <p id="usage-kpi-public" class="text-xl font-bold text-[#442D75] mt-0.5">0 คน</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-5 space-y-2.5">
+        <p id="usage-bars-title" class="text-xs font-bold text-[#2C5C4E]">อันดับรูปแบบการนำไปใช้ประโยชน์ (รวมทั้ง 3 ประเภท)</p>
+        <div id="usageImpactBars" class="space-y-2.5 text-xs"></div>
+      </div>
+      <div class="lg:col-span-7 overflow-x-auto rounded-2xl border border-[#EAE4DC]">
+        <table class="w-full text-xs">
+          <thead class="bg-[#FAF8F5] text-[#2C5C4E] border-b border-[#EAE4DC]">
+            <tr>
+              <th class="px-3 py-2.5 text-left font-semibold">รูปแบบการนำไปใช้ประโยชน์</th>
+              <th class="px-2.5 py-2.5 text-center font-semibold">บุคลากร</th>
+              <th class="px-2.5 py-2.5 text-center font-semibold">นักศึกษา</th>
+              <th class="px-2.5 py-2.5 text-center font-semibold">ประชาชน</th>
+              <th class="px-2.5 py-2.5 text-center font-semibold">รวม (คน)</th>
+              <th class="px-2.5 py-2.5 text-right font-semibold">ร้อยละ</th>
+            </tr>
+          </thead>
+          <tbody id="usageImpactTableBody" class="divide-y divide-[#F0ECE4]"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-[#F0ECE4]">
+      <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-[#EAE4DC] space-y-2">
+        <p class="text-xs font-bold text-[#2C5C4E]">📝 การนำไปใช้ประโยชน์เพิ่มเติมที่ระบุเอง (อื่นๆ)</p>
+        <div id="usageCustomList" class="space-y-1.5 text-xs max-h-44 overflow-y-auto pr-1"></div>
+      </div>
+      <div class="p-4 rounded-2xl bg-[#F5F1FF]/50 border border-[#E5DCFC] space-y-2">
+        <p class="text-xs font-bold text-[#5B3E99]">✨ หลักสูตร / หัวข้อที่ผู้เรียนสนใจเรียนรู้เพิ่มเติม</p>
+        <div id="usageFutureList" class="space-y-1.5 text-xs max-h-44 overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+  `;
+  pageEl.appendChild(section);
+}
+
+function switchUsageReportGroup(groupKey) {
+  usageReportGroupFilter = groupKey;
+  renderDirectiveUsageReport();
+}
+
+function renderDirectiveUsageReport() {
+  ensureDirectiveUsageSection();
+  const sum = computeUsageImpactSummary(usageReportRecords);
+  const g = usageReportGroupFilter || 'all';
+  const groupNames = { all: 'รวมทั้ง 3 ประเภท', staff: 'บุคลากร', student: 'นักศึกษา', public: 'ประชาชนทั่วไป' };
+  const pillMeta = {
+    staff: { label: 'บุคลากร', cls: 'bg-[#EEFAF5] text-[#277358]' },
+    student: { label: 'นักศึกษา', cls: 'bg-[#FFF2EE] text-[#B55039]' },
+    public: { label: 'ประชาชน', cls: 'bg-[#F5F1FF] text-[#6649AD]' }
+  };
+
+  ['all', 'staff', 'student', 'public'].forEach(k => {
+    const btn = document.getElementById(`usage-tab-${k}`);
+    if (!btn) return;
+    const active = k === g;
+    btn.classList.toggle('bg-[#2C5C4E]', active);
+    btn.classList.toggle('text-white', active);
+    btn.classList.toggle('text-[#4A5550]', !active);
+  });
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('usage-kpi-all', `${sum.respondents.all.toLocaleString()} คน`);
+  setTxt('usage-kpi-staff', `${sum.respondents.staff.toLocaleString()} คน`);
+  setTxt('usage-kpi-student', `${sum.respondents.student.toLocaleString()} คน`);
+  setTxt('usage-kpi-public', `${sum.respondents.public.toLocaleString()} คน`);
+  setTxt('usage-bars-title', `อันดับรูปแบบการนำไปใช้ประโยชน์ (${groupNames[g]})`);
+
+  const field = g === 'all' ? 'total' : g;
+  const sorted = [...sum.rows].sort((a, b) => b[field] - a[field]);
+  const totalMetric = sorted.reduce((acc, r) => acc + r[field], 0);
+  const maxVal = Math.max(1, ...sorted.map(r => r[field]));
+
+  const barColors = {
+    all: 'from-[#3D7A68] to-[#74B39E]',
+    staff: 'from-[#1B5744] to-[#49A081]',
+    student: 'from-[#A84A35] to-[#E07A5F]',
+    public: 'from-[#5B3E99] to-[#967CD1]'
+  };
+
+  const barsEl = document.getElementById('usageImpactBars');
+  if (barsEl) {
+    const nonZero = sorted.filter(r => r[field] > 0);
+    if (!nonZero.length) {
+      barsEl.innerHTML = '<p class="text-center py-6 text-[#6E7B75]">ยังไม่มีข้อมูลการนำไปใช้ประโยชน์ในกลุ่มนี้</p>';
+    } else {
+      barsEl.innerHTML = nonZero.slice(0, 10).map((r, i) => {
+        const val = r[field];
+        const pctWidth = Math.round((val / maxVal) * 100);
+        const pctShare = totalMetric > 0 ? ((val / totalMetric) * 100).toFixed(1) : '0.0';
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-[#2F3633] leading-snug">${i + 1}. ${r.label}</span>
+              <span class="font-bold text-[#2C5C4E] shrink-0">${val.toLocaleString()} คน <span class="font-normal text-[#6E7B75]">(${pctShare}%)</span></span>
+            </div>
+            <div class="w-full h-2 bg-[#FAF8F5] rounded-full overflow-hidden border border-[#EAE4DC]">
+              <div class="h-full bg-gradient-to-r ${barColors[g]} rounded-full" style="width:${pctWidth}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  const tbody = document.getElementById('usageImpactTableBody');
+  if (tbody) {
+    if (!sorted.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-[#6E7B75]">ยังไม่มีข้อมูลการนำไปใช้ประโยชน์ในภาคเรียนนี้</td></tr>';
+    } else {
+      const grandTotal = sorted.reduce((acc, r) => acc + r.total, 0);
+      tbody.innerHTML = sorted.map(r => {
+        const pct = grandTotal > 0 ? ((r.total / grandTotal) * 100).toFixed(1) : '0.0';
+        return `
+          <tr class="hover:bg-[#FAF8F5]">
+            <td class="px-3 py-2 font-medium text-[#2F3633]">${r.label}</td>
+            <td class="px-2.5 py-2 text-center font-semibold text-[#277358]">${r.staff.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-center font-semibold text-[#B55039]">${r.student.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-center font-semibold text-[#6649AD]">${r.public.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-center font-bold text-[#2C5C4E]">${r.total.toLocaleString()}</td>
+            <td class="px-2.5 py-2 text-right text-[#6E7B75]">${pct}%</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  const renderNoteItems = (elId, items, emptyText) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    const filtered = g === 'all' ? items : items.filter(x => x.group === g);
+    if (!filtered.length) {
+      el.innerHTML = `<p class="text-[#6E7B75] py-2">${emptyText}</p>`;
+      return;
+    }
+    el.innerHTML = filtered.slice(0, 30).map(item => {
+      const pm = pillMeta[item.group] || pillMeta.staff;
+      return `
+        <div class="flex items-start justify-between gap-2 p-2 rounded-xl bg-white border border-[#EAE4DC]">
+          <div class="min-w-0">
+            <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold mr-1 ${pm.cls}">${pm.label}</span>
+            <span class="text-[#2F3633]">${item.text}</span>
+          </div>
+          <span class="text-[11px] font-bold text-[#2C5C4E] shrink-0">${item.count} คน</span>
+        </div>
+      `;
+    }).join('');
+  };
+
+  renderNoteItems('usageCustomList', sum.customs, 'ยังไม่มีข้อความระบุเพิ่มเติม');
+  renderNoteItems('usageFutureList', sum.futures, 'ยังไม่มีข้อเสนอแนะหลักสูตรที่สนใจเรียนเพิ่มเติม');
+}
+
+function buildUsageImpactWorksheets() {
+  const sum = computeUsageImpactSummary(usageReportRecords);
+  const grandTotal = sum.rows.reduce((acc, r) => acc + r.total, 0);
+  const wsMain = XLSX.utils.json_to_sheet(
+    sum.rows.length
+      ? sum.rows.map((r, i) => ({
+          'ลำดับ': i + 1,
+          'รูปแบบการนำไปใช้ประโยชน์': r.label,
+          'บุคลากร (คน)': r.staff,
+          'นักศึกษา (คน)': r.student,
+          'ประชาชนทั่วไป (คน)': r.public,
+          'รวมทั้ง 3 ประเภท (คน)': r.total,
+          'ร้อยละ (%)': grandTotal > 0 ? Number(((r.total / grandTotal) * 100).toFixed(1)) : 0
+        }))
+      : [{ 'หมายเหตุ': 'ยังไม่มีข้อมูลการนำไปใช้ประโยชน์ในภาคเรียนนี้' }]
+  );
+  wsMain['!cols'] = [{ wch: 8 }, { wch: 44 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 12 }];
+
+  const gLbl = { staff: 'บุคลากร', student: 'นักศึกษา', public: 'ประชาชนทั่วไป' };
+  const detailRows = [
+    ...sum.customs.map((x, i) => ({ 'ประเภทข้อความ': 'การนำไปใช้ประโยชน์ (ระบุเอง)', 'กลุ่มเป้าหมาย': gLbl[x.group], 'ข้อความ': x.text, 'จำนวน (คน)': x.count })),
+    ...sum.futures.map((x, i) => ({ 'ประเภทข้อความ': 'ความสนใจเรียนรู้เพิ่มเติม', 'กลุ่มเป้าหมาย': gLbl[x.group], 'ข้อความ': x.text, 'จำนวน (คน)': x.count }))
+  ];
+  const wsDetails = XLSX.utils.json_to_sheet(
+    detailRows.length ? detailRows : [{ 'หมายเหตุ': 'ยังไม่มีข้อความเพิ่มเติม' }]
+  );
+  wsDetails['!cols'] = [{ wch: 28 }, { wch: 16 }, { wch: 52 }, { wch: 12 }];
+  return { wsMain, wsDetails };
+}
+
+function exportUsageImpactExcel() {
+  const { wsMain, wsDetails } = buildUsageImpactWorksheets();
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, wsMain, 'การนำไปใช้ประโยชน์_3ประเภท');
+  XLSX.utils.book_append_sheet(wb, wsDetails, 'ระบุเอง_และความสนใจเรียนต่อ');
+  XLSX.writeFile(wb, `รายงานการนำไปใช้ประโยชน์_3ประเภท_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
+}
+
 function exportDirectiveExcel() {
   const wb = XLSX.utils.book_new();
   if (aiPass9Datasets.all.rows.length) {
@@ -4755,8 +5088,11 @@ function exportDirectiveExcel() {
     'นักศึกษา': c.student_grads,
     'ประชาชน': c.public_grads
   })));
+  const { wsMain: wsUsage, wsDetails: wsUsageDetail } = buildUsageImpactWorksheets();
   XLSX.utils.book_append_sheet(wb, wsArea, 'จัดอันดับ9หน่วยงาน');
   XLSX.utils.book_append_sheet(wb, wsTop10, 'Top10หลักสูตรยอดนิยม');
+  XLSX.utils.book_append_sheet(wb, wsUsage, 'การนำไปใช้ประโยชน์_3ประเภท');
+  XLSX.utils.book_append_sheet(wb, wsUsageDetail, 'ความสนใจเรียนเพิ่มเติม');
   XLSX.writeFile(wb, `รายงานสรุปผล_9หน่วยงาน_AiPass_ลำพูน_${activeTermCode.replace('/', '-')}.xlsx`);
 }
 
@@ -5307,9 +5643,12 @@ function renderUsersTable() {
         <td class="px-3 py-2.5 text-xs text-[#6E7B75]">${unit ? unit.unit_name : '-'}${sub ? ` (${sub.subdistrict_name})` : ''}</td>
         <td class="px-3 py-2.5 text-center text-xs">${u.is_active ? '<span class="text-[#3D7A68] font-medium">● ใช้งาน</span>' : '<span class="text-gray-400">● ปิด</span>'}</td>
         <td class="px-3 py-2.5 text-center">
-          <div class="flex items-center justify-center gap-1.5">
+          <div class="flex items-center justify-center gap-1.5 flex-wrap">
             <button onclick="resetUserPassword(${u.staff_id}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-[#FEF7E6] text-[#9E6B1E] border border-[#F3E2BA] text-[11px] font-medium hover:bg-[#F9ECCB]">รีเซ็ตรหัส</button>
             ${u.role === 'super_admin' ? '' : `<button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5]">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>`}
+            ${(u.role !== 'super_admin' && (!currentUser || u.staff_id !== currentUser.staff_id) && (currentUser?.role === 'super_admin' || (currentUser?.role === 'district_admin' && u.role !== 'district_admin')))
+              ? `<button onclick="deleteUserAccount(${u.staff_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE] text-[11px] font-medium hover:bg-[#FDE4DC]">ลบ</button>`
+              : ''}
           </div>
         </td>
       </tr>
@@ -5378,6 +5717,105 @@ async function toggleUserActive(staffId, nextActive, username = '') {
   await writeAuditLog('audit', actionLabel, `${actionLabel} ${targetName} (is_active=${nextActive})`);
   await loadUsersManagement();
   Swal.fire({ icon: 'success', title: `${actionLabel} ${targetName} เรียบร้อยแล้ว`, timer: 1200, showConfirmButton: false });
+}
+
+async function deleteUserAccount(staffId) {
+  if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) return;
+  const targetUser = manageUsersList.find(u => u.staff_id === staffId);
+  const username = targetUser ? (targetUser.username || `ID:${staffId}`) : `ID:${staffId}`;
+  const fullName = targetUser ? (targetUser.full_name || username) : username;
+
+  const confirm = await Swal.fire({
+    icon: 'warning',
+    title: `ยืนยันลบบัญชีผู้ใช้งาน: ${username}?`,
+    html: `
+      <div class="text-left text-xs space-y-2">
+        <p class="p-3 rounded-xl bg-[#FFF2EE] border border-[#FBD8CE] text-[#7A3525]">
+          ต้องการลบ <strong>${fullName}</strong> (<code>${username}</code>) ออกจากฐานข้อมูลถาวรหรือไม่?
+        </p>
+        <p class="text-[#6E7B75]">• หากเป็นบัญชีที่ไม่ได้ใช้งานหรือซ้ำซ้อน ระบบจะลบออกทันที<br>• หากต้องการเก็บประวัติไว้แนะนำให้กดปุ่ม <strong>"ปิดใช้"</strong> แทนการลบถาวร</p>
+      </div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: 'ยืนยันลบบัญชี',
+    confirmButtonColor: '#E07A5F',
+    cancelButtonText: 'ยกเลิก'
+  });
+  if (!confirm.isConfirmed) return;
+
+  Swal.fire({ title: 'กำลังตรวจสอบและลบบัญชี...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+  let { data: rpcRes, error } = await db.rpc('rpc_delete_user', {
+    p_session_token: getSessionToken(),
+    p_target_staff_id: staffId,
+    p_force: false
+  });
+  if (await handleSessionExpiredIfNeeded(rpcRes)) return;
+
+  // หากบัญชีนี้มีประวัติการเรียนบันทึกไว้แล้ว -> ให้เลือกว่าจะปิดใช้แทน หรือยืนยันลบถาวรพร้อมประวัติ (เฉพาะ super_admin)
+  if (!error && rpcRes && rpcRes.code === 'HAS_RECORDS') {
+    const isSuper = currentUser.role === 'super_admin';
+    const choice = await Swal.fire({
+      icon: 'warning',
+      title: `บัญชีนี้มีประวัติการเรียน ${rpcRes.record_count} รายการ`,
+      html: `
+        <div class="text-left text-xs space-y-2">
+          <p>บัญชี <strong>${fullName}</strong> (<code>${username}</code>) มีประวัติการเรียนบันทึกไว้แล้ว <strong>${rpcRes.record_count} รายการ</strong></p>
+          <p class="text-[#6E7B75]">• แนะนำให้เลือก <strong>"ปิดใช้งานแทน"</strong> เพื่อรักษาสถิติย้อนหลัง<br>${isSuper ? '• หรือหากเป็นบัญชีทดสอบ สามารถกด <strong>"ลบถาวรพร้อมประวัติ"</strong> ได้' : ''}</p>
+        </div>
+      `,
+      showCancelButton: true,
+      showDenyButton: isSuper,
+      confirmButtonText: 'ปิดใช้งานแทน (เก็บประวัติ)',
+      confirmButtonColor: '#3D7A68',
+      denyButtonText: 'ลบถาวรพร้อมประวัติ',
+      denyButtonColor: '#DC2626',
+      cancelButtonText: 'ยกเลิก'
+    });
+
+    if (choice.isConfirmed) {
+      const { data: togRes, error: togErr } = await db.rpc('rpc_toggle_user_active', {
+        p_session_token: getSessionToken(),
+        p_target_staff_id: staffId,
+        p_next_active: false
+      });
+      if (await handleSessionExpiredIfNeeded(togRes)) return;
+      if (togErr || !togRes || !togRes.ok) {
+        Swal.fire({ icon: 'error', title: 'ปิดใช้งานไม่สำเร็จ', text: (togRes && togRes.message) || (togErr && togErr.message) });
+        return;
+      }
+      await writeAuditLog('audit', 'ปิดใช้งานบัญชีแทนการลบ', `ปิดใช้งาน ${username} (${fullName}) เพื่อเก็บประวัติ ${rpcRes.record_count} รายการ`);
+      await loadUsersManagement();
+      Swal.fire({ icon: 'success', title: `ปิดใช้งาน ${username} เรียบร้อยแล้ว`, timer: 1300, showConfirmButton: false });
+      return;
+    }
+
+    if (choice.isDenied && isSuper) {
+      Swal.fire({ title: 'กำลังลบบัญชีและประวัติการเรียน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      ({ data: rpcRes, error } = await db.rpc('rpc_delete_user', {
+        p_session_token: getSessionToken(),
+        p_target_staff_id: staffId,
+        p_force: true
+      }));
+      if (await handleSessionExpiredIfNeeded(rpcRes)) return;
+    } else {
+      return;
+    }
+  }
+
+  if (error || !rpcRes || !rpcRes.ok) {
+    Swal.fire({
+      icon: 'error',
+      title: 'ลบบัญชีไม่สำเร็จ',
+      text: (rpcRes && rpcRes.message) || (error && error.message) || 'ไม่สามารถลบบัญชีผู้ใช้งานได้'
+    });
+    return;
+  }
+
+  await writeAuditLog('audit', 'ลบบัญชีผู้ใช้งานถาวร', `ลบบัญชี ${username} (${fullName}) ออกจากฐานข้อมูล (ประวัติที่ลบ=${rpcRes.deleted_records || 0})`);
+  await loadUsersManagement();
+  await loadDashboardData();
+  Swal.fire({ icon: 'success', title: `ลบบัญชี ${username} เรียบร้อยแล้ว`, timer: 1400, showConfirmButton: false });
 }
 
 function updateAddUserSubdistricts() {
@@ -6391,36 +6829,79 @@ async function saveSubdistrictQuotas() {
   Swal.fire({ icon: 'success', title: 'บันทึกยอดรายตำบลสำเร็จ!', confirmButtonColor: '#3D7A68' });
 }
 
-// ======================== COURSE CATALOG MANAGEMENT ========================
+// ======================== COURSE CATALOG MANAGEMENT (IMPORT EXCEL / EDIT / DELETE) ========================
+function ensureCourseCatalogToolbarButtons() {
+  const addBtn = document.getElementById('btnAddCourse');
+  if (!addBtn || !addBtn.parentElement) return;
+  const isSuper = currentUser && currentUser.role === 'super_admin';
+
+  if (!document.getElementById('btnImportCoursesExcel')) {
+    const wrap = addBtn.parentElement;
+    wrap.classList.add('flex', 'flex-wrap', 'items-center', 'gap-2');
+
+    const impBtn = document.createElement('button');
+    impBtn.id = 'btnImportCoursesExcel';
+    impBtn.type = 'button';
+    impBtn.onclick = openBulkImportCoursesModal;
+    impBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D97706] text-white text-xs font-medium hover:bg-[#B45309] transition shadow-xs';
+    impBtn.innerHTML = '📥 อัปโหลดหลักสูตรจาก Excel';
+    if (!isSuper) impBtn.classList.add('hidden');
+    wrap.insertBefore(impBtn, addBtn);
+
+    const expBtn = document.createElement('button');
+    expBtn.id = 'btnExportCoursesExcel';
+    expBtn.type = 'button';
+    expBtn.onclick = exportCoursesCatalogExcel;
+    expBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#EAE4DC] text-[#2C5C4E] text-xs font-medium hover:bg-[#FAF8F5] transition';
+    expBtn.innerHTML = '📤 ส่งออก Excel หลักสูตร';
+    wrap.insertBefore(expBtn, impBtn);
+  } else {
+    document.getElementById('btnImportCoursesExcel').classList.toggle('hidden', !isSuper);
+  }
+}
+
 function renderCourseCatalogTable() {
+  ensureCourseCatalogToolbarButtons();
   const kw = (document.getElementById('catalogSearchInput').value || '').toLowerCase().trim();
   const typeFilter = document.getElementById('catalogTypeFilter').value;
   const isSuper = currentUser && currentUser.role === 'super_admin';
 
   const filtered = allCourses.filter(c => {
-    const matchKw = (c.course_name || '').toLowerCase().includes(kw) || (c.description || '').toLowerCase().includes(kw);
+    const matchKw = (c.course_name || '').toLowerCase().includes(kw)
+      || (c.description || '').toLowerCase().includes(kw)
+      || (c.source_origin || '').toLowerCase().includes(kw);
     const matchType = !typeFilter || c.course_type === typeFilter;
     return matchKw && matchType;
   });
 
   const tbody = document.getElementById('courseCatalogBody');
-  tbody.innerHTML = filtered.map(c => `
-    <tr class="hover:bg-[#FAF8F5]">
-      <td class="px-3 py-2.5 text-center text-xs text-[#6E7B75]">${c.export_course_code || c.course_order}</td>
-      <td class="px-3 py-2.5">
-        <p class="font-medium text-[#2F3633]">${c.course_name}</p>
-        ${c.description ? `<p class="text-[11px] text-[#6E7B75] mt-0.5">${c.description}</p>` : ''}
-      </td>
-      <td class="px-3 py-2.5 text-center text-xs"><span class="px-2 py-0.5 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC]">${c.course_type || '-'}</span></td>
-      <td class="px-3 py-2.5 text-center text-xs">${c.has_certificate ? '<span class="text-[#3D7A68] font-medium">มีใบรับรอง</span>' : '<span class="text-gray-400">ไม่มี</span>'}</td>
-      <td class="px-3 py-2.5 text-center text-xs">${c.lesson_count || 0}</td>
-      <td class="px-3 py-2.5 text-center text-xs">${c.learning_hours || 0}</td>
-      <td class="px-3 py-2.5 text-center text-xs">${c.is_reportable ? '<span class="text-[#3D7A68]">● เปิด</span>' : '<span class="text-gray-400">● ปิด</span>'}</td>
-      <td class="px-3 py-2.5 text-center">
-        ${isSuper ? `<button onclick="openCourseModal(${c.course_id})" class="px-2.5 py-1 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] text-xs font-medium hover:bg-[#D4E6DF]">แก้ไข</button>` : '<span class="text-xs text-gray-400">-</span>'}
-      </td>
-    </tr>
-  `).join('');
+  tbody.innerHTML = filtered.map(c => {
+        const sourceTag = c.source_origin
+      ? `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded bg-[#F5F1FF] text-[#6649AD] text-[10px] font-medium">${c.source_origin}</span>`
+      : '';
+    return `
+      <tr class="hover:bg-[#FAF8F5]">
+        <td class="px-3 py-2.5 text-center text-xs text-[#6E7B75]">${c.export_course_code || c.course_order}</td>
+        <td class="px-3 py-2.5">
+          <p class="font-medium text-[#2F3633]">${c.course_name}${sourceTag}</p>
+          ${c.description ? `<p class="text-[11px] text-[#6E7B75] mt-0.5">${c.description}</p>` : ''}
+        </td>
+        <td class="px-3 py-2.5 text-center text-xs"><span class="px-2 py-0.5 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC]">${c.course_type || '-'}</span></td>
+        <td class="px-3 py-2.5 text-center text-xs">${c.has_certificate ? '<span class="text-[#3D7A68] font-medium">มีใบรับรอง</span>' : '<span class="text-gray-400">ไม่มี</span>'}</td>
+        <td class="px-3 py-2.5 text-center text-xs">${c.lesson_count || 0}</td>
+        <td class="px-3 py-2.5 text-center text-xs">${c.learning_hours || 0}</td>
+        <td class="px-3 py-2.5 text-center text-xs">${c.is_reportable ? '<span class="text-[#3D7A68]">● เปิด</span>' : '<span class="text-gray-400">● ปิด</span>'}</td>
+        <td class="px-3 py-2.5 text-center whitespace-nowrap">
+          ${isSuper
+            ? `<div class="inline-flex items-center gap-1.5">
+                 <button onclick="openCourseModal(${c.course_id})" class="px-2.5 py-1 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] text-xs font-medium hover:bg-[#D4E6DF]">แก้ไข</button>
+                 <button onclick="deleteCourseRecord(${c.course_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE] text-xs font-medium hover:bg-[#FDE4DC]">ลบ</button>
+               </div>`
+            : '<span class="text-xs text-gray-400">-</span>'}
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
 async function openCourseModal(courseId = null) {
@@ -6450,6 +6931,7 @@ async function openCourseModal(courseId = null) {
           <div><label class="block font-medium text-gray-600 mb-1">ชั่วโมงเรียน</label><input id="mc-hours" type="number" step="0.01" min="0" class="w-full px-3 py-2 border rounded-xl" value="${existing ? existing.learning_hours : 1.00}"></div>
           <div><label class="block font-medium text-gray-600 mb-1">เวลาเรียน (ข้อความ)</label><input id="mc-dur" type="text" class="w-full px-3 py-2 border rounded-xl" value="${existing?.duration_text || ''}" placeholder="เช่น 1 ชม."></div>
         </div>
+        <div><label class="block font-medium text-gray-600 mb-1">ที่มาของหลักสูตร</label><input id="mc-source" type="text" class="w-full px-3 py-2 border rounded-xl" value="${String(existing?.source_origin || 'เพิ่มเติมโดยจังหวัดลำพูน').replace(/"/g, '&quot;')}" placeholder="เช่น ส่วนกลาง, แคตาล็อก AiPASS, จังหวัดลำพูน"></div>
         <div class="flex items-center gap-6 pt-1">
           <label class="inline-flex items-center gap-2"><input id="mc-cert" type="checkbox" ${existing?.has_certificate ? 'checked' : ''}> มีใบรับรอง</label>
           <label class="inline-flex items-center gap-2"><input id="mc-rep" type="checkbox" ${existing ? (existing.is_reportable ? 'checked' : '') : 'checked'}> เปิดให้รายงาน</label>
@@ -6473,7 +6955,7 @@ async function openCourseModal(courseId = null) {
         duration_text: document.getElementById('mc-dur').value.trim() || null,
         has_certificate: document.getElementById('mc-cert').checked,
         is_reportable: document.getElementById('mc-rep').checked,
-        source_origin: existing ? existing.source_origin : 'เพิ่มเติมโดยจังหวัดลำพูน'
+        source_origin: (document.getElementById('mc-source')?.value || '').trim() || 'เพิ่มเติมโดยจังหวัดลำพูน'
       };
     }
   });
@@ -6484,9 +6966,304 @@ async function openCourseModal(courseId = null) {
   else { val.course_order = nextOrder; ({ error: err } = await db.from('master_courses').insert([val])); }
 
   if (err) { Swal.fire({ icon: 'error', title: 'บันทึกหลักสูตรไม่สำเร็จ', text: err.message }); return; }
+  await writeAuditLog('audit', existing ? 'แก้ไขข้อมูลหลักสูตร' : 'เพิ่มหลักสูตรใหม่', `${val.course_name} (${val.course_type})`);
   await reloadCoursesMaster();
   renderCourseCatalogTable();
   Swal.fire({ icon: 'success', title: 'บันทึกข้อมูลหลักสูตรเรียบร้อยแล้ว', confirmButtonColor: '#3D7A68' });
+}
+
+async function deleteCourseRecord(courseId) {
+  if (!currentUser || currentUser.role !== 'super_admin') return;
+  const courseObj = allCourses.find(c => c.course_id === courseId);
+  const courseName = courseObj ? courseObj.course_name : `ID:${courseId}`;
+
+  const confirm = await Swal.fire({
+    icon: 'warning',
+    title: 'ยืนยันลบหลักสูตรนี้?',
+    html: `<p class="text-xs text-[#7A3525] p-3 rounded-xl bg-[#FFF2EE] border border-[#FBD8CE]">ต้องการลบหลักสูตร <strong>${courseName}</strong> ออกจากระบบหรือไม่?</p><p class="text-[11px] text-[#6E7B75] mt-2">หากมีผู้เรียนบันทึกจบหลักสูตรนี้แล้ว ระบบจะแจ้งเตือนและให้เลือก "ปิดการรายงาน" แทนเพื่อไม่ให้สถิติผู้เรียนหาย</p>`,
+    showCancelButton: true,
+    confirmButtonText: 'ยืนยันลบหลักสูตร',
+    confirmButtonColor: '#E07A5F',
+    cancelButtonText: 'ยกเลิก'
+  });
+  if (!confirm.isConfirmed) return;
+
+  Swal.fire({ title: 'กำลังตรวจสอบและลบหลักสูตร...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+  const { data: rpcRes, error } = await db.rpc('rpc_delete_course', {
+    p_session_token: getSessionToken(),
+    p_course_id: courseId,
+    p_deactivate_only: false
+  });
+  if (await handleSessionExpiredIfNeeded(rpcRes)) return;
+
+  if (!error && rpcRes && rpcRes.code === 'HAS_RECORDS') {
+    const opt = await Swal.fire({
+      icon: 'info',
+      title: `หลักสูตรนี้มีผู้เรียนจบแล้ว ${rpcRes.record_count || ''} รายการ`,
+      text: 'ไม่สามารถลบถาวรได้เพื่อรักษาประวัติการเรียนของผู้เข้าอบรม ต้องการ "ปิดการรายงาน" (ซ่อนจากแบบฟอร์มรายงานผล) แทนหรือไม่?',
+      showCancelButton: true,
+      confirmButtonText: 'ปิดการรายงานแทน',
+      confirmButtonColor: '#3D7A68',
+      cancelButtonText: 'ยกเลิก'
+    });
+    if (!opt.isConfirmed) return;
+
+    const { data: deactRes, error: deactErr } = await db.rpc('rpc_delete_course', {
+      p_session_token: getSessionToken(),
+      p_course_id: courseId,
+      p_deactivate_only: true
+    });
+    if (await handleSessionExpiredIfNeeded(deactRes)) return;
+    if (deactErr || !deactRes || !deactRes.ok) {
+      Swal.fire({ icon: 'error', title: 'ปิดการรายงานไม่สำเร็จ', text: (deactRes && deactRes.message) || (deactErr && deactErr.message) });
+      return;
+    }
+    await writeAuditLog('audit', 'ปิดการรายงานหลักสูตร', `ปิดการรายงานหลักสูตร: ${courseName}`);
+    await reloadCoursesMaster();
+    renderCourseCatalogTable();
+    Swal.fire({ icon: 'success', title: 'ปิดการรายงานหลักสูตรเรียบร้อยแล้ว', timer: 1300, showConfirmButton: false });
+    return;
+  }
+
+  if (error || !rpcRes || !rpcRes.ok) {
+    Swal.fire({ icon: 'error', title: 'ลบหลักสูตรไม่สำเร็จ', text: (rpcRes && rpcRes.message) || (error && error.message) || 'ไม่สามารถลบหลักสูตรได้' });
+    return;
+  }
+
+  await writeAuditLog('audit', 'ลบหลักสูตรออกจากแคตาล็อก', `ลบหลักสูตร: ${courseName}`);
+  await reloadCoursesMaster();
+  renderCourseCatalogTable();
+  Swal.fire({ icon: 'success', title: 'ลบหลักสูตรเรียบร้อยแล้ว', timer: 1300, showConfirmButton: false });
+}
+
+function exportCoursesCatalogExcel() {
+  if (!allCourses.length) {
+    Swal.fire('ไม่พบข้อมูล', 'ยังไม่มีรายชื่อหลักสูตรสำหรับส่งออก', 'info');
+    return;
+  }
+  const rows = allCourses.map((c, i) => ({
+    'ลำดับ': c.export_course_code || c.course_order || (i + 1),
+    'ชื่อหลักสูตร/บทเรียน': c.course_name || '',
+    'ประเภท': c.course_type || 'หลักสูตรการอบรม',
+    'ใบรับรอง': c.has_certificate ? 'มี' : 'ไม่มี',
+    'จำนวนบทเรียน': Number(c.lesson_count || 0),
+    'ชั่วโมงเรียน': Number(c.learning_hours || 0),
+    'เวลาเรียน': c.duration_text || '',
+    'ให้รายงาน': c.is_reportable ? 'เปิด' : 'ปิด',
+    'ที่มา': c.source_origin || '',
+    'รายละเอียด': c.description || ''
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [{ wch: 8 }, { wch: 48 }, { wch: 18 }, { wch: 10 }, { wch: 13 }, { wch: 13 }, { wch: 18 }, { wch: 10 }, { wch: 18 }, { wch: 45 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'รายชื่อหลักสูตร');
+  XLSX.writeFile(wb, `รายชื่อหลักสูตรและบทเรียน_AiPass_ลำพูน.xlsx`);
+}
+
+async function openBulkImportCoursesModal() {
+  if (!currentUser || currentUser.role !== 'super_admin') {
+    Swal.fire({ icon: 'warning', title: 'เฉพาะแอดมินจังหวัด', text: 'เฉพาะผู้ดูแลระบบระดับจังหวัดเท่านั้นที่สามารถนำเข้าหลักสูตรได้', confirmButtonColor: '#3D7A68' });
+    return;
+  }
+
+  const { value: formRes } = await Swal.fire({
+    title: 'อัปโหลด / อัปเดตรายชื่อหลักสูตรจากไฟล์ Excel',
+    width: 620,
+    html: `
+      <div class="text-left text-xs space-y-3">
+        <div class="p-3 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#1B4E3C] space-y-1">
+          <p class="font-semibold">รองรับไฟล์หลักสูตรจากภาค / ส่วนกลางได้โดยตรงทันที (ไม่ต้องลบหัวตารางด้านบนออก)</p>
+          <p>ระบบจะตรวจจับแถวหัวคอลัมน์อัตโนมัติ: <code>ลำดับ</code>, <code>ชื่อหลักสูตร/บทเรียน</code>, <code>ประเภท</code>, <code>ใบรับรอง</code> (มี/ไม่มี), <code>จำนวนบทเรียน</code>, <code>ชั่วโมงเรียน</code>, <code>เวลาเรียน</code>, <code>ให้รายงาน</code> (เปิด/ปิด), <code>ที่มา</code>, <code>รายละเอียด</code></p>
+        </div>
+        <div>
+          <label class="block font-medium text-gray-700 mb-1">เลือกไฟล์ Excel รายชื่อหลักสูตร (.xlsx / .xls / .csv) *</label>
+          <input id="bulk-courses-file" type="file" accept=".xlsx,.xls,.csv" class="w-full text-xs border border-[#EAE4DC] rounded-xl p-2 bg-[#FAF8F5]">
+        </div>
+        <label class="flex items-start gap-2 p-2.5 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] text-[#855A18] cursor-pointer">
+          <input type="checkbox" id="bulk-courses-update-existing" checked class="mt-0.5 rounded accent-[#D97706]">
+          <span>อัปเดตข้อมูลหลักสูตรเดิมที่มีชื่อตรงกันในระบบให้เป็นเวอร์ชันล่าสุดตามไฟล์นี้ด้วย <em>(หากไม่ติ๊ก จะเพิ่มเฉพาะหลักสูตรใหม่เท่านั้น)</em></span>
+        </label>
+      </div>
+    `,
+    confirmButtonText: 'อ่านไฟล์และตรวจสอบหลักสูตร',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => {
+      const inp = document.getElementById('bulk-courses-file');
+      if (!inp || !inp.files || !inp.files.length) {
+        Swal.showValidationMessage('กรุณาเลือกไฟล์ Excel รายชื่อหลักสูตรก่อน');
+        return false;
+      }
+      return {
+        file: inp.files[0],
+        updateExisting: !!document.getElementById('bulk-courses-update-existing')?.checked
+      };
+    }
+  });
+  if (!formRes) return;
+
+  Swal.fire({ title: 'กำลังอ่านและวิเคราะห์ไฟล์หลักสูตร...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+  try {
+    const buf = await formRes.file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const targetSheetName = wb.SheetNames.find(n => /หลักสูตร|course/i.test(n)) || wb.SheetNames[0];
+    const sheet = wb.Sheets[targetSheetName];
+    const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+    if (!aoa.length) {
+      Swal.fire('ไม่พบข้อมูลในไฟล์', 'ชีตที่เลือกไม่มีข้อมูล', 'warning');
+      return;
+    }
+
+    // ตรวจหาแถวหัวคอลัมน์จริงอัตโนมัติ (ข้ามแถวชื่อรายงาน/ขอบเขตด้านบน เช่น ไฟล์ของภาคที่หัวตารางอยู่แถวที่ 4)
+    const exactNameCols = new Set(['ชื่อหลักสูตร/บทเรียน', 'ชื่อหลักสูตร', 'หลักสูตร', 'course_name']);
+    const auxCols = new Set(['ลำดับ', 'รหัสหลักสูตร', 'ประเภท', 'ใบรับรอง', 'จำนวนบทเรียน', 'ชั่วโมงเรียน', 'เวลาเรียน', 'ให้รายงาน', 'ที่มา', 'รายละเอียด', 'course_type', 'learning_hours']);
+    let headerIdx = -1;
+    for (let r = 0; r < Math.min(15, aoa.length); r++) {
+      const cells = (aoa[r] || []).map(c => String(c || '').trim()).filter(Boolean);
+      const hasName = cells.some(c => exactNameCols.has(c));
+      const auxCnt = cells.filter(c => auxCols.has(c)).length;
+      if (hasName && (auxCnt >= 1 || cells.length >= 2)) {
+        headerIdx = r;
+        break;
+      }
+    }
+
+    if (headerIdx === -1) {
+      Swal.fire({
+        icon: 'error',
+        title: 'ไม่พบหัวคอลัมน์ชื่อหลักสูตร',
+        text: 'กรุณาตรวจสอบว่าในไฟล์มีคอลัมน์ชื่อ "ชื่อหลักสูตร/บทเรียน" หรือ "ชื่อหลักสูตร"'
+      });
+      return;
+    }
+
+    const headers = (aoa[headerIdx] || []).map(h => String(h || '').trim());
+    const getCell = (rowArr, names) => {
+      for (const n of names) {
+        const idx = headers.indexOf(n);
+        if (idx !== -1 && rowArr[idx] !== undefined && String(rowArr[idx]).trim() !== '') {
+          return String(rowArr[idx]).trim();
+        }
+      }
+      return '';
+    };
+
+    const existingNamesSet = new Set(allCourses.map(c => String(c.course_name || '').trim().toLowerCase()));
+    const seenInFile = new Set();
+    const parsedCourses = [];
+    let newCnt = 0, updateCnt = 0, closedCnt = 0;
+
+    for (let i = headerIdx + 1; i < aoa.length; i++) {
+      const rowArr = aoa[i] || [];
+      const name = getCell(rowArr, ['ชื่อหลักสูตร/บทเรียน', 'ชื่อหลักสูตร', 'หลักสูตร', 'course_name']);
+      if (!name) continue;
+
+      const normKey = name.toLowerCase();
+      if (seenInFile.has(normKey)) continue;
+      seenInFile.add(normKey);
+
+      const codeRaw = getCell(rowArr, ['ลำดับ', 'รหัสหลักสูตร', 'export_course_code']);
+      const codeNum = parseInt(codeRaw);
+      const typeRaw = getCell(rowArr, ['ประเภท', 'course_type']) || 'หลักสูตรการอบรม';
+      const certRaw = getCell(rowArr, ['ใบรับรอง', 'has_certificate']).toLowerCase();
+      const hasCert = ['มี', 'true', '1', 'yes', '✓'].includes(certRaw);
+      const lessonsNum = Math.max(0, parseInt(getCell(rowArr, ['จำนวนบทเรียน', 'lesson_count'])) || 0);
+      const hoursNum = Math.max(0, parseFloat(getCell(rowArr, ['ชั่วโมงเรียน', 'learning_hours'])) || 0);
+      const durText = getCell(rowArr, ['เวลาเรียน', 'duration_text']);
+      const repRaw = getCell(rowArr, ['ให้รายงาน', 'is_reportable']).toLowerCase();
+      const isRep = !['ปิด', 'false', '0', 'no'].includes(repRaw);
+      const sourceRaw = getCell(rowArr, ['ที่มา', 'source_origin']) || 'นำเข้าจากไฟล์ภาค/ส่วนกลาง';
+      const descRaw = getCell(rowArr, ['รายละเอียด', 'description']);
+
+      if (existingNamesSet.has(normKey)) updateCnt++;
+      else newCnt++;
+      if (!isRep) closedCnt++;
+
+      parsedCourses.push({
+        export_course_code: Number.isFinite(codeNum) && codeNum > 0 ? codeNum : null,
+        course_name: name,
+        course_type: typeRaw,
+        has_certificate: hasCert,
+        lesson_count: lessonsNum,
+        learning_hours: Number(hoursNum.toFixed(2)),
+        duration_text: durText || null,
+        is_reportable: isRep,
+        source_origin: sourceRaw,
+        description: descRaw || null
+      });
+    }
+
+    if (!parsedCourses.length) {
+      Swal.fire('ไม่พบรายการหลักสูตร', 'ไม่พบแถวข้อมูลหลักสูตรที่พร้อมนำเข้าในไฟล์นี้', 'warning');
+      return;
+    }
+
+    const previewConfirm = await Swal.fire({
+      icon: 'question',
+      title: `ยืนยันนำเข้าหลักสูตร ${parsedCourses.length.toLocaleString()} รายการ?`,
+      width: 580,
+      html: `
+        <div class="text-left text-xs space-y-2.5">
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="p-2.5 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC]">
+              <p class="text-[11px] text-[#277358]">หลักสูตรใหม่</p>
+              <p class="text-lg font-bold text-[#1B4E3C]">+${newCnt.toLocaleString()}</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[#F0F7FF] border border-[#C7E0FF]">
+              <p class="text-[11px] text-[#3568A3]">${formRes.updateExisting ? 'อัปเดตของเดิม' : 'ข้ามของเดิม'}</p>
+              <p class="text-lg font-bold text-[#1E436B]">${updateCnt.toLocaleString()}</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC]">
+              <p class="text-[11px] text-[#6E7B75]">สถานะปิดรายงาน</p>
+              <p class="text-lg font-bold text-[#4A5550]">${closedCnt.toLocaleString()}</p>
+            </div>
+          </div>
+          <p class="text-[11px] text-[#6E7B75]">อ่านจากชีต: <strong>${targetSheetName}</strong> (พบหัวตารางที่แถวที่ ${headerIdx + 1}) · ตัวอย่างหลักสูตรแรก: <em>${parsedCourses[0].course_name}</em></p>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: `ยืนยันนำเข้า ${parsedCourses.length} หลักสูตร`,
+      confirmButtonColor: '#3D7A68',
+      cancelButtonText: 'ยกเลิก'
+    });
+    if (!previewConfirm.isConfirmed) return;
+
+    Swal.fire({ title: `กำลังบันทึกหลักสูตร ${parsedCourses.length} รายการ...`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+    let totalIns = 0, totalUpd = 0, totalSkip = 0;
+    const batchSize = 100;
+    for (let i = 0; i < parsedCourses.length; i += batchSize) {
+      const chunk = parsedCourses.slice(i, i + batchSize);
+      const { data: rpcRes, error } = await db.rpc('rpc_upsert_courses_bulk', {
+        p_session_token: getSessionToken(),
+        p_rows: chunk,
+        p_update_existing: formRes.updateExisting
+      });
+      if (error) throw error;
+      if (await handleSessionExpiredIfNeeded(rpcRes)) return;
+      if (!rpcRes || !rpcRes.ok) throw new Error((rpcRes && rpcRes.message) || 'นำเข้าหลักสูตรไม่สำเร็จ');
+      totalIns += Number(rpcRes.inserted || 0);
+      totalUpd += Number(rpcRes.updated || 0);
+      totalSkip += Number(rpcRes.skipped || 0);
+    }
+
+    await writeAuditLog('audit', 'นำเข้าหลักสูตรแบบกลุ่ม (Excel)', `ไฟล์ ${formRes.file.name}: เพิ่มใหม่ ${totalIns}, อัปเดต ${totalUpd}, ข้าม ${totalSkip}`);
+    await reloadCoursesMaster();
+    renderCourseCatalogTable();
+
+    Swal.fire({
+      icon: 'success',
+      title: 'อัปเดตหลักสูตรจากไฟล์ Excel สำเร็จ!',
+      html: `<p class="text-sm">เพิ่มหลักสูตรใหม่ <strong>${totalIns}</strong> รายการ · อัปเดตหลักสูตรเดิม <strong>${totalUpd}</strong> รายการ${totalSkip ? ` · ข้าม ${totalSkip} รายการ` : ''}</p>`,
+      confirmButtonColor: '#3D7A68'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'นำเข้าหลักสูตรไม่สำเร็จ', text: err.message });
+  }
 }
 
 // ======================== SMART MULTI-SELECT & ONBOARDING FORMS ========================
@@ -8713,7 +9490,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.4',
+      version: '5.5',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
