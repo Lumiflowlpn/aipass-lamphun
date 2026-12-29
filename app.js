@@ -637,15 +637,12 @@ async function openLoginModal() {
     await openChangePasswordModal(true);
   }
 
-  // สำหรับบัญชีระดับสถานศึกษา (61 บัญชี: จังหวัด/อำเภอ/ศกร.ระดับตำบล) รับค่า ชื่อ-สกุล และตำแหน่งจากผู้ใช้งาน
-  if (user.role !== 'staff') {
-    await promptOperatorIdentity(true);
-  } else {
-    sessionOperator = null;
-    localStorage.removeItem('aipass_lpn_operator');
-    if (!user.must_change_pwd) {
-      Swal.fire({ icon: 'success', title: `ยินดีต้อนรับ ${user.full_name}`, timer: 1400, showConfirmButton: false });
-    }
+  // ปิดการเด้งถามชื่อ-สกุลผู้ใช้งานอัตโนมัติหลังล็อกอิน (เข้าหน้าแดชบอร์ดใช้งานได้ทันที)
+  sessionOperator = null;
+  localStorage.removeItem('aipass_lpn_operator');
+  applyRoleUI();
+  if (!user.must_change_pwd) {
+    Swal.fire({ icon: 'success', title: `ยินดีต้อนรับ ${user.full_name}`, timer: 1400, showConfirmButton: false });
   }
 }
 
@@ -5629,25 +5626,39 @@ function renderUsersTable() {
   });
 
   const tbody = document.getElementById('usersTableBody');
+  const tbl = tbody?.closest('table');
+  if (tbl) {
+    if (tbl.parentElement) tbl.parentElement.classList.add('overflow-x-auto');
+    tbl.querySelectorAll('thead th').forEach(th => {
+      th.classList.add('whitespace-nowrap');
+      th.style.whiteSpace = 'nowrap';
+    });
+  }
   tbody.innerHTML = filtered.map(u => {
     const unit = allUnits.find(x => x.unit_id === u.unit_id);
     const sub = allSubdistricts.find(x => x.subdistrict_id === u.subdistrict_id);
     return `
       <tr class="hover:bg-[#FAF8F5]">
-        <td class="px-3 py-2.5 font-mono text-xs font-semibold text-[#2C5C4E]">${u.username}</td>
-        <td class="px-3 py-2.5">
-          <p class="font-medium text-[#2F3633]">${u.full_name}</p>
-          <p class="text-[11px] text-[#6E7B75]">${u.position || '-'}</p>
+        <td class="px-3 py-2.5 font-mono text-xs font-semibold text-[#2C5C4E] whitespace-nowrap" style="white-space:nowrap;">${u.username}</td>
+        <td class="px-3 py-2.5 min-w-[200px]">
+          <p class="font-medium text-[#2F3633] leading-snug">${u.full_name}</p>
+          <p class="text-[11px] text-[#6E7B75] mt-0.5">${u.position || '-'}</p>
         </td>
-        <td class="px-3 py-2.5 text-center text-xs"><span class="px-2 py-0.5 rounded-full bg-[#FAF8F5] border border-[#EAE4DC]">${roleLabel[u.role] || u.role}</span></td>
-        <td class="px-3 py-2.5 text-xs text-[#6E7B75]">${unit ? unit.unit_name : '-'}${sub ? ` (${sub.subdistrict_name})` : ''}</td>
-        <td class="px-3 py-2.5 text-center text-xs">${u.is_active ? '<span class="text-[#3D7A68] font-medium">● ใช้งาน</span>' : '<span class="text-gray-400">● ปิด</span>'}</td>
-        <td class="px-3 py-2.5 text-center">
-          <div class="flex items-center justify-center gap-1.5 flex-wrap">
-            <button onclick="resetUserPassword(${u.staff_id}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-[#FEF7E6] text-[#9E6B1E] border border-[#F3E2BA] text-[11px] font-medium hover:bg-[#F9ECCB]">รีเซ็ตรหัส</button>
-            ${u.role === 'super_admin' ? '' : `<button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5]">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>`}
+        <td class="px-3 py-2.5 text-center text-xs whitespace-nowrap" style="white-space:nowrap;">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FAF8F5] border border-[#EAE4DC] text-[#4A5550] font-medium whitespace-nowrap" style="white-space:nowrap;">${roleLabel[u.role] || u.role}</span>
+        </td>
+        <td class="px-3 py-2.5 text-xs text-[#6E7B75] min-w-[170px]">${unit ? unit.unit_name : '-'}${sub ? ` (${sub.subdistrict_name})` : ''}</td>
+        <td class="px-3 py-2.5 text-center text-xs whitespace-nowrap" style="white-space:nowrap;">
+          ${u.is_active
+            ? '<span class="inline-flex items-center text-[#3D7A68] font-medium whitespace-nowrap" style="white-space:nowrap;">● ใช้งาน</span>'
+            : '<span class="inline-flex items-center text-gray-400 whitespace-nowrap" style="white-space:nowrap;">● ปิด</span>'}
+        </td>
+        <td class="px-3 py-2.5 text-center whitespace-nowrap" style="white-space:nowrap;">
+          <div class="inline-flex items-center justify-center gap-1.5 flex-nowrap" style="white-space:nowrap;">
+            <button onclick="resetUserPassword(${u.staff_id}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-[#FEF7E6] text-[#9E6B1E] border border-[#F3E2BA] text-[11px] font-medium hover:bg-[#F9ECCB] whitespace-nowrap" style="white-space:nowrap;">รีเซ็ตรหัส</button>
+            ${u.role === 'super_admin' ? '' : `<button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5] whitespace-nowrap" style="white-space:nowrap;">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>`}
             ${(u.role !== 'super_admin' && (!currentUser || u.staff_id !== currentUser.staff_id) && (currentUser?.role === 'super_admin' || (currentUser?.role === 'district_admin' && u.role !== 'district_admin')))
-              ? `<button onclick="deleteUserAccount(${u.staff_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE] text-[11px] font-medium hover:bg-[#FDE4DC]">ลบ</button>`
+              ? `<button onclick="deleteUserAccount(${u.staff_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE] text-[11px] font-medium hover:bg-[#FDE4DC] whitespace-nowrap" style="white-space:nowrap;">ลบ</button>`
               : ''}
           </div>
         </td>
@@ -6875,27 +6886,45 @@ function renderCourseCatalogTable() {
   });
 
   const tbody = document.getElementById('courseCatalogBody');
+  const tbl = tbody?.closest('table');
+  if (tbl) {
+    if (tbl.parentElement) tbl.parentElement.classList.add('overflow-x-auto');
+    tbl.querySelectorAll('thead th').forEach(th => {
+      th.classList.add('whitespace-nowrap');
+      th.style.whiteSpace = 'nowrap';
+    });
+  }
   tbody.innerHTML = filtered.map(c => {
-        const sourceTag = c.source_origin
-      ? `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded bg-[#F5F1FF] text-[#6649AD] text-[10px] font-medium">${c.source_origin}</span>`
+    const sourceTag = c.source_origin
+      ? `<span class="inline-flex items-center whitespace-nowrap ml-1.5 px-2 py-0.5 rounded-full bg-[#F5F1FF] text-[#6649AD] text-[10px] font-medium align-middle" style="white-space:nowrap;">${c.source_origin}</span>`
       : '';
     return `
       <tr class="hover:bg-[#FAF8F5]">
-        <td class="px-3 py-2.5 text-center text-xs text-[#6E7B75]">${c.export_course_code || c.course_order}</td>
-        <td class="px-3 py-2.5">
-          <p class="font-medium text-[#2F3633]">${c.course_name}${sourceTag}</p>
-          ${c.description ? `<p class="text-[11px] text-[#6E7B75] mt-0.5">${c.description}</p>` : ''}
+        <td class="px-3 py-2.5 text-center text-xs text-[#6E7B75] whitespace-nowrap tabular-nums" style="white-space:nowrap;">${c.export_course_code || c.course_order}</td>
+        <td class="px-3 py-2.5 min-w-[260px]">
+          <p class="font-medium text-[#2F3633] leading-snug">${c.course_name}${sourceTag}</p>
+          ${c.description ? `<p class="text-[11px] text-[#6E7B75] mt-0.5 leading-relaxed">${c.description}</p>` : ''}
         </td>
-        <td class="px-3 py-2.5 text-center text-xs"><span class="px-2 py-0.5 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC]">${c.course_type || '-'}</span></td>
-        <td class="px-3 py-2.5 text-center text-xs">${c.has_certificate ? '<span class="text-[#3D7A68] font-medium">มีใบรับรอง</span>' : '<span class="text-gray-400">ไม่มี</span>'}</td>
-        <td class="px-3 py-2.5 text-center text-xs">${c.lesson_count || 0}</td>
-        <td class="px-3 py-2.5 text-center text-xs">${c.learning_hours || 0}</td>
-        <td class="px-3 py-2.5 text-center text-xs">${c.is_reportable ? '<span class="text-[#3D7A68]">● เปิด</span>' : '<span class="text-gray-400">● ปิด</span>'}</td>
-        <td class="px-3 py-2.5 text-center whitespace-nowrap">
+        <td class="px-3 py-2.5 text-center text-xs whitespace-nowrap" style="white-space:nowrap;">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FAF8F5] border border-[#EAE4DC] text-[#4A5550] font-medium whitespace-nowrap" style="white-space:nowrap;">${c.course_type || '-'}</span>
+        </td>
+        <td class="px-3 py-2.5 text-center text-xs whitespace-nowrap" style="white-space:nowrap;">
+          ${c.has_certificate
+            ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#EEFAF5] text-[#277358] font-medium whitespace-nowrap" style="white-space:nowrap;">มีใบรับรอง</span>'
+            : '<span class="text-gray-400 whitespace-nowrap" style="white-space:nowrap;">ไม่มี</span>'}
+        </td>
+        <td class="px-3 py-2.5 text-center text-xs whitespace-nowrap tabular-nums" style="white-space:nowrap;">${c.lesson_count || 0}</td>
+        <td class="px-3 py-2.5 text-center text-xs whitespace-nowrap tabular-nums" style="white-space:nowrap;">${c.learning_hours || 0}</td>
+        <td class="px-3 py-2.5 text-center text-xs whitespace-nowrap" style="white-space:nowrap;">
+          ${c.is_reportable
+            ? '<span class="inline-flex items-center text-[#3D7A68] font-medium whitespace-nowrap" style="white-space:nowrap;">● เปิด</span>'
+            : '<span class="inline-flex items-center text-gray-400 whitespace-nowrap" style="white-space:nowrap;">● ปิด</span>'}
+        </td>
+        <td class="px-3 py-2.5 text-center whitespace-nowrap" style="white-space:nowrap;">
           ${isSuper
-            ? `<div class="inline-flex items-center gap-1.5">
-                 <button onclick="openCourseModal(${c.course_id})" class="px-2.5 py-1 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] text-xs font-medium hover:bg-[#D4E6DF]">แก้ไข</button>
-                 <button onclick="deleteCourseRecord(${c.course_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE] text-xs font-medium hover:bg-[#FDE4DC]">ลบ</button>
+            ? `<div class="inline-flex items-center justify-center gap-1.5 flex-nowrap" style="white-space:nowrap;">
+                 <button onclick="openCourseModal(${c.course_id})" class="px-2.5 py-1 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] text-xs font-medium hover:bg-[#D4E6DF] whitespace-nowrap" style="white-space:nowrap;">แก้ไข</button>
+                 <button onclick="deleteCourseRecord(${c.course_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE] text-xs font-medium hover:bg-[#FDE4DC] whitespace-nowrap" style="white-space:nowrap;">ลบ</button>
                </div>`
             : '<span class="text-xs text-gray-400">-</span>'}
         </td>
@@ -9490,7 +9519,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.5',
+      version: '5.7',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
