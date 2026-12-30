@@ -178,8 +178,17 @@ function setupMobileSidebar() {
   if (overlay) overlay.addEventListener('click', () => toggle(false));
 }
 
+function getSidebarNavElement(pageId) {
+  return document.getElementById(`nav-${pageId}`)
+    || document.querySelector(`#sidebar [onclick*="switchPage('${pageId}')"], #sidebar [onclick*='switchPage("${pageId}")']`);
+}
+
 function canAccessFormPage(pageId) {
-  if (!currentUser) return true;
+  if (!currentUser) {
+    // หน้าแรก (ก่อนเข้าสู่ระบบ): ปิดการเข้าถึงฟอร์มบุคลากรและนักศึกษา (เปิดเฉพาะรายงานสำหรับประชาชน)
+    if (pageId === 'form-staff' || pageId === 'form-student') return false;
+    return true;
+  }
   const role = currentUser.role;
   if (pageId === 'form-staff' && ['district_admin', 'subdistrict_admin'].includes(role)) return false;
   if ((pageId === 'form-student' || pageId === 'form-public') && role === 'staff') return false;
@@ -187,6 +196,21 @@ function canAccessFormPage(pageId) {
 }
 
 function switchPage(pageId) {
+  // ปิดเมนูจากหน้าแรกสำหรับผู้ที่ยังไม่เข้าสู่ระบบ: รายงานบุคลากร, รายงานนักศึกษา, แฟ้มผลงาน (A4), จัดการรายชื่อหลักสูตร
+  if (!currentUser && ['form-staff', 'form-student', 'portfolio', 'courses'].includes(pageId)) {
+    Swal.fire({
+      icon: 'info',
+      title: 'กรุณาเข้าสู่ระบบก่อนใช้งานเมนูนี้',
+      text: 'เมนูรายงานสำหรับบุคลากร, รายงานสำหรับนักศึกษา, แฟ้มผลงานรายบุคคล (A4) และจัดการรายชื่อหลักสูตร สงวนสิทธิ์เฉพาะผู้ใช้งานที่เข้าสู่ระบบแล้วเท่านั้น',
+      showCancelButton: true,
+      confirmButtonText: 'เข้าสู่ระบบตอนนี้',
+      cancelButtonText: 'ปิด',
+      confirmButtonColor: '#3D7A68'
+    }).then((r) => {
+      if (r.isConfirmed) openLoginModal();
+    });
+    return;
+  }
   if (pageId === 'audit-backup' && (!currentUser || currentUser.role !== 'super_admin')) {
     Swal.fire({
       icon: 'warning',
@@ -580,16 +604,21 @@ function applyRoleUI() {
   if (btnDashDir) btnDashDir.classList.toggle('hidden', isLockedRole);
   if (navQuotas) navQuotas.classList.toggle('hidden', isSubdistrict || isStaff);
 
-  // แยกเมนูช่องทางส่งรายงานตามประเภทบัญชีเพื่อป้องกันการสับสน:
-  // - บัญชีสถานศึกษา (อำเภอ / ศกร.ระดับตำบล): ตัดเมนู "รายงานสำหรับบุคลากร" ออก
-  // - บัญชีบุคลากร (staff): ตัดเมนู "รายงานสำหรับนักศึกษา" และ "รายงานสำหรับประชาชน" ออก
+  // ปิดเมนูจากหน้าแรก (ยังไม่เข้าสู่ระบบ) 4 เมนู: รายงานบุคลากร, รายงานนักศึกษา, แฟ้มผลงาน (A4), จัดการรายชื่อหลักสูตร
+  // และแยกเมนูช่องทางส่งรายงานตามประเภทบัญชีเมื่อเข้าสู่ระบบแล้ว:
+  // - บัญชีสถานศึกษา (อำเภอ / ศกร.ระดับตำบล): ซ่อนเมนู "รายงานสำหรับบุคลากร"
+  // - บัญชีบุคลากร (staff): ซ่อนเมนู "รายงานสำหรับนักศึกษา" และ "รายงานสำหรับประชาชน"
   const isSchoolAccount = isDistrict || isSubdistrict;
-  const navFormStaff = document.getElementById('nav-form-staff');
-  const navFormStudent = document.getElementById('nav-form-student');
-  const navFormPublic = document.getElementById('nav-form-public');
-  if (navFormStaff) navFormStaff.classList.toggle('hidden', isSchoolAccount);
-  if (navFormStudent) navFormStudent.classList.toggle('hidden', isStaff);
+  const navFormStaff = getSidebarNavElement('form-staff');
+  const navFormStudent = getSidebarNavElement('form-student');
+  const navFormPublic = getSidebarNavElement('form-public');
+  const navPortfolio = getSidebarNavElement('portfolio');
+  const navCourses = getSidebarNavElement('courses');
+  if (navFormStaff) navFormStaff.classList.toggle('hidden', !isLoggedIn || isSchoolAccount);
+  if (navFormStudent) navFormStudent.classList.toggle('hidden', !isLoggedIn || isStaff);
   if (navFormPublic) navFormPublic.classList.toggle('hidden', isStaff);
+  if (navPortfolio) navPortfolio.classList.toggle('hidden', !isLoggedIn);
+  if (navCourses) navCourses.classList.toggle('hidden', !isLoggedIn);
 
   document.getElementById('btnAddTerm').classList.toggle('hidden', !isSuper);
   document.getElementById('btnSaveProvinceQuotas').classList.toggle('hidden', !isSuper);
@@ -2358,7 +2387,9 @@ async function loadDashboardData() {
         <td class="px-3.5 py-2.5 text-center">
           ${canAccessFormPage(m.page)
             ? `<button onclick="switchPage('${m.page}')" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC] text-[#2C5C4E] font-medium hover:bg-[#EBF4F0]">เปิดฟอร์ม →</button>`
-            : `<span class="text-[10px] text-[#8C9893]">${m.page === 'form-staff' ? 'บันทึกผ่านบัญชีบุคลากร' : 'บันทึกผ่านบัญชีสถานศึกษา'}</span>`}
+            : (!currentUser
+                ? `<button onclick="openLoginModal()" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC] text-[#6E7B75] text-[11px] hover:bg-[#EBF4F0] hover:text-[#2C5C4E]">เข้าสู่ระบบเพื่อรายงาน</button>`
+                : `<span class="text-[10px] text-[#8C9893]">${m.page === 'form-staff' ? 'บันทึกผ่านบัญชีบุคลากร' : 'บันทึกผ่านบัญชีสถานศึกษา'}</span>`)}
         </td>
       </tr>
     `).join('') + `
@@ -5775,7 +5806,7 @@ function syncUsersRoleFilterForScope() {
           pageUsers.prepend(banner);
         }
       }
-      banner.innerHTML = `<span>🔒 <strong>สิทธิ์แอดมินระดับอำเภอ (${unitLabel}):</strong> สามารถจัดการบัญชีและรีเซ็ตรหัสผ่านได้เฉพาะบัญชีระดับอำเภอ ศกร.ระดับตำบล และบุคลากรในสังกัด ${unitLabel} เท่านั้น</span>`;
+      banner.innerHTML = `<span>🔒 <strong>สิทธิ์แอดมินระดับอำเภอ (${unitLabel}):</strong> สามารถเพิ่ม รีเซ็ตรหัสผ่าน และเปิด/ปิดใช้งานบัญชีในสังกัด ${unitLabel} ได้ (การลบบัญชีรายชื่อสงวนสิทธิ์เฉพาะแอดมินจังหวัดเท่านั้น)</span>`;
       banner.classList.remove('hidden');
     } else if (banner) {
       banner.classList.add('hidden');
@@ -5877,7 +5908,7 @@ function renderUsersTable() {
             ${(u.role === 'super_admin' || (currentUser && u.staff_id === currentUser.staff_id))
               ? ''
               : `<button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5] whitespace-nowrap" style="white-space:nowrap;">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>`}
-            ${(u.role !== 'super_admin' && (!currentUser || u.staff_id !== currentUser.staff_id) && (currentUser?.role === 'super_admin' || (currentUser?.role === 'district_admin' && String(u.unit_id) === String(currentUser.unit_id))))
+            ${(currentUser?.role === 'super_admin' && u.role !== 'super_admin' && u.staff_id !== currentUser.staff_id)
               ? `<button onclick="deleteUserAccount(${u.staff_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE] text-[11px] font-medium hover:bg-[#FDE4DC] whitespace-nowrap" style="white-space:nowrap;">ลบ</button>`
               : ''}
           </div>
@@ -5951,7 +5982,15 @@ async function toggleUserActive(staffId, nextActive, username = '') {
 }
 
 async function deleteUserAccount(staffId) {
-  if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) return;
+  if (!currentUser || currentUser.role !== 'super_admin') {
+    Swal.fire({
+      icon: 'warning',
+      title: 'สงวนสิทธิ์เฉพาะแอดมินจังหวัด',
+      text: 'การลบบัญชีผู้ใช้งานสงวนสิทธิ์เฉพาะแอดมินระดับจังหวัดเท่านั้น (แอดมินอำเภอสามารถใช้ปุ่ม "ปิดใช้" หรือ "รีเซ็ตรหัส" ได้)',
+      confirmButtonColor: '#3D7A68'
+    });
+    return;
+  }
   const targetUser = manageUsersList.find(u => u.staff_id === staffId);
   const username = targetUser ? (targetUser.username || `ID:${staffId}`) : `ID:${staffId}`;
   const fullName = targetUser ? (targetUser.full_name || username) : username;
@@ -10397,7 +10436,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.11',
+      version: '5.12',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
