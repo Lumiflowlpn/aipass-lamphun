@@ -14,6 +14,7 @@ const db = window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPA
 let currentUser = null;
 let sessionOperator = null;
 let staffRosterCache = [];
+let staffCompletedCourseIds = new Set();
 let staffFormMode = 'existing';
 let studentRosterCache = [];
 let studentFormMode = 'existing';
@@ -177,7 +178,22 @@ function setupMobileSidebar() {
   if (overlay) overlay.addEventListener('click', () => toggle(false));
 }
 
+function canAccessFormPage(pageId) {
+  if (!currentUser) return true;
+  const role = currentUser.role;
+  if (pageId === 'form-staff' && ['district_admin', 'subdistrict_admin'].includes(role)) return false;
+  if ((pageId === 'form-student' || pageId === 'form-public') && role === 'staff') return false;
+  return true;
+}
+
 function switchPage(pageId) {
+  if (!canAccessFormPage(pageId)) {
+    const isStaffOnlyMsg = pageId === 'form-staff'
+      ? 'บัญชีสถานศึกษา (อำเภอ / ศกร.ระดับตำบล) ใช้สำหรับรายงานข้อมูลนักศึกษาและประชาชนเท่านั้น กรุณาเข้าสู่ระบบด้วยบัญชีบุคลากรเพื่อรายงานข้อมูลบุคลากร'
+      : 'บัญชีบุคลากรใช้สำหรับรายงานข้อมูลบุคลากรเท่านั้น การรายงานข้อมูลนักศึกษาและประชาชนให้บันทึกผ่านบัญชีสถานศึกษา (อำเภอ / ศกร.ระดับตำบล)';
+    Swal.fire({ icon: 'info', title: 'จำกัดสิทธิ์เมนูตามประเภทบัญชี', text: isStaffOnlyMsg, confirmButtonColor: '#3D7A68' });
+    return;
+  }
   document.querySelectorAll('.page-section').forEach(el => el.classList.add('hidden'));
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
   const target = document.getElementById(`page-${pageId}`);
@@ -202,7 +218,7 @@ function switchPage(pageId) {
   if (pageId === 'audit-backup') loadAuditBackupPage();
   if (pageId === 'form-staff') { evaluateDualTrackForm('staff'); loadStaffRosterForForm(); loadGroupReportList('staff'); }
   if (pageId === 'form-student') { evaluateDualTrackForm('student'); loadStudentRosterForForm(); loadGroupReportList('student'); }
-  if (pageId === 'form-public') { evaluatePublicTrackForm(); loadGroupReportList('public'); }
+  if (pageId === 'form-public') { syncPublicOccupationOtherField(); evaluatePublicTrackForm(); loadGroupReportList('public'); }
   lucide.createIcons();
 }
 
@@ -545,6 +561,17 @@ function applyRoleUI() {
   if (navDir) navDir.classList.toggle('hidden', isLockedRole);
   if (btnDashDir) btnDashDir.classList.toggle('hidden', isLockedRole);
   if (navQuotas) navQuotas.classList.toggle('hidden', isSubdistrict || isStaff);
+
+  // แยกเมนูช่องทางส่งรายงานตามประเภทบัญชีเพื่อป้องกันการสับสน:
+  // - บัญชีสถานศึกษา (อำเภอ / ศกร.ระดับตำบล): ตัดเมนู "รายงานสำหรับบุคลากร" ออก
+  // - บัญชีบุคลากร (staff): ตัดเมนู "รายงานสำหรับนักศึกษา" และ "รายงานสำหรับประชาชน" ออก
+  const isSchoolAccount = isDistrict || isSubdistrict;
+  const navFormStaff = document.getElementById('nav-form-staff');
+  const navFormStudent = document.getElementById('nav-form-student');
+  const navFormPublic = document.getElementById('nav-form-public');
+  if (navFormStaff) navFormStaff.classList.toggle('hidden', isSchoolAccount);
+  if (navFormStudent) navFormStudent.classList.toggle('hidden', isStaff);
+  if (navFormPublic) navFormPublic.classList.toggle('hidden', isStaff);
 
   document.getElementById('btnAddTerm').classList.toggle('hidden', !isSuper);
   document.getElementById('btnSaveProvinceQuotas').classList.toggle('hidden', !isSuper);
@@ -890,6 +917,7 @@ async function loadMasterData() {
       const occHtml = options.filter(o => o.category === 'occupation').map(o => `<option value="${o.option_label}">${o.option_label}</option>`).join('');
       document.querySelectorAll('.usage-select').forEach(sel => sel.innerHTML = usageHtml);
       document.querySelectorAll('.occupation-select').forEach(sel => sel.innerHTML = occHtml);
+      syncPublicOccupationOtherField(false);
     }
   } catch (err) {
     console.error('Master data error:', err);
@@ -2304,7 +2332,9 @@ async function loadDashboardData() {
         <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(m.stats.tierRed, m.key, 'red_action', 'text-[#B55039]')}</td>
         <td class="px-3.5 py-2.5 text-center">${mkGrpBtn(m.stats.tierGray, m.key, 'gray_ineligible', 'text-[#475569]')}</td>
         <td class="px-3.5 py-2.5 text-center">
-          <button onclick="switchPage('${m.page}')" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC] text-[#2C5C4E] font-medium hover:bg-[#EBF4F0]">เปิดฟอร์ม →</button>
+          ${canAccessFormPage(m.page)
+            ? `<button onclick="switchPage('${m.page}')" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-[#EAE4DC] text-[#2C5C4E] font-medium hover:bg-[#EBF4F0]">เปิดฟอร์ม →</button>`
+            : `<span class="text-[10px] text-[#8C9893]">${m.page === 'form-staff' ? 'บันทึกผ่านบัญชีบุคลากร' : 'บันทึกผ่านบัญชีสถานศึกษา'}</span>`}
         </td>
       </tr>
     `).join('') + `
@@ -5507,29 +5537,87 @@ async function exportOfficeSummaryExcel() {
 }
 
 // ======================== PAGE 4: E-PORTFOLIO A4 ========================
+function clearPortfolioView(emptyMsg = 'ยังไม่มีรายการหลักสูตรที่บันทึกจบ') {
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('pf-name', '-');
+  setTxt('pf-position', '-');
+  setTxt('pf-category', '-');
+  setTxt('pf-unit', '-');
+  setTxt('pf-dole', '-');
+  setTxt('pf-gemini', '-');
+  setTxt('pf-score', '0');
+  setTxt('pf-courses-cnt', '0');
+  setTxt('pf-hours-sum', '0.00');
+  setTxt('pf-certs-cnt', '0');
+  setTxt('pf-sign-name', '-');
+  setTxt('pf-sign-pos', '-');
+  const tbody = document.getElementById('pf-table-body');
+  if (tbody) {
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-[#6E7B75]">${emptyMsg}</td></tr>`;
+  }
+}
+
 async function loadPortfolioStaffList() {
+  const sel = document.getElementById('portfolioStaffSelect');
   if (!canViewPersonalNames()) {
-    const sel = document.getElementById('portfolioStaffSelect');
-    if (sel) sel.innerHTML = '<option value="">🔒 กรุณาเข้าสู่ระบบเพื่อดูแฟ้มผลงานรายบุคคล (PDPA)</option>';
+    portfolioStaffList = [];
+    if (sel) {
+      sel.innerHTML = '<option value="">🔒 กรุณาเข้าสู่ระบบเพื่อดูแฟ้มผลงานรายบุคคล (PDPA)</option>';
+      sel.disabled = true;
+    }
+    clearPortfolioView('กรุณาเข้าสู่ระบบเพื่อดูแฟ้มผลงานรายบุคคล');
     const tbody = document.getElementById('pf-table-body');
     if (tbody) tbody.innerHTML = renderPdpaLockRowHtml(5, 'แฟ้มผลงานรายบุคคล');
     return;
   }
-  let query = db.from('v_users_staff_public').select('*').eq('is_active', true).order('full_name');
-  if (currentUser && currentUser.role === 'staff') {
-    query = query.eq('staff_id', currentUser.staff_id);
-  } else if (currentUser && currentUser.role === 'district_admin') {
-    query = query.eq('unit_id', currentUser.unit_id);
-  }
-  const { data } = await query;
-  portfolioStaffList = (data || []).filter(u => u.role === 'staff' || (currentUser && u.staff_id === currentUser.staff_id));
 
-  const sel = document.getElementById('portfolioStaffSelect');
+  const role = currentUser.role;
+  const { data } = await fetchAllRows(() => {
+    let q = db.from('v_users_staff_public').select('*').eq('is_active', true).order('full_name');
+    if (role === 'staff') {
+      q = q.eq('staff_id', currentUser.staff_id);
+    } else if (role === 'district_admin') {
+      q = q.eq('role', 'staff').eq('unit_id', currentUser.unit_id);
+    } else if (role === 'subdistrict_admin') {
+      q = q.eq('role', 'staff').eq('unit_id', currentUser.unit_id);
+      if (currentUser.subdistrict_id) q = q.eq('subdistrict_id', currentUser.subdistrict_id);
+    } else if (role === 'super_admin') {
+      q = q.eq('role', 'staff');
+    } else {
+      q = q.eq('staff_id', -1);
+    }
+    return q;
+  });
+
+  portfolioStaffList = (data || []).filter(u => {
+    if (role === 'staff') return String(u.staff_id) === String(currentUser.staff_id);
+    if (role === 'district_admin') return u.role === 'staff' && String(u.unit_id) === String(currentUser.unit_id);
+    if (role === 'subdistrict_admin') {
+      return u.role === 'staff'
+        && String(u.unit_id) === String(currentUser.unit_id)
+        && String(u.subdistrict_id || '') === String(currentUser.subdistrict_id || '');
+    }
+    if (role === 'super_admin') return u.role === 'staff';
+    return false;
+  });
+
+  if (!sel) return;
+  sel.disabled = (role === 'staff');
+
   if (!portfolioStaffList.length) {
-    sel.innerHTML = '<option value="">— ยังไม่มีข้อมูลบุคลากรที่ส่งรายงาน —</option>';
+    const emptyLabel = role === 'subdistrict_admin'
+      ? '— ไม่พบรายชื่อบุคลากรใน ศกร.ระดับตำบลนี้ —'
+      : '— ยังไม่มีข้อมูลบุคลากรในขอบเขตสิทธิ์ของคุณ —';
+    sel.innerHTML = `<option value="">${emptyLabel}</option>`;
+    clearPortfolioView(emptyLabel);
     return;
   }
-  sel.innerHTML = portfolioStaffList.map(s => `<option value="${s.staff_id}">${s.full_name} (${s.position || 'บุคลากร'})</option>`).join('');
+
+  sel.innerHTML = portfolioStaffList.map(s => {
+    const u = allUnits.find(x => x.unit_id === s.unit_id);
+    const unitSuffix = role === 'super_admin' && u ? ` · ${u.unit_name.replace('สกร.ระดับอำเภอ', 'อ.')}` : '';
+    return `<option value="${s.staff_id}">${s.full_name} (${s.position || 'บุคลากร'}${unitSuffix})</option>`;
+  }).join('');
   renderStaffPortfolio();
 }
 
@@ -5605,8 +5693,27 @@ async function renderStaffPortfolio() {
 }
 
 // ======================== PAGE 8: USER & PASSWORD MANAGEMENT (ADMIN) ========================
+function ensureUsersToolbarDistributeButton() {
+  if (document.getElementById('btnExportDistrictAccountsPack')) return;
+  const pageUsers = document.getElementById('page-users');
+  if (!pageUsers) return;
+  const expBtn = Array.from(pageUsers.querySelectorAll('button')).find(b =>
+    (b.getAttribute('onclick') || '').includes('exportUsersListExcel')
+  );
+  if (!expBtn || !expBtn.parentElement) return;
+
+  const distBtn = document.createElement('button');
+  distBtn.id = 'btnExportDistrictAccountsPack';
+  distBtn.type = 'button';
+  distBtn.onclick = openExportDistrictAccountsModal;
+  distBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2C5C4E] text-white text-xs font-medium hover:bg-[#1E4338] transition shadow-xs whitespace-nowrap';
+  distBtn.innerHTML = '📦 ส่งออกไฟล์แจกอำเภอ (Username/Password)';
+  expBtn.parentElement.insertBefore(distBtn, expBtn.nextSibling);
+}
+
 async function loadUsersManagement() {
   if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) return;
+  ensureUsersToolbarDistributeButton();
   let query = db.from('v_users_staff_public').select('*').order('role').order('username');
   if (currentUser.role === 'district_admin') query = query.eq('unit_id', currentUser.unit_id);
   const { data } = await query;
@@ -6174,6 +6281,134 @@ function exportUsersListExcel() {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'รายชื่อบัญชีผู้ใช้');
   XLSX.writeFile(wb, `รายชื่อบัญชีผู้ใช้_AiPass_ลำพูน.xlsx`);
+}
+
+function buildDistrictAccountsWorksheet(unitObj, usersInUnit, includeStaff = true, defaultPwd = 'lpn2569') {
+  const roleRank = { district_admin: 1, subdistrict_admin: 2, staff: 3, super_admin: 0 };
+  const roleLabel = { super_admin: 'แอดมินจังหวัด', district_admin: 'แอดมินอำเภอ', subdistrict_admin: 'ผู้ดูแล ศกร.ระดับตำบล', staff: 'บุคลากร' };
+  const loginUrl = window.location.origin + window.location.pathname;
+
+  const filtered = (usersInUnit || [])
+    .filter(u => u.is_active !== false && u.role !== 'super_admin' && (includeStaff || u.role !== 'staff'))
+    .sort((a, b) => (roleRank[a.role] ?? 9) - (roleRank[b.role] ?? 9) || String(a.username || '').localeCompare(String(b.username || '')));
+
+  const aoa = [
+    [`ใบแจ้งบัญชีผู้ใช้งานระบบ AiPass Lamphun — ${unitObj.unit_name}`],
+    [`ลิงก์เข้าสู่ระบบ: ${loginUrl}   |   รหัสผ่านเริ่มต้น: ${defaultPwd} (ระบบจะให้เปลี่ยนรหัสใหม่เมื่อเข้าสู่ระบบครั้งแรก)`],
+    [],
+    ['ลำดับ', 'บทบาท (Role)', 'Username', 'Password เริ่มต้น', 'ชื่อ-สกุล / ชื่อบัญชี', 'ตำแหน่ง', 'ศกร.ระดับตำบล', 'สถานะรหัสผ่าน']
+  ];
+
+  filtered.forEach((u, idx) => {
+    const sub = allSubdistricts.find(s => s.subdistrict_id === u.subdistrict_id);
+    aoa.push([
+      idx + 1,
+      roleLabel[u.role] || u.role,
+      u.username || '',
+      u.must_change_pwd === false ? '(เปลี่ยนรหัสแล้ว — รีเซ็ตได้)' : defaultPwd,
+      u.full_name || '',
+      u.position || '-',
+      sub ? sub.subdistrict_name : (u.role === 'district_admin' ? 'ระดับอำเภอ' : 'ประจำสำนักงาน'),
+      u.must_change_pwd === false ? 'ตั้งรหัสส่วนตัวแล้ว' : 'ยังไม่เปลี่ยนรหัสครั้งแรก'
+    ]);
+  });
+
+  if (!filtered.length) {
+    aoa.push(['-', 'ยังไม่มีบัญชีผู้ใช้งานที่เปิดใช้งานในอำเภอนี้', '', '', '', '', '', '']);
+  }
+
+  aoa.push([]);
+  aoa.push(['คำแนะนำ:', '1) เข้าเว็บไซต์ด้านบนและกดปุ่ม "เข้าสู่ระบบ" มุมซ้ายล่าง  2) กรอก Username และ Password เริ่มต้น  3) ตั้งรหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร) ตามมาตรฐาน PDPA']);
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 7 } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } }
+  ];
+  ws['!cols'] = [{ wch: 7 }, { wch: 24 }, { wch: 18 }, { wch: 24 }, { wch: 30 }, { wch: 22 }, { wch: 22 }, { wch: 24 }];
+  return { ws, count: filtered.length };
+}
+
+async function openExportDistrictAccountsModal() {
+  if (!manageUsersList.length) {
+    Swal.fire('ไม่พบข้อมูล', 'ยังไม่มีรายชื่อบัญชีผู้ใช้สำหรับส่งออก', 'info');
+    return;
+  }
+  const distUnits = allUnits.filter(u =>
+    u.unit_type === 'district' &&
+    (currentUser?.role === 'super_admin' || u.unit_id === currentUser?.unit_id)
+  );
+  const unitOpts = (currentUser?.role === 'super_admin' ? '<option value="ALL_8">📦 ส่งออกรวม 1 ไฟล์ (แยก 8 ชีตตามอำเภอ + หน้าสรุป)</option>' : '') +
+    distUnits.map(u => `<option value="${u.unit_id}">📄 เฉพาะ ${u.unit_name} (ไฟล์เดี่ยวสำหรับส่งให้อำเภอ)</option>`).join('');
+
+  const { value: cfg } = await Swal.fire({
+    title: 'ส่งออกไฟล์ Username & Password แจกอำเภอ',
+    width: 560,
+    html: `
+      <div class="text-left text-xs space-y-3">
+        <p class="p-3 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#1B4E3C]">
+          ดึงรายชื่อ <strong>Username จริงล่าสุดจากฐานข้อมูล</strong> (เฉพาะบัญชีที่เปิดใช้งาน) แยกตามอำเภอพร้อมรหัสผ่านเริ่มต้นและลิงก์เข้าใช้งาน
+        </p>
+        <div>
+          <label class="block font-medium text-gray-600 mb-1">รูปแบบไฟล์ที่ต้องการส่งออก</label>
+          <select id="exp-dist-mode" class="w-full px-3 py-2 border rounded-xl bg-white">${unitOpts}</select>
+        </div>
+        <div>
+          <label class="block font-medium text-gray-600 mb-1">รหัสผ่านเริ่มต้นที่ระบุในใบแจ้ง</label>
+          <input id="exp-dist-pwd" class="w-full px-3 py-2 border rounded-xl font-mono" value="lpn2569">
+        </div>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input id="exp-dist-include-staff" type="checkbox" checked class="rounded accent-[#3D7A68]">
+          <span>รวมบัญชีบุคลากรรายบุคคล (staff) ในอำเภอนั้นด้วย <em>(หากไม่ติ๊ก จะออกเฉพาะบัญชีแอดมินอำเภอ + ศกร.ระดับตำบล)</em></span>
+        </label>
+      </div>
+    `,
+    confirmButtonText: 'ดาวน์โหลดไฟล์ Excel',
+    confirmButtonColor: '#3D7A68',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => ({
+      mode: document.getElementById('exp-dist-mode').value,
+      defaultPwd: document.getElementById('exp-dist-pwd').value.trim() || 'lpn2569',
+      includeStaff: !!document.getElementById('exp-dist-include-staff')?.checked
+    })
+  });
+  if (!cfg) return;
+
+  const wb = XLSX.utils.book_new();
+  if (cfg.mode === 'ALL_8') {
+    const summaryRows = [];
+    distUnits.forEach((u, idx) => {
+      const uUsers = manageUsersList.filter(x => x.unit_id === u.unit_id && x.is_active !== false);
+      const { ws, count } = buildDistrictAccountsWorksheet(u, uUsers, cfg.includeStaff, cfg.defaultPwd);
+      const sheetTitle = `${String(idx + 1).padStart(2, '0')}_${u.unit_name.replace('สกร.ระดับอำเภอ', 'อ.')}`.slice(0, 31);
+      XLSX.utils.book_append_sheet(wb, ws, sheetTitle);
+      summaryRows.push({
+        'ลำดับ': idx + 1,
+        'รหัสอำเภอ': u.unit_code,
+        'สกร.ระดับอำเภอ': u.unit_name,
+        'แอดมินอำเภอ (บัญชี)': uUsers.filter(x => x.role === 'district_admin').length,
+        'ผู้ดูแล ศกร.ระดับตำบล (บัญชี)': uUsers.filter(x => x.role === 'subdistrict_admin').length,
+        'บุคลากร (บัญชี)': uUsers.filter(x => x.role === 'staff').length,
+        'รวมในชีตแจก (บัญชี)': count,
+        'ชื่อชีต': sheetTitle
+      });
+    });
+    const wsSum = XLSX.utils.json_to_sheet(summaryRows);
+    wsSum['!cols'] = [{ wch: 7 }, { wch: 11 }, { wch: 28 }, { wch: 18 }, { wch: 24 }, { wch: 16 }, { wch: 18 }, { wch: 22 }];
+    // ย้ายชีตสรุปไว้หน้าแรก
+    XLSX.utils.book_append_sheet(wb, wsSum, 'สรุปภาพรวม_8อำเภอ');
+    const sumName = wb.SheetNames.pop();
+    wb.SheetNames.unshift(sumName);
+    XLSX.writeFile(wb, `ชุดบัญชี_Username_Password_แจก8อำเภอ_ลำพูน_ข้อมูลจริง.xlsx`);
+  } else {
+    const u = distUnits.find(x => String(x.unit_id) === String(cfg.mode));
+    if (!u) return;
+    const uUsers = manageUsersList.filter(x => x.unit_id === u.unit_id && x.is_active !== false);
+    const { ws } = buildDistrictAccountsWorksheet(u, uUsers, cfg.includeStaff, cfg.defaultPwd);
+    XLSX.utils.book_append_sheet(wb, ws, u.unit_name.replace('สกร.ระดับอำเภอ', 'อ.').slice(0, 31));
+    XLSX.writeFile(wb, `บัญชีผู้ใช้_AiPass_${u.unit_name.replace(/\s+/g, '_')}.xlsx`);
+  }
 }
 
 // ======================== GRADUATES TABLE & EXCEL EXPORT ========================
@@ -7319,18 +7554,47 @@ async function loadStaffRosterForForm() {
     });
     staffRosterCache = data || [];
 
-    // ถ้าเป็นบัญชีบุคลากร (role === 'staff') ให้ซ่อนแผงสลับโหมด (เพราะบันทึกอัปเดตของตนเองโดยตรง)
+    // ถ้าเป็นบัญชีบุคลากร (role === 'staff') ให้ซ่อนแผงสลับโหมด และดึงค่าเดิมที่เคยบันทึกไว้มาเติมในฟอร์มให้อัตโนมัติ
+    const isSelfStaff = !!(currentUser && currentUser.role === 'staff');
     if (panel) {
-      panel.classList.toggle('hidden', !!(currentUser && currentUser.role === 'staff'));
+      panel.classList.toggle('hidden', isSelfStaff);
     }
 
     const cntEl = document.getElementById('staff-roster-count');
     if (cntEl) cntEl.textContent = staffRosterCache.length.toLocaleString();
 
     filterStaffRosterSelect();
+
+    if (isSelfStaff) {
+      const me = staffRosterCache.find(s => String(s.staff_id) === String(currentUser.staff_id)) || currentUser;
+      const selIdEl = document.getElementById('staff_selected_id');
+      if (selIdEl) selIdEl.value = me.staff_id || currentUser.staff_id;
+      applyStaffRecordToForm(me);
+      await loadStaffCompletedCourses(me.staff_id || currentUser.staff_id);
+    }
   } catch (err) {
     console.warn('Load staff roster error:', err.message);
   }
+}
+
+async function loadStaffCompletedCourses(staffId) {
+  staffCompletedCourseIds = new Set();
+  if (!staffId) {
+    renderMultiCourseList('staff');
+    return;
+  }
+  try {
+    const { data } = await db.from('learning_records')
+      .select('course_id')
+      .eq('term_id', activeTermId)
+      .eq('learner_type', 'staff')
+      .eq('learner_ref_id', parseInt(staffId))
+      .eq('record_mode', 'course_completed');
+    (data || []).forEach(r => { if (r.course_id) staffCompletedCourseIds.add(r.course_id); });
+  } catch (e) {
+    console.warn('Load staff completed courses skipped:', e.message);
+  }
+  renderMultiCourseList('staff');
 }
 
 function onStaffFormUnitChange() {
@@ -7411,15 +7675,8 @@ function filterStaffRosterSelect() {
   }
 }
 
-function onSelectStaffRoster() {
-  const sel = document.getElementById('staff-roster-select');
-  const staffId = sel ? sel.value : '';
-  const selIdEl = document.getElementById('staff_selected_id');
-  if (selIdEl) selIdEl.value = staffId;
-
-  const staff = staffRosterCache.find(s => String(s.staff_id) === String(staffId));
+function applyStaffRecordToForm(staff) {
   if (!staff) return;
-
   const nameEl = document.getElementById('staff_full_name');
   const posEl = document.getElementById('staff_position');
   const catEl = document.getElementById('staff_category');
@@ -7430,6 +7687,8 @@ function onSelectStaffRoster() {
   const gemEl = document.getElementById('staff_gemini_status');
   const scoreEl = document.getElementById('staff_aipass_score');
   const lessEl = document.getElementById('staff_aipass_lessons');
+  const certsEl = document.getElementById('staff_aipass_certs');
+  const coursesEl = document.getElementById('staff_aipass_courses');
 
   if (nameEl) nameEl.value = canViewPersonalNames() ? (staff.full_name || '') : formatFirstNameOnly(staff.full_name);
   if (posEl) posEl.value = staff.position || '';
@@ -7440,8 +7699,9 @@ function onSelectStaffRoster() {
     subEl.value = staff.subdistrict_id;
   }
 
-  // หากเคยรายงานแล้ว ดึงสถานะล่าสุดมาแสดงเพื่อให้แก้ไข/อัปเดตต่อได้ทันที
-  if (staff.gemini_ent_updated_at) {
+  // หากเคยรายงานแล้ว ดึงค่าสะสมล่าสุด (คะแนน/ใบรับรอง/คอร์สรวม/บทเรียน/สถานะ) มาแสดงให้อัปเดตต่อได้ทันที
+  const hasPrevData = !!(staff.gemini_ent_updated_at || staff.aipass_registered || Number(staff.aipass_score || 0) > 0 || Number(staff.aipass_lessons || 0) > 0 || Number(staff.aipass_courses || 0) > 0);
+  if (hasPrevData) {
     const effDole = getEffectiveDoleStatus(staff, 'staff');
     const effCons = getEffectiveDoleConsent(staff, 'staff');
     const effAip = getEffectiveAipassStatus(staff);
@@ -7452,12 +7712,26 @@ function onSelectStaffRoster() {
     if (gemEl && Array.from(gemEl.options).some(o => o.value === effGem)) gemEl.value = effGem;
     if (scoreEl) scoreEl.value = Number(staff.aipass_score || 0);
     if (lessEl) lessEl.value = Number(staff.aipass_lessons || 0);
-    const certsEl = document.getElementById('staff_aipass_certs');
-    const coursesEl = document.getElementById('staff_aipass_courses');
     if (certsEl) certsEl.value = Number(staff.aipass_certs || 0);
     if (coursesEl) coursesEl.value = Number(staff.aipass_courses || 0);
   }
   evaluateDualTrackForm('staff');
+}
+
+function onSelectStaffRoster() {
+  const sel = document.getElementById('staff-roster-select');
+  const staffId = sel ? sel.value : '';
+  const selIdEl = document.getElementById('staff_selected_id');
+  if (selIdEl) selIdEl.value = staffId;
+
+  const staff = staffRosterCache.find(s => String(s.staff_id) === String(staffId));
+  if (!staff) {
+    staffCompletedCourseIds = new Set();
+    renderMultiCourseList('staff');
+    return;
+  }
+  applyStaffRecordToForm(staff);
+  loadStaffCompletedCourses(staff.staff_id);
 }
 
 // ======================== SMART VALIDATION & DUAL-TRACK FORM LOGIC ========================
@@ -7738,7 +8012,40 @@ function autoFixAipassRegistered(prefix) {
   }
 }
 
+function syncPublicOccupationOtherField(focusIfOther = false) {
+  const form = document.getElementById('publicReportForm') || document;
+  const sel = form.querySelector('select[name="occupation_type"], .occupation-select');
+  const otherInp = form.querySelector('input[name="occupation_other"]');
+  if (!sel || !otherInp) return false;
+
+  if (!sel.dataset.occOtherBound) {
+    sel.addEventListener('change', () => syncPublicOccupationOtherField(true));
+    sel.dataset.occOtherBound = '1';
+  }
+
+  const val = String(sel.value || '').trim();
+  const isOther = /อื่น/i.test(val);
+
+  if (isOther) {
+    otherInp.disabled = false;
+    otherInp.readOnly = false;
+    otherInp.required = true;
+    otherInp.classList.remove('bg-[#F3F4F6]', 'text-gray-400', 'cursor-not-allowed', 'opacity-60');
+    otherInp.placeholder = 'โปรดระบุอาชีพของคุณ...';
+    if (focusIfOther) otherInp.focus();
+  } else {
+    otherInp.value = '';
+    otherInp.disabled = true;
+    otherInp.readOnly = true;
+    otherInp.required = false;
+    otherInp.classList.add('bg-[#F3F4F6]', 'text-gray-400', 'cursor-not-allowed', 'opacity-60');
+    otherInp.placeholder = 'กรอกได้เฉพาะกรณีเลือกอาชีพ "อื่นๆ"';
+  }
+  return isOther;
+}
+
 function evaluatePublicTrackForm() {
+  syncPublicOccupationOtherField(false);
   const aipassEl = document.getElementById('public_aipass_status');
   const gemEl = document.getElementById('public_gemini_status');
   const gemLockBadge = document.getElementById('public-gemini-lock-badge');
@@ -7929,13 +8236,18 @@ function renderMultiCourseList(prefix) {
   const selSet = selectedCoursesMap[prefix];
   container.innerHTML = list.map(c => {
     const checked = selSet.has(c.course_id) ? 'checked' : '';
+    const alreadyDone = (prefix === 'staff' && staffCompletedCourseIds.has(c.course_id));
     const certTag = c.has_certificate ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#EBF4F0] text-[#2C5C4E]">ใบรับรอง</span>' : '';
+    const doneTag = alreadyDone ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#EEFAF5] text-[#1B4E3C] border border-[#BFE8D6] font-semibold">✓ บันทึกแล้ว</span>' : '';
+    const cardCls = alreadyDone
+      ? 'border-[#BFE8D6] bg-[#F5FCF9]'
+      : 'border-[#EAE4DC] bg-white';
     return `
-      <label class="course-chip-item flex items-start gap-2 p-2 rounded-xl border border-[#EAE4DC] bg-white cursor-pointer hover:border-[#3D7A68] transition">
+      <label class="course-chip-item flex items-start gap-2 p-2 rounded-xl border ${cardCls} cursor-pointer hover:border-[#3D7A68] transition">
         <input type="checkbox" ${checked} onchange="onToggleCourseItem('${prefix}', ${c.course_id}, this.checked)" class="mt-0.5 rounded accent-[#3D7A68]">
         <div class="min-w-0 flex-1">
           <p class="text-[#2F3633] leading-snug">[${c.export_course_code || c.course_order}] ${c.course_name}</p>
-          <div class="flex items-center gap-1.5 mt-0.5 text-[10px] text-[#6E7B75]"><span>${c.learning_hours} ชม.</span> ${certTag}</div>
+          <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-[#6E7B75]"><span>${c.learning_hours} ชม.</span> ${certTag} ${doneTag}</div>
         </div>
       </label>
     `;
@@ -8024,6 +8336,17 @@ async function submitMultiReport(event, groupType) {
       }
     }
   } else if (groupType === 'public') {
+    const occTypeVal = String(fd.get('occupation_type') || '').trim();
+    const occOtherVal = String(fd.get('occupation_other') || '').trim();
+    if (/อื่น/i.test(occTypeVal) && !occOtherVal) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'กรุณาระบุอาชีพ',
+        text: 'คุณเลือกอาชีพ "อื่นๆ" กรุณากรอกรายละเอียดอาชีพในช่องโปรดระบุก่อนบันทึก',
+        confirmButtonColor: '#3D7A68'
+      });
+      return;
+    }
     const checkPub = evaluatePublicTrackForm();
     if (checkPub.score1000Alert) {
       const confirmRes = await Swal.fire({
@@ -8272,7 +8595,7 @@ async function submitMultiReport(event, groupType) {
         gender: fd.get('gender'),
         age: parseInt(fd.get('age')),
         occupation_type: fd.get('occupation_type'),
-        occupation_other: fd.get('occupation_other') || null,
+        occupation_other: /อื่น/i.test(String(fd.get('occupation_type') || '')) ? ((fd.get('occupation_other') || '').trim() || null) : null,
         unit_id: unitId,
         subdistrict_id: subdistrictId,
         aipass_registered: isAipassReg,
@@ -8409,6 +8732,9 @@ async function submitMultiReport(event, groupType) {
       if (stuSelId) stuSelId.value = '';
       setStudentFormMode('existing');
       loadStudentRosterForForm();
+    }
+    if (groupType === 'public') {
+      syncPublicOccupationOtherField(false);
     }
     selectedCoursesMap[groupType].clear();
     document.getElementById(`${groupType}-selected-count`).textContent = '0';
@@ -9519,7 +9845,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.7',
+      version: '5.9',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
