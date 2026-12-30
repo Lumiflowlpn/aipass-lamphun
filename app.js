@@ -5737,38 +5737,60 @@ function ensureUsersToolbarDistributeButton() {
 }
 
 function syncUsersRoleFilterForScope() {
-  const roleSel = document.getElementById('userRoleFilter');
-  const isDist = currentUser && currentUser.role === 'district_admin';
-  if (roleSel) {
-    Array.from(roleSel.options).forEach(opt => {
-      if (opt.value === 'super_admin') {
-        opt.hidden = isDist;
-        opt.disabled = isDist;
-      }
-    });
-    if (isDist && roleSel.value === 'super_admin') roleSel.value = '';
-  }
-
-  // แสดงแถบแจ้งขอบเขตสิทธิ์ระดับอำเภอ (จัดการบัญชีอำเภอและตำบลในสังกัดตนเอง)
-  const pageUsers = document.getElementById('page-users');
-  if (!pageUsers) return;
-  let banner = document.getElementById('users-district-scope-banner');
-  if (isDist) {
-    const ownUnit = allUnits.find(u => String(u.unit_id) === String(currentUser.unit_id));
-    const unitLabel = ownUnit ? ownUnit.unit_name : 'อำเภอของตนเอง';
-    if (!banner) {
-      banner = document.createElement('div');
-      banner.id = 'users-district-scope-banner';
-      banner.className = 'mb-3 p-3 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs text-[#1B4E3C] flex flex-wrap items-center justify-between gap-2';
-      const firstCard = pageUsers.querySelector('.bg-white') || pageUsers.firstElementChild;
-      if (firstCard) pageUsers.insertBefore(banner, firstCard);
-      else pageUsers.prepend(banner);
+  try {
+    const searchEl = document.getElementById('userSearchInput');
+    if (searchEl) {
+      searchEl.setAttribute('autocomplete', 'off');
+      searchEl.setAttribute('name', 'user_search_filter_no_autofill');
     }
-    banner.innerHTML = `<span>🔒 <strong>สิทธิ์แอดมินระดับอำเภอ (${unitLabel}):</strong> สามารถจัดการบัญชีและรีเซ็ตรหัสผ่านได้เฉพาะบัญชีระดับอำเภอ ศกร.ระดับตำบล และบุคลากรในสังกัด ${unitLabel} เท่านั้น</span>`;
-    banner.classList.remove('hidden');
-  } else if (banner) {
-    banner.classList.add('hidden');
+
+    const roleSel = document.getElementById('userRoleFilter');
+    const isDist = currentUser && currentUser.role === 'district_admin';
+    if (roleSel) {
+      Array.from(roleSel.options).forEach(opt => {
+        if (opt.value === 'super_admin') {
+          opt.hidden = isDist;
+          opt.disabled = isDist;
+        }
+      });
+      if (isDist && roleSel.value === 'super_admin') roleSel.value = '';
+    }
+
+    // แสดงแถบแจ้งขอบเขตสิทธิ์ระดับอำเภอเหนือการ์ดตาราง (ตรวจสอบ parentElement ป้องกัน DOMException)
+    const pageUsers = document.getElementById('page-users');
+    if (!pageUsers) return;
+    let banner = document.getElementById('users-district-scope-banner');
+    if (isDist) {
+      const ownUnit = allUnits.find(u => String(u.unit_id) === String(currentUser.unit_id));
+      const unitLabel = ownUnit ? ownUnit.unit_name : 'อำเภอของตนเอง';
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'users-district-scope-banner';
+        banner.className = 'mb-3 p-3 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs text-[#1B4E3C] flex flex-wrap items-center justify-between gap-2';
+        const tableCard = document.getElementById('userSearchInput')?.closest('.bg-white')
+          || document.getElementById('usersTableBody')?.closest('.bg-white');
+        if (tableCard && tableCard.parentElement) {
+          tableCard.parentElement.insertBefore(banner, tableCard);
+        } else {
+          pageUsers.prepend(banner);
+        }
+      }
+      banner.innerHTML = `<span>🔒 <strong>สิทธิ์แอดมินระดับอำเภอ (${unitLabel}):</strong> สามารถจัดการบัญชีและรีเซ็ตรหัสผ่านได้เฉพาะบัญชีระดับอำเภอ ศกร.ระดับตำบล และบุคลากรในสังกัด ${unitLabel} เท่านั้น</span>`;
+      banner.classList.remove('hidden');
+    } else if (banner) {
+      banner.classList.add('hidden');
+    }
+  } catch (e) {
+    console.warn('syncUsersRoleFilterForScope skipped:', e.message);
   }
+}
+
+function clearUsersSearchFilter() {
+  const searchEl = document.getElementById('userSearchInput');
+  const roleSel = document.getElementById('userRoleFilter');
+  if (searchEl) searchEl.value = '';
+  if (roleSel) roleSel.value = '';
+  renderUsersTable();
 }
 
 async function loadUsersManagement() {
@@ -5776,24 +5798,37 @@ async function loadUsersManagement() {
   ensureUsersToolbarDistributeButton();
   syncUsersRoleFilterForScope();
   const isDist = currentUser.role === 'district_admin';
-  const { data } = await fetchAllRows(() => {
+  const targetUnitId = currentUser.unit_id ? parseInt(currentUser.unit_id, 10) : null;
+  const { data, error } = await fetchAllRows(() => {
     let query = db.from('v_users_staff_public').select('*').order('role').order('username');
-    if (isDist) {
-      query = query.eq('unit_id', currentUser.unit_id).neq('role', 'super_admin');
+    if (isDist && targetUnitId) {
+      query = query.eq('unit_id', targetUnitId).neq('role', 'super_admin');
     }
     return query;
   });
+  if (error) {
+    console.error('loadUsersManagement error:', error);
+  }
   manageUsersList = (data || []).filter(u => !isDist || (String(u.unit_id) === String(currentUser.unit_id) && u.role !== 'super_admin'));
   renderUsersTable();
 }
 
 function renderUsersTable() {
-  const kw = (document.getElementById('userSearchInput').value || '').toLowerCase().trim();
-  const rf = document.getElementById('userRoleFilter').value;
+  const searchEl = document.getElementById('userSearchInput');
+  const roleSel = document.getElementById('userRoleFilter');
+  const kw = (searchEl?.value || '').toLowerCase().trim();
+  const rf = roleSel?.value || '';
   const roleLabel = { super_admin: 'แอดมินจังหวัด', district_admin: 'แอดมินอำเภอ', subdistrict_admin: 'ผู้ดูแล ศกร.ระดับตำบล', staff: 'บุคลากร' };
 
   const filtered = manageUsersList.filter(u => {
-    const mKw = (u.username || '').toLowerCase().includes(kw) || (u.full_name || '').toLowerCase().includes(kw);
+    const unit = allUnits.find(x => x.unit_id === u.unit_id);
+    const sub = allSubdistricts.find(x => x.subdistrict_id === u.subdistrict_id);
+    const mKw = !kw
+      || (u.username || '').toLowerCase().includes(kw)
+      || (u.full_name || '').toLowerCase().includes(kw)
+      || (u.position || '').toLowerCase().includes(kw)
+      || (sub?.subdistrict_name || '').toLowerCase().includes(kw)
+      || (unit?.unit_name || '').toLowerCase().includes(kw);
     const mRole = !rf || u.role === rf;
     return mKw && mRole;
   });
@@ -5806,6 +5841,16 @@ function renderUsersTable() {
       th.classList.add('whitespace-nowrap');
       th.style.whiteSpace = 'nowrap';
     });
+  }
+  if (!filtered.length) {
+    const hasTotal = manageUsersList.length > 0;
+    tbody.innerHTML = hasTotal
+      ? `<tr><td colspan="6" class="px-4 py-8 text-center text-xs text-[#6E7B75]">
+           ไม่พบบัญชีที่ตรงกับเงื่อนไขการค้นหา${kw ? ` ("${kw.replace(/</g, '&lt;')}")` : ''} จากทั้งหมด <strong>${manageUsersList.length.toLocaleString()}</strong> บัญชี
+           <button type="button" onclick="clearUsersSearchFilter()" class="ml-2 px-3 py-1 rounded-lg bg-[#EBF4F0] text-[#2C5C4E] font-medium hover:bg-[#D4EAE0]">ล้างคำค้นหา</button>
+         </td></tr>`
+      : '<tr><td colspan="6" class="px-4 py-8 text-center text-xs text-[#6E7B75]">ไม่พบรายชื่อบัญชีผู้ใช้งานในขอบเขตสิทธิ์นี้</td></tr>';
+    return;
   }
   tbody.innerHTML = filtered.map(u => {
     const unit = allUnits.find(x => x.unit_id === u.unit_id);
@@ -10352,7 +10397,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.10',
+      version: '5.11',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
