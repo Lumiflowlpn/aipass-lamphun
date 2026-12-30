@@ -187,6 +187,24 @@ function canAccessFormPage(pageId) {
 }
 
 function switchPage(pageId) {
+  if (pageId === 'audit-backup' && (!currentUser || currentUser.role !== 'super_admin')) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'สงวนสิทธิ์เฉพาะแอดมินจังหวัด',
+      text: 'เมนูประวัติการใช้งานระบบ (Audit Logs) และสำรองฐานข้อมูลแสดงเฉพาะสิทธิ์แอดมินจังหวัดลำพูนเท่านั้น',
+      confirmButtonColor: '#3D7A68'
+    });
+    return;
+  }
+  if (pageId === 'users' && (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role))) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'สงวนสิทธิ์เฉพาะผู้ดูแลระบบ',
+      text: 'เมนูจัดการบัญชีผู้ใช้งานและรีเซ็ตรหัสผ่านสงวนสิทธิ์เฉพาะแอดมินจังหวัดและแอดมินระดับอำเภอเท่านั้น',
+      confirmButtonColor: '#3D7A68'
+    });
+    return;
+  }
   if (!canAccessFormPage(pageId)) {
     const isStaffOnlyMsg = pageId === 'form-staff'
       ? 'บัญชีสถานศึกษา (อำเภอ / ศกร.ระดับตำบล) ใช้สำหรับรายงานข้อมูลนักศึกษาและประชาชนเท่านั้น กรุณาเข้าสู่ระบบด้วยบัญชีบุคลากรเพื่อรายงานข้อมูลบุคลากร'
@@ -217,7 +235,7 @@ function switchPage(pageId) {
   if (pageId === 'users') loadUsersManagement();
   if (pageId === 'audit-backup') loadAuditBackupPage();
   if (pageId === 'form-staff') { evaluateDualTrackForm('staff'); loadStaffRosterForForm(); loadGroupReportList('staff'); }
-  if (pageId === 'form-student') { evaluateDualTrackForm('student'); loadStudentRosterForForm(); loadGroupReportList('student'); }
+  if (pageId === 'form-student') { ensureStudentRolloverButtons(); evaluateDualTrackForm('student'); loadStudentRosterForForm(); loadGroupReportList('student'); }
   if (pageId === 'form-public') { syncPublicOccupationOtherField(); evaluatePublicTrackForm(); loadGroupReportList('public'); }
   lucide.createIcons();
 }
@@ -588,9 +606,15 @@ function applyRoleUI() {
   document.getElementById('verifyAuthNotice').classList.toggle('hidden', isLoggedIn);
   document.getElementById('nav-users').classList.toggle('hidden', !(isSuper || isDistrict));
   const navAB = document.getElementById('nav-audit-backup');
-  if (navAB) navAB.classList.toggle('hidden', !(isSuper || isDistrict));
+  if (navAB) navAB.classList.toggle('hidden', !isSuper);
+  const canManageStudents = !!(isSuper || isDistrict || isSubdistrict);
   const btnStuImp = document.getElementById('btnStudentBulkImport');
-  if (btnStuImp) btnStuImp.classList.toggle('hidden', !(isSuper || isDistrict || isSubdistrict));
+  if (btnStuImp) btnStuImp.classList.toggle('hidden', !canManageStudents);
+  ensureStudentRolloverButtons();
+  const btnRollForm = document.getElementById('btnStudentRolloverTerm');
+  if (btnRollForm) btnRollForm.classList.toggle('hidden', !canManageStudents);
+  const btnRollInd = document.getElementById('btnIndStudentRolloverTerm');
+  if (btnRollInd) btnRollInd.classList.toggle('hidden', !canManageStudents);
 
   if (allUnits.length) syncScopeControlsToUser();
 }
@@ -2607,12 +2631,13 @@ async function loadIndividualReportPage() {
     }
     populateIndividualSubdistricts();
 
-    // ปุ่มนำเข้านักศึกษา Excel สำหรับจังหวัด/อำเภอ/ตำบล
+    // ปุ่มนำเข้านักศึกษา Excel และปุ่มยกยอดรายชื่อนักศึกษาสำหรับจังหวัด/อำเภอ/ตำบล
+    ensureStudentRolloverButtons();
+    const canImpStu = !!(currentUser && ['super_admin', 'district_admin', 'subdistrict_admin'].includes(currentUser.role));
     const btnStuImpInd = document.getElementById('btnIndImportStudents');
-    if (btnStuImpInd) {
-      const canImpStu = currentUser && ['super_admin', 'district_admin', 'subdistrict_admin'].includes(currentUser.role);
-      btnStuImpInd.classList.toggle('hidden', !canImpStu);
-    }
+    if (btnStuImpInd) btnStuImpInd.classList.toggle('hidden', !canImpStu);
+    const btnRollInd = document.getElementById('btnIndStudentRolloverTerm');
+    if (btnRollInd) btnRollInd.classList.toggle('hidden', !canImpStu);
 
     // ดึงข้อมูล 3 กลุ่ม + ประวัติการเรียน (รองรับเกิน 1,000 แถวไม่ตัดข้อมูล)
     const buildScoped = (table, selectCols, extraFn, orderCol) => () => {
@@ -5711,13 +5736,54 @@ function ensureUsersToolbarDistributeButton() {
   expBtn.parentElement.insertBefore(distBtn, expBtn.nextSibling);
 }
 
+function syncUsersRoleFilterForScope() {
+  const roleSel = document.getElementById('userRoleFilter');
+  const isDist = currentUser && currentUser.role === 'district_admin';
+  if (roleSel) {
+    Array.from(roleSel.options).forEach(opt => {
+      if (opt.value === 'super_admin') {
+        opt.hidden = isDist;
+        opt.disabled = isDist;
+      }
+    });
+    if (isDist && roleSel.value === 'super_admin') roleSel.value = '';
+  }
+
+  // แสดงแถบแจ้งขอบเขตสิทธิ์ระดับอำเภอ (จัดการบัญชีอำเภอและตำบลในสังกัดตนเอง)
+  const pageUsers = document.getElementById('page-users');
+  if (!pageUsers) return;
+  let banner = document.getElementById('users-district-scope-banner');
+  if (isDist) {
+    const ownUnit = allUnits.find(u => String(u.unit_id) === String(currentUser.unit_id));
+    const unitLabel = ownUnit ? ownUnit.unit_name : 'อำเภอของตนเอง';
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'users-district-scope-banner';
+      banner.className = 'mb-3 p-3 rounded-2xl bg-[#EEFAF5] border border-[#C6ECDC] text-xs text-[#1B4E3C] flex flex-wrap items-center justify-between gap-2';
+      const firstCard = pageUsers.querySelector('.bg-white') || pageUsers.firstElementChild;
+      if (firstCard) pageUsers.insertBefore(banner, firstCard);
+      else pageUsers.prepend(banner);
+    }
+    banner.innerHTML = `<span>🔒 <strong>สิทธิ์แอดมินระดับอำเภอ (${unitLabel}):</strong> สามารถจัดการบัญชีและรีเซ็ตรหัสผ่านได้เฉพาะบัญชีระดับอำเภอ ศกร.ระดับตำบล และบุคลากรในสังกัด ${unitLabel} เท่านั้น</span>`;
+    banner.classList.remove('hidden');
+  } else if (banner) {
+    banner.classList.add('hidden');
+  }
+}
+
 async function loadUsersManagement() {
   if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) return;
   ensureUsersToolbarDistributeButton();
-  let query = db.from('v_users_staff_public').select('*').order('role').order('username');
-  if (currentUser.role === 'district_admin') query = query.eq('unit_id', currentUser.unit_id);
-  const { data } = await query;
-  manageUsersList = data || [];
+  syncUsersRoleFilterForScope();
+  const isDist = currentUser.role === 'district_admin';
+  const { data } = await fetchAllRows(() => {
+    let query = db.from('v_users_staff_public').select('*').order('role').order('username');
+    if (isDist) {
+      query = query.eq('unit_id', currentUser.unit_id).neq('role', 'super_admin');
+    }
+    return query;
+  });
+  manageUsersList = (data || []).filter(u => !isDist || (String(u.unit_id) === String(currentUser.unit_id) && u.role !== 'super_admin'));
   renderUsersTable();
 }
 
@@ -5763,8 +5829,10 @@ function renderUsersTable() {
         <td class="px-3 py-2.5 text-center whitespace-nowrap" style="white-space:nowrap;">
           <div class="inline-flex items-center justify-center gap-1.5 flex-nowrap" style="white-space:nowrap;">
             <button onclick="resetUserPassword(${u.staff_id}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-[#FEF7E6] text-[#9E6B1E] border border-[#F3E2BA] text-[11px] font-medium hover:bg-[#F9ECCB] whitespace-nowrap" style="white-space:nowrap;">รีเซ็ตรหัส</button>
-            ${u.role === 'super_admin' ? '' : `<button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5] whitespace-nowrap" style="white-space:nowrap;">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>`}
-            ${(u.role !== 'super_admin' && (!currentUser || u.staff_id !== currentUser.staff_id) && (currentUser?.role === 'super_admin' || (currentUser?.role === 'district_admin' && u.role !== 'district_admin')))
+            ${(u.role === 'super_admin' || (currentUser && u.staff_id === currentUser.staff_id))
+              ? ''
+              : `<button onclick="toggleUserActive(${u.staff_id}, ${!u.is_active}, '${u.username}')" class="px-2.5 py-1 rounded-lg bg-white border border-[#EAE4DC] text-[11px] text-[#6E7B75] hover:bg-[#FAF8F5] whitespace-nowrap" style="white-space:nowrap;">${u.is_active ? 'ปิดใช้' : 'เปิดใช้'}</button>`}
+            ${(u.role !== 'super_admin' && (!currentUser || u.staff_id !== currentUser.staff_id) && (currentUser?.role === 'super_admin' || (currentUser?.role === 'district_admin' && String(u.unit_id) === String(currentUser.unit_id))))
               ? `<button onclick="deleteUserAccount(${u.staff_id})" class="px-2.5 py-1 rounded-lg bg-[#FFF2EE] text-[#B55039] border border-[#FBD8CE] text-[11px] font-medium hover:bg-[#FDE4DC] whitespace-nowrap" style="white-space:nowrap;">ลบ</button>`
               : ''}
           </div>
@@ -5947,17 +6015,18 @@ function updateAddUserSubdistricts() {
 }
 
 async function openAddUserModal() {
+  const isDistAdmin = currentUser && currentUser.role === 'district_admin';
   const unitOpts = allUnits
     .filter(u => currentUser.role === 'super_admin' || u.unit_id === currentUser.unit_id)
     .map(u => `<option value="${u.unit_id}">${u.unit_name}</option>`).join('');
 
   const { value: val } = await Swal.fire({
-    title: 'เพิ่มบัญชีผู้ใช้งานใหม่',
+    title: isDistAdmin ? 'เพิ่มบัญชีผู้ใช้งานใหม่ (ระดับอำเภอ / ศกร.ระดับตำบล / บุคลากรในสังกัด)' : 'เพิ่มบัญชีผู้ใช้งานใหม่',
     width: 560,
     html: `
       <div class="text-left text-xs space-y-2.5">
         <div class="grid grid-cols-2 gap-2">
-          <div><label class="block text-gray-600 mb-1">Username *</label><input id="au-user" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น staff001 หรือ t510101"></div>
+          <div><label class="block text-gray-600 mb-1">Username *</label><input id="au-user" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น staff001 หรือ 1251010001"></div>
           <div><label class="block text-gray-600 mb-1">รหัสผ่านเริ่มต้น *</label><input id="au-pwd" class="w-full px-3 py-2 border rounded-xl" value="lpn2569"></div>
         </div>
         <div><label class="block text-gray-600 mb-1">ชื่อ-สกุล *</label><input id="au-name" class="w-full px-3 py-2 border rounded-xl" placeholder="เช่น นายสมชาย ใจดี"></div>
@@ -5979,10 +6048,10 @@ async function openAddUserModal() {
             <select id="au-role" class="w-full px-3 py-2 border rounded-xl">
               <option value="staff">บุคลากร (ล็อกตามสังกัดตำบล/อำเภอ)</option>
               <option value="subdistrict_admin">ผู้ดูแล ศกร.ระดับตำบล (ดูเฉพาะตำบล)</option>
-              ${currentUser.role === 'super_admin' ? '<option value="district_admin">แอดมินระดับอำเภอ (ดูอำเภอ+ตำบล)</option>' : ''}
+              <option value="district_admin">แอดมินระดับอำเภอ (ดูอำเภอ+ตำบลในสังกัด)</option>
             </select>
           </div>
-          <div><label class="block text-gray-600 mb-1">สังกัดหน่วยงาน / อำเภอ *</label><select id="au-unit" onchange="updateAddUserSubdistricts()" class="w-full px-3 py-2 border rounded-xl">${unitOpts}</select></div>
+          <div><label class="block text-gray-600 mb-1">สังกัดหน่วยงาน / อำเภอ *</label><select id="au-unit" onchange="updateAddUserSubdistricts()" ${isDistAdmin ? 'disabled' : ''} class="w-full px-3 py-2 border rounded-xl ${isDistAdmin ? 'bg-gray-100 text-gray-600' : ''}">${unitOpts}</select></div>
         </div>
         <div><label class="block text-gray-600 mb-1">สังกัด ศกร.ระดับตำบล (กรณีประจำตำบล)</label><select id="au-sub" class="w-full px-3 py-2 border rounded-xl"><option value="">— ประจำสำนักงาน (ไม่ระบุตำบล) —</option></select></div>
       </div>
@@ -6066,12 +6135,15 @@ function downloadStaffImportTemplate() {
     }
   ];
 
-  const refUnits = allUnits.map(u => ({
+  const isDistAdmin = currentUser && currentUser.role === 'district_admin';
+  const scopedUnits = isDistAdmin ? allUnits.filter(u => u.unit_id === currentUser.unit_id) : allUnits;
+  const scopedSubs = allSubdistricts.filter(s => s.subdistrict_type === 'tambon' && (!isDistAdmin || s.unit_id === currentUser.unit_id));
+  const refUnits = scopedUnits.map(u => ({
     'unit_code (ใส่ในชีตนำเข้า)': u.unit_code,
     'ชื่อหน่วยงาน / สกร.ระดับอำเภอ': u.unit_name,
     'ประเภท': u.unit_type
   }));
-  const refSubs = allSubdistricts.filter(s => s.subdistrict_type === 'tambon').map(s => {
+  const refSubs = scopedSubs.map(s => {
     const u = allUnits.find(x => x.unit_id === s.unit_id);
     return {
       'unit_code': u ? u.unit_code : '',
@@ -6157,7 +6229,7 @@ async function openBulkImportUsersModal() {
       const staffCategory = pick(row, ['staff_category', 'ประเภทบุคลากร']) || 'พนักงานราชการ';
       let role = pick(row, ['role', 'บทบาท', 'สิทธิ์']) || 'staff';
       if (!['staff', 'subdistrict_admin', 'district_admin'].includes(role)) role = 'staff';
-      if (currentUser.role === 'district_admin' && role === 'district_admin') role = 'staff';
+      // แอดมินอำเภอสามารถนำเข้าได้ทั้ง district_admin, subdistrict_admin และ staff เฉพาะในอำเภอของตนเอง (ห้าม super_admin)
 
       const unitRaw = pick(row, ['unit_code', 'รหัสหน่วยงาน', 'หน่วยงาน', 'อำเภอ', 'สกร.ระดับอำเภอ']);
       const subRaw = pick(row, ['subdistrict_name', 'ศกร.ระดับตำบล', 'ตำบล']);
@@ -8959,6 +9031,440 @@ function normalizeImportAipassStatus(raw, scoreVal) {
   return scoreVal > 0 ? 'registered' : 'not_registered';
 }
 
+
+// ======================== STUDENT TERM ROLLOVER (ยกยอดรายชื่อนักศึกษาข้ามภาคเรียน เช่น 2/2569 -> 1/2570) ========================
+function ensureStudentRolloverButtons() {
+  const canRoll = !!(currentUser && ['super_admin', 'district_admin', 'subdistrict_admin'].includes(currentUser.role));
+
+  // 1) ปุ่มในหน้ารายงานสำหรับนักศึกษา (ข้างปุ่มนำเข้า Excel)
+  const btnStuImp = document.getElementById('btnStudentBulkImport');
+  if (btnStuImp && btnStuImp.parentElement && !document.getElementById('btnStudentRolloverTerm')) {
+    const btn = document.createElement('button');
+    btn.id = 'btnStudentRolloverTerm';
+    btn.type = 'button';
+    btn.onclick = openStudentRolloverModal;
+    btn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2C5C4E] text-white text-xs font-medium hover:bg-[#1E4338] transition shadow-xs whitespace-nowrap' + (canRoll ? '' : ' hidden');
+    btn.innerHTML = '🔄 ยกยอดรายชื่อนักศึกษาจากภาคเรียนเดิมไป 1/2570';
+    btnStuImp.parentElement.insertBefore(btn, btnStuImp.nextSibling);
+  }
+
+  // 2) ปุ่มในหน้ารายงานรายบุคคล (ข้างปุ่มนำเข้านักศึกษา Excel)
+  const btnIndImp = document.getElementById('btnIndImportStudents');
+  if (btnIndImp && btnIndImp.parentElement && !document.getElementById('btnIndStudentRolloverTerm')) {
+    const btn2 = document.createElement('button');
+    btn2.id = 'btnIndStudentRolloverTerm';
+    btn2.type = 'button';
+    btn2.onclick = openStudentRolloverModal;
+    btn2.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2C5C4E] text-white text-xs font-medium hover:bg-[#1E4338] transition shadow-xs whitespace-nowrap' + (canRoll ? '' : ' hidden');
+    btn2.innerHTML = '🔄 ยกยอดรายชื่อนักศึกษาไป 1/2570';
+    btnIndImp.parentElement.insertBefore(btn2, btnIndImp.nextSibling);
+  }
+}
+
+function updateRolloverSubdistrictOptions() {
+  const access = getUserAccessScope();
+  const uEl = document.getElementById('roll-unit');
+  const sEl = document.getElementById('roll-sub');
+  if (!uEl || !sEl) return;
+
+  if (!access.canSelectSub && access.lockedSubId) {
+    const ownSub = allSubdistricts.find(s => String(s.subdistrict_id) === String(access.lockedSubId));
+    sEl.innerHTML = ownSub
+      ? `<option value="${ownSub.subdistrict_id}">${ownSub.subdistrict_name}</option>`
+      : '<option value="">ศกร.ระดับตำบลของตนเอง</option>';
+    sEl.value = access.lockedSubId;
+    sEl.disabled = true;
+    return;
+  }
+
+  const uVal = uEl.value;
+  if (!uVal) {
+    sEl.innerHTML = '<option value="">ทุก ศกร.ระดับตำบล (ทั้งจังหวัด)</option>';
+    sEl.value = '';
+    sEl.disabled = true;
+    return;
+  }
+
+  const subs = allSubdistricts.filter(s => String(s.unit_id) === String(uVal));
+  sEl.innerHTML = '<option value="">ทุก ศกร.ระดับตำบลในอำเภอนี้</option>' +
+    subs.map(s => `<option value="${s.subdistrict_id}">${s.subdistrict_name}</option>`).join('');
+  sEl.disabled = false;
+}
+
+async function openStudentRolloverModal() {
+  if (!currentUser || !['super_admin', 'district_admin', 'subdistrict_admin'].includes(currentUser.role)) {
+    Swal.fire({
+      icon: 'warning',
+      title: 'กรุณาเข้าสู่ระบบ',
+      text: 'เฉพาะแอดมินจังหวัด แอดมินอำเภอ หรือผู้ดูแล ศกร.ระดับตำบล เท่านั้นที่สามารถยกยอดรายชื่อนักศึกษาได้',
+      confirmButtonColor: '#3D7A68'
+    });
+    return;
+  }
+
+  const isSuper = currentUser.role === 'super_admin';
+  const access = getUserAccessScope();
+  const termCodes = allTerms.map(t => t.term_code);
+  const has1_2570 = termCodes.includes('1/2570');
+
+  // เตรียมรายการภาคเรียนต้นทาง (ค่าเริ่มต้น 2/2569 ถ้ามี)
+  const defaultSource = termCodes.includes('2/2569')
+    ? '2/2569'
+    : (allTerms.find(t => t.term_code !== '1/2570')?.term_code || activeTermCode);
+
+  const sourceOptsHtml = allTerms.map(t =>
+    `<option value="${t.term_code}" ${t.term_code === defaultSource ? 'selected' : ''}>${t.term_code} — ${t.term_name}</option>`
+  ).join('');
+
+  // เตรียมรายการภาคเรียนปลายทาง (ค่าเริ่มต้น 1/2570)
+  const targetTermList = has1_2570
+    ? allTerms
+    : [{ term_code: '1/2570', term_name: 'ภาคเรียนที่ 1 ปีการศึกษา 2570 (สร้างอัตโนมัติ)' }, ...allTerms];
+  const targetOptsHtml = targetTermList.map(t =>
+    `<option value="${t.term_code}" ${t.term_code === '1/2570' ? 'selected' : ''}>${t.term_code} — ${t.term_name}</option>`
+  ).join('');
+
+  const distUnits = allUnits.filter(u => u.unit_type === 'district');
+  let unitOptsHtml = '';
+  if (access.canSelectUnit) {
+    unitOptsHtml = '<option value="">ทุกอำเภอทั้งจังหวัดลำพูน (8 อำเภอ)</option>' +
+      distUnits.map(u => `<option value="${u.unit_id}">${u.unit_name}</option>`).join('');
+  } else {
+    const ownUnit = allUnits.find(u => String(u.unit_id) === String(access.lockedUnitId));
+    unitOptsHtml = ownUnit
+      ? `<option value="${ownUnit.unit_id}">${ownUnit.unit_name}</option>`
+      : '<option value="">อำเภอของตนเอง</option>';
+  }
+
+  const autoCreateHint = !has1_2570
+    ? (isSuper
+        ? `<div class="p-2.5 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#1B4E3C]">
+             <label class="flex items-start gap-2 cursor-pointer">
+               <input id="roll-autocreate-term" type="checkbox" checked class="mt-0.5 rounded accent-[#3D7A68]">
+               <span>ยังไม่มีภาคเรียน <strong>1/2570</strong> ในระบบ — ให้ระบบสร้างภาคเรียน <strong>1/2570 (ภาคเรียนที่ 1 ปีการศึกษา 2570)</strong> ให้อัตโนมัติเมื่อกดยกยอด</span>
+             </label>
+           </div>`
+        : `<div class="p-2.5 rounded-xl bg-[#FFF9EB] border border-[#FAE5B4] text-[#855A18]">
+             ⚠ ขณะนี้แอดมินจังหวัดยังไม่ได้เปิดภาคเรียน <strong>1/2570</strong> ในระบบ — กรุณาแจ้งแอดมินจังหวัดเพิ่มภาคเรียน 1/2570 ก่อน (หรือเลือกภาคเรียนปลายทางอื่นที่มีอยู่แล้ว)
+           </div>`)
+    : '';
+
+  const { value: cfg } = await Swal.fire({
+    title: '🔄 ยกยอดรายชื่อนักศึกษาจากภาคเรียนเดิมไป 1/2570',
+    width: 680,
+    html: `
+      <div class="text-left text-xs space-y-3">
+        <div class="p-3 rounded-xl bg-[#F0F7FF] border border-[#C7E0FF] text-[#1E436B]">
+          คัดลอกรายชื่อนักศึกษาจากภาคเรียนเดิมไปยังภาคเรียนใหม่โดย<strong>ไม่ทับข้อมูลภาคเรียนเดิม</strong> และ<strong>ข้ามรายชื่อที่มีอยู่แล้วในภาคเรียนปลายทางอัตโนมัติ</strong>
+        </div>
+        ${autoCreateHint}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-semibold text-gray-700 mb-1">1. ภาคเรียนต้นทาง (ดึงรายชื่อจาก)</label>
+            <select id="roll-source-term" class="w-full px-3 py-2 border rounded-xl bg-white">${sourceOptsHtml}</select>
+          </div>
+          <div>
+            <label class="block font-semibold text-gray-700 mb-1">2. ภาคเรียนปลายทาง (ยกยอดไป)</label>
+            <select id="roll-target-term" class="w-full px-3 py-2 border rounded-xl bg-white font-semibold text-[#2C5C4E]">${targetOptsHtml}</select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-semibold text-gray-700 mb-1">ขอบเขตอำเภอ</label>
+            <select id="roll-unit" onchange="updateRolloverSubdistrictOptions()" ${access.canSelectUnit ? '' : 'disabled'} class="w-full px-3 py-2 border rounded-xl ${access.canSelectUnit ? 'bg-white' : 'bg-gray-100 text-gray-600'}">${unitOptsHtml}</select>
+          </div>
+          <div>
+            <label class="block font-semibold text-gray-700 mb-1">ขอบเขต ศกร.ระดับตำบล</label>
+            <select id="roll-sub" class="w-full px-3 py-2 border rounded-xl bg-white"></select>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] space-y-2">
+          <p class="font-semibold text-[#2C5C4E]">3. กำหนดการเลื่อนชั้น / ตัดผู้จบการศึกษา (ปรับเลือกได้รายระดับ)</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label class="block text-[11px] text-gray-600 mb-1">ประถม →</label>
+              <select id="roll-map-pri" class="w-full px-2 py-1.5 border rounded-lg bg-white text-[11px]">
+                <option value="ประถม" selected>คงเดิม (ประถม)</option>
+                <option value="ม.ต้น">เลื่อนชั้น → ม.ต้น</option>
+                <option value="__skip__">ไม่ยกยอด (จบ/ออก)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-gray-600 mb-1">ม.ต้น →</label>
+              <select id="roll-map-jun" class="w-full px-2 py-1.5 border rounded-lg bg-white text-[11px]">
+                <option value="ม.ต้น" selected>คงเดิม (ม.ต้น)</option>
+                <option value="ม.ปลาย">เลื่อนชั้น → ม.ปลาย</option>
+                <option value="__skip__">ไม่ยกยอด (จบ/ออก)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-gray-600 mb-1">ม.ปลาย →</label>
+              <select id="roll-map-sen" class="w-full px-2 py-1.5 border rounded-lg bg-white text-[11px]">
+                <option value="ม.ปลาย" selected>คงเดิม (ม.ปลาย)</option>
+                <option value="__skip__">ไม่ยกยอด (จบแล้ว)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-gray-600 mb-1">ปวช. →</label>
+              <select id="roll-map-voc" class="w-full px-2 py-1.5 border rounded-lg bg-white text-[11px]">
+                <option value="ปวช." selected>คงเดิม (ปวช.)</option>
+                <option value="__skip__">ไม่ยกยอด (จบแล้ว)</option>
+              </select>
+            </div>
+          </div>
+          <p class="text-[10px] text-[#6E7B75]">หมายเหตุ: นักศึกษา สกร. เรียนต่อเนื่องหลายภาคเรียน จึงตั้งค่าเริ่มต้นเป็น "คงระดับเดิม" แล้วค่อยไปแก้ไขเฉพาะรายที่เลื่อนชั้นหรือจบการศึกษาได้ภายหลัง</p>
+        </div>
+
+        <label class="flex items-start gap-2 cursor-pointer p-2.5 rounded-xl bg-white border border-[#EAE4DC]">
+          <input id="roll-carry-progress" type="checkbox" checked class="mt-0.5 rounded accent-[#3D7A68]">
+          <span><strong>ยกยอดสถานะเดิมและคะแนนสะสมไปด้วย</strong> (DOLE LD, การยินยอม 4 ข้อ, TH AI Passport, Gemini และคะแนน/ใบรับรอง/คอร์ส/บทเรียนเดิม) เพื่อให้สานต่อได้ทันทีโดยไม่ต้องกรอกซ้ำ</span>
+        </label>
+      </div>
+    `,
+    didOpen: () => updateRolloverSubdistrictOptions(),
+    confirmButtonText: 'ตรวจสอบยอดก่อนยกยอด →',
+    confirmButtonColor: '#2C5C4E',
+    showCancelButton: true,
+    cancelButtonText: 'ยกเลิก',
+    preConfirm: () => {
+      const sourceTerm = document.getElementById('roll-source-term')?.value || '';
+      const targetTerm = document.getElementById('roll-target-term')?.value || '';
+      if (!sourceTerm || !targetTerm) {
+        Swal.showValidationMessage('กรุณาเลือกภาคเรียนต้นทางและปลายทาง');
+        return false;
+      }
+      if (sourceTerm === targetTerm) {
+        Swal.showValidationMessage('ภาคเรียนต้นทางและภาคเรียนปลายทางต้องไม่ซ้ำกัน');
+        return false;
+      }
+      const targetExists = allTerms.some(t => t.term_code === targetTerm);
+      const autoCreate = !!document.getElementById('roll-autocreate-term')?.checked;
+      if (!targetExists && (!isSuper || !autoCreate)) {
+        Swal.showValidationMessage(`ยังไม่มีภาคเรียน ${targetTerm} ในระบบ กรุณาแจ้งแอดมินจังหวัดเพิ่มภาคเรียนก่อน หรือติ๊กให้ระบบสร้างอัตโนมัติ`);
+        return false;
+      }
+      return {
+        sourceTerm,
+        targetTerm,
+        autoCreateTerm: !targetExists && isSuper && autoCreate,
+        unitId: access.canSelectUnit ? (document.getElementById('roll-unit')?.value || '') : (access.lockedUnitId || ''),
+        subId: access.canSelectSub ? (document.getElementById('roll-sub')?.value || '') : (access.lockedSubId || ''),
+        levelMap: {
+          'ประถม': document.getElementById('roll-map-pri')?.value || 'ประถม',
+          'ม.ต้น': document.getElementById('roll-map-jun')?.value || 'ม.ต้น',
+          'ม.ปลาย': document.getElementById('roll-map-sen')?.value || 'ม.ปลาย',
+          'ปวช.': document.getElementById('roll-map-voc')?.value || 'ปวช.'
+        },
+        carryProgress: !!document.getElementById('roll-carry-progress')?.checked
+      };
+    }
+  });
+  if (!cfg) return;
+
+  Swal.fire({ title: `กำลังดึงรายชื่อนักศึกษาจากภาคเรียน ${cfg.sourceTerm}...`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+  try {
+    // ดึงรายชื่อต้นทาง + รายชื่อปลายทางที่มีอยู่แล้ว เพื่อป้องกันซ้ำ
+    const [srcRes, dstRes] = await Promise.all([
+      fetchAllRows(() => {
+        let q = db.from('learners_students').select('*').eq('academic_term', cfg.sourceTerm).order('student_id', { ascending: true });
+        if (cfg.unitId) q = q.eq('unit_id', parseInt(cfg.unitId));
+        if (cfg.subId) q = q.eq('subdistrict_id', parseInt(cfg.subId));
+        return q;
+      }),
+      fetchAllRows(() => {
+        let q = db.from('learners_students').select('student_id, full_name, unit_id, subdistrict_id').eq('academic_term', cfg.targetTerm);
+        if (cfg.unitId) q = q.eq('unit_id', parseInt(cfg.unitId));
+        if (cfg.subId) q = q.eq('subdistrict_id', parseInt(cfg.subId));
+        return q;
+      })
+    ]);
+
+    const srcRows = srcRes.data || [];
+    if (!srcRows.length) {
+      Swal.fire({
+        icon: 'info',
+        title: `ไม่พบรายชื่อนักศึกษาในภาคเรียน ${cfg.sourceTerm}`,
+        text: 'ไม่มีข้อมูลนักศึกษาในพื้นที่และภาคเรียนต้นทางที่เลือก',
+        confirmButtonColor: '#3D7A68'
+      });
+      return;
+    }
+
+    const existingDstSet = new Set(
+      (dstRes.data || []).map(r => `${String(r.full_name || '').trim()}_${r.unit_id}_${r.subdistrict_id || ''}`)
+    );
+
+    const toInsert = [];
+    const seenSrcKeys = new Set();
+    let skippedGrad = 0;
+    let skippedDup = 0;
+    const countByLevel = { 'ประถม': 0, 'ม.ต้น': 0, 'ม.ปลาย': 0, 'ปวช.': 0 };
+
+    srcRows.forEach(s => {
+      const origLevel = s.education_level || 'ประถม';
+      const mappedLevel = cfg.levelMap[origLevel] !== undefined ? cfg.levelMap[origLevel] : origLevel;
+      if (mappedLevel === '__skip__') {
+        skippedGrad++;
+        return;
+      }
+
+      const key = `${String(s.full_name || '').trim()}_${s.unit_id}_${s.subdistrict_id || ''}`;
+      if (existingDstSet.has(key) || seenSrcKeys.has(key)) {
+        skippedDup++;
+        return;
+      }
+      seenSrcKeys.add(key);
+      if (countByLevel[mappedLevel] !== undefined) countByLevel[mappedLevel]++;
+
+      const carry = cfg.carryProgress;
+      toInsert.push({
+        full_name: String(s.full_name || '').trim(),
+        education_level: mappedLevel,
+        academic_term: cfg.targetTerm,
+        unit_id: s.unit_id,
+        subdistrict_id: s.subdistrict_id || null,
+        aipass_registered: carry ? !!s.aipass_registered : false,
+        aipass_status: carry ? (s.aipass_status || (s.aipass_registered ? 'registered' : 'not_registered')) : 'not_registered',
+        aipass_score: carry ? Number(s.aipass_score || 0) : 0,
+        aipass_certs: carry ? Number(s.aipass_certs || 0) : 0,
+        aipass_courses: carry ? Number(s.aipass_courses || 0) : 0,
+        aipass_lessons: carry ? Number(s.aipass_lessons || 0) : 0,
+        dole_ld_status: carry ? (s.dole_ld_status || 'not_registered') : 'not_registered',
+        dole_consent_status: carry ? (s.dole_consent_status || 'NOT_APPLICABLE') : 'NOT_APPLICABLE',
+        dole_missing_consents: carry ? parseJsonArrayField(s.dole_missing_consents) : [],
+        issue_flags: carry ? parseJsonArrayField(s.issue_flags) : [],
+        gemini_ent_status: carry ? (s.gemini_ent_status || 'not_registered') : 'not_registered',
+        gemini_ent_source: carry ? (s.gemini_ent_source || 'dole_ld') : 'dole_ld'
+      });
+    });
+
+    if (!toInsert.length) {
+      Swal.fire({
+        icon: 'info',
+        title: `ไม่มีรายชื่อใหม่ที่ต้องยกยอดไป ${cfg.targetTerm}`,
+        html: `<div class="text-left text-xs space-y-1">
+          <p>• รายชื่อในภาคเรียน ${cfg.sourceTerm}: <strong>${srcRows.length.toLocaleString()}</strong> คน</p>
+          <p>• ข้ามเพราะมีอยู่แล้วใน ${cfg.targetTerm}: <strong>${skippedDup.toLocaleString()}</strong> คน</p>
+          ${skippedGrad ? `<p>• ตัดออก (ไม่ยกยอด/จบแล้ว): <strong>${skippedGrad.toLocaleString()}</strong> คน</p>` : ''}
+        </div>`,
+        confirmButtonColor: '#3D7A68'
+      });
+      return;
+    }
+
+    const uObj = cfg.unitId ? allUnits.find(u => String(u.unit_id) === String(cfg.unitId)) : null;
+    const sObj = cfg.subId ? allSubdistricts.find(s => String(s.subdistrict_id) === String(cfg.subId)) : null;
+    const scopeTxt = sObj ? `${sObj.subdistrict_name} (${uObj ? uObj.unit_name : ''})` : (uObj ? uObj.unit_name : 'ทั้งจังหวัดลำพูน (8 อำเภอ)');
+
+    const confirm = await Swal.fire({
+      icon: 'question',
+      title: `ยืนยันยกยอดนักศึกษา ${toInsert.length.toLocaleString()} คน ไปภาคเรียน ${cfg.targetTerm}?`,
+      width: 580,
+      html: `
+        <div class="text-left text-xs space-y-2.5">
+          <div class="p-3 rounded-xl bg-[#EEFAF5] border border-[#C6ECDC] text-[#1B4E3C] space-y-1">
+            <p><strong>ต้นทาง → ปลายทาง:</strong> ${cfg.sourceTerm} → <strong>${cfg.targetTerm}</strong>${cfg.autoCreateTerm ? ' (สร้างภาคเรียนใหม่ให้อัตโนมัติ)' : ''}</p>
+            <p><strong>ขอบเขตพื้นที่:</strong> ${scopeTxt}</p>
+            <p><strong>จำนวนที่จะยกยอดใหม่:</strong> <strong>${toInsert.length.toLocaleString()} คน</strong></p>
+            <p class="text-[11px]">แยกตามระดับปลายทาง: ประถม <strong>${countByLevel['ประถม']}</strong> · ม.ต้น <strong>${countByLevel['ม.ต้น']}</strong> · ม.ปลาย <strong>${countByLevel['ม.ปลาย']}</strong> · ปวช. <strong>${countByLevel['ปวช.']}</strong></p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] text-[#4A5550] space-y-0.5">
+            <p>• รายชื่อต้นทางทั้งหมดใน ${cfg.sourceTerm}: ${srcRows.length.toLocaleString()} คน</p>
+            <p>• ข้ามชื่อที่มีอยู่แล้วใน ${cfg.targetTerm}: ${skippedDup.toLocaleString()} คน</p>
+            ${skippedGrad ? `<p>• ตัดออกตามที่ตั้งค่า (ไม่ยกยอด): ${skippedGrad.toLocaleString()} คน</p>` : ''}
+            <p>• การยกยอดสถานะ/คะแนนเดิม: <strong>${cfg.carryProgress ? 'ยกสถานะและคะแนนสะสมเดิมไปด้วย' : 'ยกเฉพาะรายชื่อ (เริ่มสถานะใหม่)'}</strong></p>
+          </div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: `ยืนยันยกยอด ${toInsert.length.toLocaleString()} คน`,
+      confirmButtonColor: '#2C5C4E',
+      cancelButtonText: 'ยกเลิก'
+    });
+    if (!confirm.isConfirmed) return;
+
+    Swal.fire({ title: `กำลังยกยอดรายชื่อ ${toInsert.length.toLocaleString()} คน ไปภาคเรียน ${cfg.targetTerm}...`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+    // สร้างภาคเรียนปลายทางอัตโนมัติ (เฉพาะแอดมินจังหวัดและกรณีที่ยังไม่มี)
+    if (cfg.autoCreateTerm) {
+      const [semNo, budYear] = cfg.targetTerm.split('/');
+      const termName = (semNo && budYear)
+        ? `ภาคเรียนที่ ${semNo} ปีการศึกษา ${budYear}`
+        : `ภาคเรียน ${cfg.targetTerm}`;
+      const { error: termErr } = await db.from('academic_terms').insert([{
+        term_code: cfg.targetTerm,
+        term_name: termName,
+        is_active: false
+      }]);
+      if (termErr) throw termErr;
+      await writeAuditLog('audit', 'สร้างภาคเรียนอัตโนมัติก่อนยกยอด', `สร้างภาคเรียน ${cfg.targetTerm} (${termName})`);
+    }
+
+    const stripSafe = (o) => {
+      const c = { ...o };
+      delete c.dole_consent_status;
+      delete c.dole_missing_consents;
+      delete c.issue_flags;
+      delete c.aipass_status;
+      delete c.aipass_certs;
+      delete c.aipass_courses;
+      return c;
+    };
+
+    for (let i = 0; i < toInsert.length; i += 100) {
+      const chunk = toInsert.slice(i, i + 100);
+      let { error } = await db.from('learners_students').insert(chunk);
+      if (error && /(dole_consent_status|dole_missing_consents|issue_flags|aipass_status|aipass_certs|aipass_courses)/i.test(error.message)) {
+        ({ error } = await db.from('learners_students').insert(chunk.map(stripSafe)));
+      }
+      if (error) throw error;
+    }
+
+    await writeAuditLog(
+      'audit',
+      'ยกยอดรายชื่อนักศึกษาข้ามภาคเรียน',
+      `ยกยอดจาก ${cfg.sourceTerm} -> ${cfg.targetTerm} จำนวน ${toInsert.length} คน (ข้ามซ้ำ ${skippedDup}, ตัดออก ${skippedGrad}) พื้นที่: ${scopeTxt}`
+    );
+
+    // โหลดรายชื่อภาคเรียนใหม่ (กรณีสร้าง 1/2570 ใหม่)
+    if (cfg.autoCreateTerm) {
+      await loadMasterData();
+    }
+
+    // ถามว่าต้องการสลับหน้าจอไปดูภาคเรียนปลายทางทันทีหรือไม่
+    const switchRes = await Swal.fire({
+      icon: 'success',
+      title: `ยกยอดรายชื่อนักศึกษาสำเร็จ ${toInsert.length.toLocaleString()} คน!`,
+      html: `<p class="text-xs text-[#4A5550]">นำรายชื่อเข้าภาคเรียน <strong>${cfg.targetTerm}</strong> เรียบร้อยแล้ว (ข้อมูลเดิมของ ${cfg.sourceTerm} ยังอยู่ครบสมบูรณ์)</p>`,
+      showCancelButton: activeTermCode !== cfg.targetTerm,
+      confirmButtonText: activeTermCode !== cfg.targetTerm ? `สลับมุมมองไปดูภาคเรียน ${cfg.targetTerm}` : 'เรียบร้อย',
+      cancelButtonText: `อยู่ที่ภาคเรียน ${activeTermCode} ต่อ`,
+      confirmButtonColor: '#3D7A68'
+    });
+
+    if (activeTermCode !== cfg.targetTerm && switchRes.isConfirmed) {
+      const targetTermObj = allTerms.find(t => t.term_code === cfg.targetTerm);
+      if (targetTermObj) {
+        const sel = document.getElementById('globalTermSelect');
+        if (sel) sel.value = String(targetTermObj.term_id);
+        onGlobalTermChange();
+      }
+    } else {
+      await loadStudentRosterForForm();
+      await loadGroupReportList('student');
+      await loadDashboardData();
+      if (!document.getElementById('page-individual').classList.contains('hidden')) {
+        await loadIndividualReportPage();
+      }
+    }
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'ยกยอดรายชื่อนักศึกษาไม่สำเร็จ', text: err.message });
+  }
+}
+
 async function openBulkImportStudentsModal() {
   if (!currentUser || !['super_admin', 'district_admin', 'subdistrict_admin'].includes(currentUser.role)) {
     Swal.fire({
@@ -9481,8 +9987,8 @@ const BACKUP_TABLES_SCHEMA = [
 ];
 
 async function loadAuditBackupPage() {
-  if (!currentUser || !['super_admin', 'district_admin'].includes(currentUser.role)) {
-    Swal.fire({ icon: 'warning', title: 'เฉพาะผู้ดูแลระบบ', text: 'กรุณาเข้าสู่ระบบด้วยบัญชีแอดมินจังหวัดหรือแอดมินอำเภอ', confirmButtonColor: '#3D7A68' });
+  if (!currentUser || currentUser.role !== 'super_admin') {
+    Swal.fire({ icon: 'warning', title: 'สงวนสิทธิ์เฉพาะแอดมินจังหวัด', text: 'ประวัติการใช้งานระบบ (Audit Logs) และสำรองฐานข้อมูลแสดงเฉพาะสิทธิ์แอดมินจังหวัดลำพูนเท่านั้น', confirmButtonColor: '#3D7A68' });
     switchPage('dashboard');
     return;
   }
@@ -9677,6 +10183,7 @@ function loadMoreAuditLogs(addCount) {
 }
 
 function exportAuditLogsExcel() {
+  if (!currentUser || currentUser.role !== 'super_admin') return;
   const list = auditBackupState.filtered || [];
   if (!list.length) {
     Swal.fire('ไม่พบข้อมูล', 'ไม่มีรายการประวัติการใช้งานสำหรับส่งออก', 'info');
@@ -9845,7 +10352,7 @@ async function runFullDatabaseBackupJson() {
     const { tables, totalRows } = await fetchAllBackupTables(incPwd);
     const snapshot = {
       app: 'AiPass Lamphun',
-      version: '5.9',
+      version: '5.10',
       exported_at: new Date().toISOString(),
       exported_by: currentUser.username,
       active_term: activeTermCode,
@@ -9880,7 +10387,7 @@ async function runFullDatabaseBackupJson() {
 }
 
 async function runDistrictScopedBackupExcel() {
-  if (!currentUser || !currentUser.unit_id) return;
+  if (!currentUser || currentUser.role !== 'super_admin') return;
   const uid = parseInt(currentUser.unit_id);
   const ownUnit = allUnits.find(u => u.unit_id === uid);
   const unitSlug = ownUnit ? (ownUnit.unit_code || ownUnit.unit_name) : `unit_${uid}`;
